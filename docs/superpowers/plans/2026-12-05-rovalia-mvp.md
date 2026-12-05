@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.13, OSMnx 2.x, GeoPandas, rasterio, psycopg 3, pytest · Supabase (Postgres 17, PostGIS, pgRouting) · TypeScript, Vite, MapLibre GL JS, Vitest, Wrangler (Cloudflare Pages + Functions) · Teselas OpenFreeMap (`https://tiles.openfreemap.org/styles/positron`).
 
-**Spec:** `docs/superpowers/specs/2026-12-05-rovalia-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-05-rovalia-design.md` (este plan cubre §7, mapa y rutas; la red de ayuda, §8, tiene su propio plan)
 
 ## Global Constraints
 
@@ -313,6 +313,6 @@ Comportamiento de la página:
 
 ---
 
-## Prioridad si falta tiempo (spec §8)
+## Prioridad si falta tiempo (spec §9)
 
 Tasks 1 → 2 → 4 → 5 dan rutas reales en la base; 6 → 7 dan la demo. Si aprieta el tiempo: en Task 3, saltar las paradas (Step 1) y quedarse con los lugares OSM; en Task 6, saltar `/api/lugar` (Google). Mantener siempre la vista planificador: es lo que conecta con el track.

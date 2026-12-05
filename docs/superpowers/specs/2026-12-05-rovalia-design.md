@@ -16,6 +16,8 @@ La información con que se planifican las ciudades está dispersa y es ilegible 
 
 Esos mismos datos, vistos al revés, muestran **dónde falla la ciudad**. Eso es lo que le sirve a quien planifica, y es lo que conecta el proyecto con el track.
 
+Rovalia tiene una segunda parte: **una red de ayuda entre personas**. Quien lo necesita puede pedir ayuda puntual (por ejemplo, una persona ciega que necesita cruzar una calle) o apretar un **SOS de crisis** (por ejemplo, una persona neurodivergente que se está desregulando). El aviso llega a sus contactos de confianza, a voluntarios registrados cercanos y, si hace falta, a la central de seguridad municipal vía SOSAFE (simulada en la hackathon). El mapa y la red se conectan: el SOS guía a la persona al safepoint más cercano.
+
 ## 2. Para quién
 
 | Perfil | Qué necesita de una ruta |
@@ -24,8 +26,11 @@ Esos mismos datos, vistos al revés, muestran **dónde falla la ciudad**. Eso es
 | Persona neurodivergente | Poco ruido y poca gente; *safepoints* (lugares tranquilos donde parar) cerca del camino |
 | Adulto mayor | Pocas pendientes, trayectos cortos entre lugares de descanso (bancas, plazas) |
 | Quien planifica (municipio, CChC) | Ver dónde la ciudad obliga a desviarse o donde no hay información |
+| Persona ciega o con baja visión (red de ayuda) | Pedir a alguien cercano que la acompañe a cruzar o en un tramo difícil |
+| Voluntario registrado (puede ser un adulto mayor) | Recibir pedidos cercanos, aceptarlos y saber cómo ayudar a esa persona |
+| Contacto de confianza | Enterarse de inmediato si la persona que lo eligió está en crisis, y dónde está |
 
-**Fase posterior (fuera de alcance ahora):** guía en tiempo real para personas ciegas (el "lazarillo digital"), posiblemente sobre la base de Soundscape (ver §9).
+**Fase posterior (fuera de alcance ahora):** guía en tiempo real para personas ciegas (el "lazarillo digital"), posiblemente sobre la base de Soundscape (ver §10).
 
 ## 3. Historia de la demo **[propuesta]**
 
@@ -37,6 +42,11 @@ Esos mismos datos, vistos al revés, muestran **dónde falla la ciudad**. Eso es
 
 En el mapa se ven **tres rutas distintas para el mismo origen y destino**. Al final, la **vista para quien planifica** muestra los tramos donde la ruta accesible tuvo que desviarse o donde no hay datos.
 
+**Segunda parte: la red de ayuda [propuesta].** Con tres pantallas (dos celulares y un computador):
+1. La persona neurodivergente aprieta **SOS** en el camino. Su contacto de confianza y un voluntario cercano reciben el aviso al instante, con lo que ella configuró ("no me toquen, hablen bajo"). La app la guía al safepoint más cercano.
+2. Nadie acepta en el tiempo límite (en la demo, acortado a 30 s): el aviso **escala a la "Central municipal (simulada)"**, que se ve llegar en vivo en el computador, con su punto en el mapa.
+3. Variante corta: una persona ciega pide ayuda para cruzar y un voluntario la acepta.
+
 ## 4. Objetivos, no-objetivos y anti-objetivos
 
 **Objetivos**
@@ -44,18 +54,25 @@ En el mapa se ven **tres rutas distintas para el mismo origen y destino**. Al fi
 - Un grafo de conocimiento que una calles, paradas de transporte, lugares y safepoints.
 - Un mapa web donde se elige el perfil, el origen y el destino, y se ve la ruta con su explicación ("evita 2 tramos sin rebaje").
 - Una vista para quien planifica con los puntos de falla.
+- Una red de ayuda: pedido de ayuda puntual y SOS de crisis, con aviso escalonado a contactos de confianza, voluntarios cercanos y la central municipal (SOSAFE simulado).
 
 **No-objetivos (por ahora)**
 - Guía en tiempo real para personas ciegas.
 - App nativa (iOS o Android).
 - Cobertura de todo Santiago.
 - Sensores, cámaras o medición en vivo de aglomeración.
-- Cuentas de usuario y reportes de la comunidad (pueden quedar como idea en el pitch).
+- Reportes de la comunidad sobre el estado de las calles (pueden quedar como idea en el pitch).
+- Integración real con SOSAFE: no hay acceso a su API, así que se simula.
+- Verificación real de voluntarios (antecedentes, capacitación): en la hackathon se marca a mano.
+- Avisos por SMS o WhatsApp: los contactos de confianza usan la misma app.
 
 **Anti-objetivos (cosas que harían fracasar el proyecto aunque "funcione")**
 - **Dar falsa confianza.** Que un tramo no tenga información **no significa que sea accesible**. La ruta debe decir "sin información" y nunca presentarlo como seguro.
 - **Romper los términos de Google.** No se guardan datos de Google Places en la base; solo el `place_id` (ver §6).
 - **Una demo bonita sin datos reales detrás.** Los datos pueden ser aproximados, pero deben venir de fuentes reales y decir cuál es cada una.
+- **Enviar una alerta real a una central municipal.** Nunca, ni en pruebas ni en la demo. Todo lo de SOSAFE va rotulado como "simulado".
+- **Exponer dónde está una persona vulnerable.** Su ubicación exacta solo la ven sus contactos de confianza y el voluntario que aceptó el pedido; los demás voluntarios ven una zona aproximada.
+- **Mandar seguridad o Carabineros a una crisis sensorial por defecto.** Más ruido y más desconocidos pueden empeorarla. La central se avisa solo según la regla de escalamiento (§8.2).
 
 ## 5. Restricciones
 
@@ -65,6 +82,8 @@ En el mapa se ven **tres rutas distintas para el mismo origen y destino**. Al fi
 - **Google Maps Platform:** sus términos solo permiten guardar `place_id`; el resto se consulta en el momento.
 - **Antigüedad de los datos:** el mapa de ruido del Gran Santiago (MMA) es de 2011.
 - **Cobertura de OSM sin medir:** no sabemos cuántas veredas y cruces tienen etiquetas de accesibilidad en el área. Hay que medirlo al cargar.
+- **SOSAFE sin acceso:** existe una API para desarrolladores ([sosafeapp.com/developers](https://www.sosafeapp.com/developers)), pero el equipo no tiene acceso. Se simula detrás de una pieza intercambiable.
+- **Accesibilidad de la propia app:** la parte de la red la usan personas ciegas, así que tiene que funcionar entera con lector de pantalla (VoiceOver/TalkBack).
 
 ## 6. Enfoques considerados
 
@@ -166,7 +185,55 @@ worker/         Cloudflare Worker
 docs/           diseño y planes
 ```
 
-## 8. Riesgos y cómo se manejan
+## 8. Red de ayuda
+
+### 8.1 Qué hace
+
+- **Pedido de ayuda puntual:** la persona elige el tipo ("cruzar la calle", "acompañarme un tramo") y se envía a voluntarios cercanos. El primero que acepta la recibe; los demás ven que ya fue tomado.
+- **SOS de crisis:** un botón grande y siempre visible. Al apretarlo se avisa de inmediato a los contactos de confianza y a los voluntarios cercanos, y la app muestra la ruta al safepoint más cercano (usa la §7.4 con perfil `neuro`).
+- **Preferencias de la persona,** configuradas de antemano y enviadas con cada aviso: por ejemplo "no me toquen", "hablen bajo", "necesito tiempo antes de responder", "soy ciego, ofrézcanme el brazo".
+
+### 8.2 Regla de escalamiento (decidida por el equipo)
+
+1. **Primero:** contactos de confianza + voluntarios registrados cercanos.
+2. **A la central municipal (SOSAFE) solo si:**
+   - la persona aprieta el botón aparte **"Necesito ayuda urgente / estoy en peligro"**, que escala de inmediato; o
+   - **nadie acepta el aviso en 3 minutos** (en la demo, 30 s).
+3. Las preferencias de la persona viajan con el aviso, también a la central.
+
+### 8.3 SOSAFE simulado (decidido por el equipo: mock)
+
+- El código habla con SOSAFE a través de **una sola pieza intercambiable** (`AvisoAutoridades`). Hoy la implementación es falsa; con acceso real se reemplaza solo esa pieza.
+- La API falsa imita una API de alertas: recibe tipo, ubicación, mensaje y preferencias; devuelve un id; avanza por estados `recibida → en_atencion → cerrada`.
+- Una pantalla **"Central municipal (simulada)"** muestra en vivo las alertas que llegan, en un mapa y en una lista, con el rótulo "SIMULACIÓN" siempre visible.
+- Precedente para el pitch: Las Condes ya tiene con SOSAFE un botón "encerrona" conectado a su central 24/7, y Providencia un botón contra el acoso callejero conectado a su central de cámaras. Un botón de **crisis sensorial** sigue el mismo modelo.
+
+### 8.4 Cómo se construye **[propuesta]**
+
+- **App web instalable (PWA)** en el mismo proyecto de Cloudflare Pages, para que funcione en el celular sin app nativa.
+- **Supabase Auth** para las cuentas (enlace por correo). Cada cuenta tiene un rol: `persona`, `voluntario` o ambos. `voluntario_verificado` se marca a mano en la hackathon.
+- **Supabase Realtime** para que los avisos lleguen al instante a los teléfonos y a la pantalla de la central.
+- **Cercanía:** voluntarios con la app abierta y ubicación compartida, a ≤ 500 m. Los voluntarios que no aceptaron ven la ubicación redondeada (~200 m); la exacta, solo quien aceptó y los contactos de confianza.
+- **Escalamiento por tiempo:** un job en la base (`pg_cron`, cada 15 s en la demo) escala los SOS abiertos que superaron el tiempo límite.
+- **Políticas de acceso (RLS):** cada persona ve solo sus pedidos; un voluntario ve los pedidos abiertos cercanos y los que aceptó; un contacto ve los de quien lo eligió.
+
+### 8.5 Modelo de datos **[propuesta]**
+
+```sql
+perfiles(user_id uuid pk, nombre text, roles text[], voluntario_verificado bool, preferencias jsonb)
+contactos_confianza(user_id uuid, contacto_id uuid, primary key(user_id, contacto_id))
+ubicaciones_voluntarios(user_id uuid pk, geom geometry(Point,4326), actualizada_at timestamptz)
+solicitudes(
+  id bigserial pk, user_id uuid, tipo text,          -- 'cruce' | 'acompanamiento' | 'crisis'
+  urgente bool default false,
+  estado text,                                       -- 'abierta' | 'aceptada' | 'escalada' | 'cerrada'
+  geom geometry(Point,4326), preferencias jsonb,
+  aceptada_por uuid, creada_at timestamptz, escalada_at timestamptz
+)
+alertas_sosafe_mock(id bigserial pk, solicitud_id bigint, payload jsonb, estado text, creada_at timestamptz)
+```
+
+## 9. Riesgos y cómo se manejan
 
 | Riesgo | Mitigación |
 |---|---|
@@ -174,22 +241,27 @@ docs/           diseño y planes
 | El mapa de ruido 2011 no se puede usar | Ruido estimado por tipo de vía, marcado como estimado |
 | La API de Croma no permite descargar todas las paradas del área de una vez | Recorrer el área con búsquedas por radio en grilla (hasta 5 km, 100 por página) |
 | pgRouting lento sobre el área completa | Limitar la subconsulta de tramos a un recuadro alrededor de origen y destino |
+| Una alerta de prueba llega a una central real | Imposible por diseño: no hay credenciales de SOSAFE y la única implementación de `AvisoAutoridades` es la simulada |
+| Un desconocido con malas intenciones se registra como voluntario | En la hackathon solo voluntarios marcados a mano; en el pitch, verificación real como trabajo futuro |
 | Se acaba el tiempo | Orden de prioridad: (1) carga OSM + ruta `silla`/`normal`, (2) mapa web, (3) perfiles `neuro` y `mayor`, (4) vista para quien planifica, (5) Google Places, (6) agente |
 
-## 9. Trabajo futuro (para el pitch)
+## 10. Trabajo futuro (para el pitch)
 
 - **Lazarillo digital** para personas ciegas, partiendo de Soundscape (código abierto, MIT): `soundscape-community/soundscape` (iOS) y `soundscape-community/soundscape-web-client` (web, TypeScript). Ojo: ya existe una app chilena llamada "Lazarillo", así que no conviene usar ese nombre.
 - Reportes de la comunidad (vereda rota, obra sin señalizar) que alimentan el grafo.
+- Integración real con SOSAFE y un botón de "crisis sensorial" coordinado con las centrales de Las Condes y Providencia.
+- Verificación y capacitación de voluntarios (cómo acompañar una crisis sensorial, cómo guiar a una persona ciega).
+- Avisos a contactos por SMS o WhatsApp.
 - Datos en vivo de aglomeración y ruido (sensores, afluencia del Metro).
 - Más comunas.
 
-## 10. Qué queda a criterio de quien construye
+## 11. Qué queda a criterio de quien construye
 
 - Librerías concretas del front (framework o JS plano) y del Worker.
 - El detalle de los pesos de costo, mientras la demo muestre diferencias claras entre perfiles.
 - Cómo se divide el `etl/` en pasos.
 
-## 11. Decisiones tomadas por Claude que el equipo debe revisar
+## 12. Decisiones tomadas por Claude que el equipo debe revisar
 
 1. La historia de la demo (Tobalaba → Hospital del Salvador, tres perfiles).
 2. MapLibre + OSM en vez del mapa de Google en el front.
@@ -200,3 +272,8 @@ docs/           diseño y planes
 7. El modelo de datos y las fórmulas de costo (§7.3 y §7.4).
 8. El agente con Claude como extra, no como parte del núcleo.
 9. La estructura de carpetas del repo.
+10. La historia de demo de la red de ayuda (§3, segunda parte).
+11. PWA, Supabase Auth y Realtime, `pg_cron` para el escalamiento (§8.4).
+12. Radio de 500 m para voluntarios y ubicación redondeada a ~200 m para quienes no aceptaron (§8.4).
+13. Que los contactos de confianza usen la misma app en vez de SMS o WhatsApp.
+14. El modelo de datos de la red (§8.5).
