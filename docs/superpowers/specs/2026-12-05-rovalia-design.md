@@ -295,11 +295,13 @@ Nombre: **"guía por cámara"**, no "lazarillo", porque ya existe una app chilen
 ### 13.2 Qué hace (decidido por el equipo: sin entrenar, por falta de tiempo)
 
 - **Objetivo:** la persona elige a dónde ir con botones grandes que lee el lector de pantalla: *puerta, escalera, ascensor, banca, salida* **[propuesta: lista]**. Rovalia la orienta hacia el objetivo cuando aparece en cámara.
-- **Obstáculos:** avisa de lo que está en su camino: personas, bicicletas, sillas, autos, basureros, postes.
+- **Obstáculos:** avisa de lo que está en su camino: personas, bicicletas, sillas, autos, basureros, postes. Desde 2026-12-05 también mesas, mostradores, maceteros y columnas (ver el spec de mejoras).
 - **Solo describe, nunca ordena.** Dice "escalera adelante, cerca", nunca "baja" ni "cruza". Acompaña al bastón o al perro guía; no los reemplaza (anti-objetivo de falsa confianza, §4).
 - **Si no ve nada claro**, lo dice ("no veo el ascensor") y ofrece pedir ayuda a un voluntario (§8).
 
 ### 13.3 Dónde corre el modelo (decidido por el equipo: híbrido)
+
+> **Actualizado 2026-12-05:** la guía corre **solo en el celular**; el servidor del notebook queda como herramienta de desarrollo (`?servidor=`). Ver `2026-12-05-rovalia-guia-camara-mejoras-design.md`. Lo que sigue es el diseño original.
 
 - **Principal: el notebook.** El celular envía imágenes a un servidor en un notebook que corre Ultralytics (Python), y recibe las detecciones.
 - **Respaldo: el celular.** Si el notebook no responde, el modelo corre en el navegador del celular (ONNX con onnxruntime-web).
