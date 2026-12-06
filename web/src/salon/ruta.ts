@@ -44,3 +44,36 @@ export async function pedirRuta(origen: string, destino: string, perfil: string,
   // Postgres puede devolver avisos nulo.
   return { ruta: { ...(cuerpo as RutaSalon), avisos: Array.isArray(cuerpo.avisos) ? cuerpo.avisos : [] } };
 }
+
+/**
+ * El centro de cada puesto del salón (de `plano_recinto`), para decir al llegar de qué lado queda. Sin red o con un
+ * cuerpo raro, ninguno: la llegada no dice el lado, nada más.
+ */
+export async function pedirPuestos(f: Fetch = fetch): Promise<Map<string, { x: number; y: number }>> {
+  const puestos = new Map<string, { x: number; y: number }>();
+  try {
+    const respuesta = await f(`${URL_SUPABASE}/rest/v1/rpc/plano_recinto`, {
+      method: "POST",
+      headers: { apikey: CLAVE, Authorization: `Bearer ${CLAVE}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ recinto: RECINTO }),
+      signal: AbortSignal.timeout(ESPERA_MAX_MS),
+    });
+    if (!respuesta.ok) return puestos;
+    const cuerpo = (await respuesta.json()) as { puestos?: unknown } | null;
+    if (!cuerpo || !Array.isArray(cuerpo.puestos)) return puestos;
+    for (const p of cuerpo.puestos as { codigo?: unknown; geom?: { coordinates?: unknown } | null }[]) {
+      const anillo = (p?.geom?.coordinates as unknown[] | undefined)?.[0];
+      if (typeof p?.codigo !== "string" || !Array.isArray(anillo)) continue;
+      const vertices = (anillo as unknown[]).filter(
+        (v): v is [number, number] => Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "number",
+      );
+      if (!vertices.length) continue;
+      const xs = vertices.map((v) => v[0]);
+      const ys = vertices.map((v) => v[1]);
+      puestos.set(p.codigo, { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 });
+    }
+  } catch {
+    // sin plano: la llegada sin lado
+  }
+  return puestos;
+}

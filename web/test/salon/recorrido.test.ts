@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { crearRecorrido, esConfirmacion, type RutaSalon } from "../../src/salon/recorrido";
+import { crearRecorrido, esConfirmacion, esPrescindible, type RutaSalon } from "../../src/salon/recorrido";
 
 /** ruta_recinto real, R1 → A47, perfil normal (2026-12-06), sin lat/lon ni campos que la demo no usa. */
 const R1_A47: RutaSalon = {
@@ -13,20 +13,152 @@ const R1_A47: RutaSalon = {
     { x: 14.8, y: 9.0, baliza: "R14" },
   ],
 };
+/** ruta_recinto real, R1 → A13 (la peluquería), perfil normal (2026-12-06): 15,6 m al fondo, giro a la izquierda, 4,2 m. */
+const R1_A13: RutaSalon = {
+  largo_m: 19.8,
+  avisos: [
+    { a_m: 18.8, codigo: "congestion-a2", puesto: "A13", mensaje: "Más adelante hay mucha gente. La ruta te lleva por un pasillo más tranquilo." },
+    { a_m: 18.8, codigo: "peluqueria", puesto: "A13", mensaje: "Cerca tienes la peluquería con protocolo para personas neurodivergentes." },
+  ],
+  puntos: [
+    { x: 2.2, y: 6.9, baliza: "R1" },
+    { x: 8.8, y: 6.9, baliza: "R2" },
+    { x: 11.8, y: 6.9, baliza: null },
+    { x: 14.8, y: 6.9, baliza: null },
+    { x: 17.8, y: 6.9, baliza: "R4" },
+    { x: 17.8, y: 4.8, baliza: null },
+    { x: 17.8, y: 2.7, baliza: null },
+  ],
+};
+/** Centro del puesto A13 en plano_recinto: (18,4–20,2) × (3,3–4,2). */
+const CENTRO_A13 = { x: 19.3, y: 3.75 };
+const peluqueria = (lugar: { x: number; y: number } | null = CENTRO_A13) =>
+  crearRecorrido({ ruta: R1_A13, origen: "R1", destino: "A13", nombre: "la peluquería", largoPaso: 0.65, lugar });
+/** Camina con `rumbo` hasta que diga «Ahora, gira…» (o 60 pasos) y devuelve todo lo dicho. */
+const hastaElGiro = (r: ReturnType<typeof peluqueria>, rumbo: number) => {
+  const dichas: string[] = [];
+  for (let i = 0; i < 60 && !dichas.some((f) => f.startsWith("Ahora")); i++) dichas.push(...r.paso(rumbo));
+  return dichas;
+};
 const nuevo = (ruta = R1_A47) => crearRecorrido({ ruta, origen: "R1", destino: "A47", nombre: "el puesto A 47", largoPaso: 0.65 });
 const pasos = (r: ReturnType<typeof nuevo>, n: number, rumbo: number | null, rodeando = false) =>
   Array.from({ length: n }, () => r.paso(rumbo, rodeando));
 
-test("al empezar dice adónde, cuánto y hacia dónde sale el camino respecto de donde mira", () => {
-  expect(nuevo().inicio(0)).toBe("Vamos al puesto A 47, a 15 metros. El camino empieza a tu derecha.");
-  expect(nuevo().inicio(90)).toBe("Vamos al puesto A 47, a 15 metros. El camino empieza al frente.");
+test("al empezar dice adónde, cuánto y el plan entero: cada tramo con sus metros y hacia dónde gira", () => {
+  expect(nuevo().inicio(0)).toBe(
+    "Vamos al puesto A 47, a 15 metros. Gira a tu derecha y camina unos 2 metros; ahí giras a tu izquierda y caminas unos 13 metros más.",
+  );
+  expect(nuevo().inicio(90)).toBe(
+    "Vamos al puesto A 47, a 15 metros. Camina derecho unos 2 metros; ahí giras a tu izquierda y caminas unos 13 metros más.",
+  );
+  expect(nuevo().inicio(-90)).toMatch(/^Vamos al puesto A 47, a 15 metros\. Date vuelta y camina unos 2 metros;/);
+  expect(peluqueria().inicio(0)).toBe(
+    "Vamos a la peluquería, a 20 metros. Camina derecho unos 16 metros; ahí giras a tu izquierda y caminas unos 4 metros más.",
+  );
 });
 
-test("el giro se dice una vez, 1,5 m antes del cruce", () => {
-  const r = nuevo();
+test("el plan dice hasta tres tramos; si hay más, que sigue indicando", () => {
+  const zigzag: RutaSalon = {
+    largo_m: 8,
+    avisos: [],
+    puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 2, y: 0, baliza: null }, { x: 2, y: 2, baliza: null }, { x: 4, y: 2, baliza: null }, { x: 4, y: 4, baliza: "R9" }],
+  };
+  expect(nuevo(zigzag).inicio(0)).toBe(
+    "Vamos al puesto A 47, a 8 metros. Camina derecho unos 2 metros; ahí giras a tu derecha y caminas unos 2 metros más; " +
+      "ahí giras a tu izquierda y caminas unos 2 metros más; después te sigo indicando.",
+  );
+  const corta: RutaSalon = { largo_m: 1.2, avisos: [], puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 1.2, y: 0, baliza: "R9" }] };
+  expect(nuevo(corta).inicio(0)).toBe("Vamos al puesto A 47, a 1 metro. Camina derecho 1 metro.");
+});
+
+test("cuenta regresiva al giro: «Vas bien» dice cuánto falta para girar, aviso a 3 m y «Ahora» en el cruce", () => {
+  const r = peluqueria();
   r.inicio(0);
-  expect(r.paso(90)).toEqual(["En el cruce, el camino sigue a tu izquierda."]); // el cruce está a 2,1 m
-  expect(pasos(r, 3, 90).flat().filter((f) => !esConfirmacion(f))).toEqual([]);
+  const dichas = hastaElGiro(r, 0);
+  expect(dichas[0]).toBe("Vas bien; en 14 metros giras a tu izquierda."); // 3 pasos: 1,95 m; el giro, a 15,6 m
+  expect(dichas.filter((f) => !esConfirmacion(f))).toEqual(["En 3 metros giras a tu izquierda.", "Ahora, gira a tu izquierda."]);
+  expect(dichas.filter(esConfirmacion).every((f) => /^Vas bien; en \d+ metros? giras a tu izquierda\.$/.test(f))).toBe(true);
+  expect(r.recorrido).toBeCloseTo(15.6); // «Ahora» a medio paso o menos del cruce
+});
+
+test("si el giro está a 3 m o menos del comienzo, el plan ya lo dijo: solo «Ahora» en el cruce", () => {
+  const r = nuevo();
+  r.inicio(90);
+  expect(pasos(r, 2, 90).flat()).toEqual([]);
+  expect(r.paso(90)).toEqual(["Ahora, gira a tu izquierda."]); // 1,95 m: a medio paso del cruce (2,1 m)
+  expect(r.paso(0)).toEqual(["Ahí. Sigue derecho."]); // giró y dio un paso antes que la brújula: igual sabe que va bien
+  expect(r.girando).toBe(false);
+  expect(pasos(r, 3, 0).flat().filter((f) => !esConfirmacion(f))).toEqual([]);
+});
+
+test("llegando a la peluquería: los avisos y de qué lado queda el puesto (según el último tramo)", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  hastaElGiro(r, 0);
+  const dichas: string[] = [];
+  for (let i = 0; i < 20 && !r.llegado; i++) dichas.push(...r.paso(-90).filter((f) => !esPrescindible(f)));
+  expect(dichas).toEqual([
+    "A la altura de A 13: Más adelante hay mucha gente. La ruta te lleva por un pasillo más tranquilo.",
+    "A la altura de A 13: Cerca tienes la peluquería con protocolo para personas neurodivergentes.",
+    "Llegaste: la peluquería está a tu derecha.",
+  ]);
+});
+
+test("sin el plano del salón (o un destino sin puesto), la llegada no dice el lado", () => {
+  const r = peluqueria(null);
+  r.inicio(0);
+  hastaElGiro(r, 0);
+  const dichas: string[] = [];
+  for (let i = 0; i < 20 && !r.llegado; i++) dichas.push(...r.paso(-90));
+  expect(dichas.at(-1)).toBe("Llegaste a la peluquería.");
+});
+
+test("guía del giro con la brújula: espera, corrige cada 2,5 s y dice «Ahí» al quedar en el rumbo", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  expect(r.girando).toBe(false);
+  hastaElGiro(r, 0);
+  expect(r.girando).toBe(true);
+  expect(r.orientar(0, 1000)).toEqual([]); // recién pedido: le da tiempo
+  expect(r.orientar(0, 3400)).toEqual([]);
+  expect(r.orientar(0, 3500)).toEqual(["Gira a tu izquierda."]); // 90° de diferencia
+  expect(r.orientar(-40, 4000)).toEqual([]); // no insiste antes de 2,5 s
+  expect(r.orientar(-40, 6000)).toEqual(["Un poco más a tu izquierda."]);
+  expect(r.orientar(-130, 8500)).toEqual(["Un poco más a tu derecha."]); // se pasó
+  expect(r.orientar(-75, 8600)).toEqual(["Ahí. Sigue derecho."]);
+  expect(r.girando).toBe(false);
+  expect(r.orientar(0, 20000)).toEqual([]);
+});
+
+test("guía del giro: «Date vuelta» si mira al revés; sin brújula o rodeando un obstáculo, nada", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  hastaElGiro(r, 0);
+  expect(r.orientar(null, 0)).toEqual([]);
+  expect(r.orientar(90, 0)).toEqual([]);
+  expect(r.orientar(90, 2500)).toEqual(["Date vuelta."]);
+  expect(r.orientar(90, 9000, true)).toEqual([]); // rodeando: ni corrige
+  expect(r.orientar(90, 10000)).toEqual([]); // y el reloj vuelve a empezar al terminar el rodeo
+  expect(r.orientar(90, 11600)).toEqual(["Date vuelta."]);
+});
+
+test("el comienzo que pide girar también guía el giro; el que sale al frente, no", () => {
+  const r = nuevo();
+  r.inicio(0); // el camino sale a la derecha
+  expect(r.girando).toBe(true);
+  expect(r.orientar(80, 0)).toEqual(["Ahí. Sigue derecho."]);
+  const recto = nuevo();
+  recto.inicio(90);
+  expect(recto.girando).toBe(false);
+  const sinBrujula = nuevo();
+  sinBrujula.inicio(null);
+  expect(sinBrujula.girando).toBe(false);
+});
+
+test("las correcciones del giro y «Vas bien» se pueden perder; el resto de las frases, no", () => {
+  for (const f of ["Vas bien; faltan 3 metros.", "Un poco más a tu izquierda.", "Gira a tu derecha.", "Date vuelta."]) expect(esPrescindible(f)).toBe(true);
+  for (const f of ["Ahí. Sigue derecho.", "Ahora, gira a tu izquierda.", "En 3 metros giras a tu derecha.", "Gira a tu derecha y camina unos 2 metros."])
+    expect(esPrescindible(f)).toBe(false);
 });
 
 test("caminando en el rumbo de la ruta: aviso a la altura de su puesto y llegada", () => {
@@ -60,8 +192,10 @@ test("si dobla antes de lo estimado (cerca del cruce y en el rumbo del tramo sig
   const r = nuevo();
   r.inicio(0);
   r.paso(90); // 0,65 m
-  r.paso(0);
+  expect(r.paso(0)).toEqual(["Ahí. Sigue derecho."]); // ya giró: ni «Ahora» ni guía del giro
   expect(r.recorrido).toBeCloseTo(2.1 + 0.65);
+  expect(r.girando).toBe(false);
+  expect(pasos(r, 3, 0).flat().filter((f) => !esConfirmacion(f))).toEqual([]);
 });
 
 test("pasos desviados no avanzan; al cuarto dice hacia dónde sigue el camino", () => {
@@ -73,6 +207,8 @@ test("pasos desviados no avanzan; al cuarto dice hacia dónde sigue el camino", 
   expect(pasos(r, 3, 180).flat()).toEqual([]);
   expect(r.paso(180)).toEqual(["El camino sigue detrás de ti."]);
   expect(r.recorrido).toBe(antes);
+  expect(r.girando).toBe(true); // y guía hasta que vuelva al rumbo
+  expect(r.orientar(5, 0)).toEqual(["Ahí. Sigue derecho."]);
   pasos(r, 3, 90);
   expect(r.paso(90)).toEqual(["El camino sigue a tu izquierda."]);
 });
@@ -142,7 +278,8 @@ test("rodeando un obstáculo: los pasos fuera del rumbo no son desvío ni hay «
   r.inicio(0);
   expect(pasos(r, 8, 0, true).flat()).toEqual([]); // fuera del primer tramo (va a la derecha): no dice «El camino sigue»
   expect(r.recorrido).toBe(0);
-  expect(r.paso(90, true)).toEqual(["En el cruce, el camino sigue a tu izquierda."]);
+  expect(pasos(r, 2, 90, true).flat()).toEqual([]);
+  expect(r.paso(90, true)).toEqual(["Ahora, gira a tu izquierda."]);
   const recta: RutaSalon = { largo_m: 20, avisos: [], puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 20, y: 0, baliza: "R9" }] };
   const larga = nuevo(recta);
   larga.inicio(0);
@@ -150,15 +287,19 @@ test("rodeando un obstáculo: los pasos fuera del rumbo no son desvío ni hay «
   expect(larga.paso(0)).toEqual(["Vas bien; faltan 13 metros."]); // terminado el rodeo, confirma enseguida
 });
 
-test("el camino cambió: cuánto queda y hacia dónde sigue respecto de donde mira", () => {
-  expect(nuevo().reinicio(0)).toBe("El camino cambió: quedan 15 metros; sigue a tu derecha.");
-  expect(nuevo().reinicio(90)).toBe("El camino cambió: quedan 15 metros; sigue al frente.");
+test("el camino cambió: cuánto queda y el plan desde donde va, respecto de donde mira", () => {
+  expect(nuevo().reinicio(0)).toBe(
+    "El camino cambió: quedan 15 metros. Gira a tu derecha y camina unos 2 metros; ahí giras a tu izquierda y caminas unos 13 metros más.",
+  );
+  expect(nuevo().reinicio(90)).toBe(
+    "El camino cambió: quedan 15 metros. Camina derecho unos 2 metros; ahí giras a tu izquierda y caminas unos 13 metros más.",
+  );
 });
 
 test("una ruta que cambió en el camino empieza con lo ya recorrido: no repite giros ni avisos de antes", () => {
   const r = crearRecorrido({ ruta: R1_A47, origen: "R1", destino: "A47", nombre: "el puesto A 47", largoPaso: 0.65, recorridoInicial: 5 });
   expect(r.recorrido).toBe(5);
-  expect(r.reinicio(0)).toBe("El camino cambió: quedan 10 metros; sigue al frente.");
+  expect(r.reinicio(0)).toBe("El camino cambió: quedan 10 metros. Camina derecho unos 10 metros.");
   const dichas: string[] = [];
   while (!r.llegado) dichas.push(...r.paso(0).filter((f) => !esConfirmacion(f)));
   expect(dichas).toEqual(["A la altura de A 46: Cerca tienes una zona silenciosa si necesitas una pausa.", "Llegaste al puesto A 47."]);

@@ -128,17 +128,29 @@ De mayor a menor: **1. la voz de la persona**, **2. los obstáculos** (bloquean 
 - **Obstáculo guardado:** conserva si era cercano (o se vuelve cercano si ahora pita rápido) al decirse después de lo que pidió la persona.
 - **Séptima prueba:** con `?pitido=no` "no se corta el audio y recibo instrucciones". El pitido de proximidad (Web Audio) era lo que cortaba la voz en el iPhone. Ahora viene **apagado**; se enciende con `?pitido=si`. Los obstáculos se siguen diciendo con voz, y «rodeando» sigue contando el pitido rápido que la guía calcula aunque no suene.
 
+## 5 octies. Indicaciones más claras (séptima prueba: "no son tan claras como para llegar al destino")
+
+En R1 → peluquería (A13): 15,6 m al frente hasta R4, giro a la izquierda y 4,2 m. Lo que faltaba: «Vas bien» contaba los metros hasta el final y no hasta el giro; el giro se anunciaba 1,5 m antes del cruce sin un «ahora»; nada decía cuándo ya se giró lo suficiente (60° de tolerancia lleva en diagonal contra los puestos), y la llegada no decía de qué lado está el lugar. Cuatro cambios, todos en `recorrido.ts` (puro) y su uso en `salon.ts`:
+
+- **A. Cuenta regresiva al giro.** Con un giro por delante, la confirmación dice «Vas bien; en {n} metros giras {lado}.» (sin giro, «Vas bien; faltan {n} metros.»; no a menos de 1 m del giro). A 3 m del giro, una frase que no se descarta: «En 3 metros giras {lado}.» (no se dice si el plan del comienzo ya lo cubría: el giro estaba a 3 m o menos). En el cruce estimado (a medio paso): «Ahora, gira {lado}.» Si la persona dobla antes (a 1,5 m o menos del cruce y ya en el rumbo nuevo), se pasa el cruce y se dice «Ahí. Sigue derecho.».
+- **B. Guía mientras gira (brújula, sin pasos).** Tras pedir un giro («Ahora, gira…», el comienzo o el cambio de camino que empiezan girando, o «El camino sigue…» por desvío), la ruta queda «girando» hacia el rumbo del tramo. Con cada lectura de la brújula: a 20° o menos, «Ahí. Sigue derecho.» y deja de girar; si no, cada 2,5 s una corrección que se puede perder: «Un poco más {lado}.» (hasta 60°), «Gira {lado}.» (hasta 150°) o «Date vuelta.». Solo con la voz libre, sin obstáculo que rodear y fuera de la escucha; sin brújula no hay guía de giro.
+- **C. Llegada con lado.** Al empezar se pide `plano_recinto` una vez y se guarda el centro de cada puesto. Al llegar, el lado del puesto respecto del rumbo del último tramo (no de la brújula: es hacia donde la ruta deja mirando): «Llegaste: {nombre} está {lado}.». Sin puesto (balizas: escenario) o sin plano, «Llegaste a {nombre}.».
+- **D. El plan completo al comienzo.** «Vamos a {nombre}, a {largo} metros. {plan}» con plan = primer tramo («Camina derecho unos {n} metros» / «Gira {lado} y camina unos {n} metros» / «Date vuelta y camina…») y cada giro siguiente («; ahí giras {lado} y caminas unos {n} metros más»), hasta tres tramos («; después te sigo indicando»). El cambio de camino usa el mismo plan desde donde va: «El camino cambió: quedan {n} metros. {plan}».
+
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».
 
 | Cuándo | Frase |
 |---|---|
-| Al recibir la ruta | «Vamos a {nombre}, a {largo} metros. El camino empieza {dirección}.» |
-| 1,5 m antes de un punto donde el camino gira más de 30° | «En el cruce, el camino sigue {a tu izquierda / a tu derecha}.» |
+| Al recibir la ruta | «Vamos a {nombre}, a {largo} metros. {plan}» (§5 octies D) |
+| 3 m antes de un punto donde el camino gira más de 30° | «En 3 metros giras {a tu izquierda / a tu derecha}.» |
+| En el cruce estimado | «Ahora, gira {a tu izquierda / a tu derecha}.» |
+| Ya en el rumbo pedido (brújula) | «Ahí. Sigue derecho.» (correcciones mientras gira: §5 octies B) |
 | Al alcanzar el `a_m` de un aviso | «A la altura de {puesto}: {mensaje}» (`mensaje` tal cual viene de la ruta) |
 | 4 pasos desviados | «El camino sigue {dirección}.» |
-| `d` ≥ largo − 1 m | «Llegaste a {nombre}.» (antes, los avisos que quedaban sin decir) |
+| `d` ≥ largo − 1 m | «Llegaste: {nombre} está {lado}.» o «Llegaste a {nombre}.» (antes, los avisos que quedaban sin decir) |
 
 Cada frase se dice una vez por ruta. Si dos coinciden, el giro va antes que el aviso.
 

@@ -15,9 +15,9 @@ import { crearGuia, FRASE_TAPA } from "../guia/orientacion";
 import type { Mensaje } from "../guia/tipos";
 import { destinoDe, type Destino } from "./destinos";
 import { crearDetectorPasos } from "./pasos";
-import { conA, crearRecorrido, esConfirmacion, paraVoz, type RutaSalon } from "./recorrido";
+import { conA, crearRecorrido, esPrescindible, paraVoz, type RutaSalon } from "./recorrido";
 import { normalizar, promedioCircular, rumboDelCelular } from "./rumbo";
-import { FRASES_ERROR, pedirRuta } from "./ruta";
+import { FRASES_ERROR, pedirPuestos, pedirRuta } from "./ruta";
 import { crearVoz, type OpcionesRuta } from "./voz";
 import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "./zonas";
 
@@ -123,6 +123,21 @@ function alOrientar(e: DeviceOrientationEvent) {
   const t = performance.now();
   lecturas.push({ t, g });
   while (t - lecturas[0].t > VENTANA_RUMBO_MS) lecturas.shift();
+  guiarGiro(t);
+}
+/**
+ * Guía del giro (spec §5 octies B): con la brújula, sin esperar pasos. Solo con la voz libre (lo que la persona pidió
+ * y lo que suena van antes) y fuera de la escucha; rodeando un obstáculo no corrige.
+ */
+function guiarGiro(ahora: number) {
+  if (!recorrido?.girando || fase !== "libre" || hablante.ocupada()) return;
+  for (const f of recorrido.orientar(rumboActual(), ahora, rodeando())) {
+    if (esPrescindible(f)) decir(f, { prescindible: true });
+    else {
+      registrar(`giro: ${f}`);
+      decir(f);
+    }
+  }
 }
 const rumboCelular = () => promedioCircular(lecturas.map((l) => l.g));
 /** "Mirando al fondo" = el promedio de las lecturas del último medio segundo (o de las últimas, si se atrasan). */
@@ -139,6 +154,8 @@ function rumboActual(): number | null {
 }
 
 // Pasos y recorrido.
+/** Centro de cada puesto (plano_recinto, al empezar): al llegar se dice de qué lado queda. Vacío si no llegó. */
+let puestos = new Map<string, { x: number; y: number }>();
 let recorrido: ReturnType<typeof crearRecorrido> | null = null;
 /** La ruta que se sigue y adónde va: para pedirla de nuevo si un bloqueo cambia. */
 let rutaActual: { ruta: RutaSalon; destino: Destino } | null = null;
@@ -201,11 +218,11 @@ function alMover(e: Event) {
   if (recorrido) {
     const antes = recorrido.recorrido;
     for (const f of recorrido.paso(rumboActual(), rodeando())) {
-      if (!esConfirmacion(f)) {
+      if (!esPrescindible(f)) {
         registrar(`ruta: ${f.slice(0, 30)}`);
         decir(f);
       } else if (!hablante.ocupada()) decir(f, { prescindible: true }); // encolada diría una distancia vieja
-      else registrar("«Vas bien» omitido: voz ocupada");
+      else registrar(`«${f.slice(0, 12)}» omitido: voz ocupada`);
     }
     if (recorrido.recorrido > antes) avanzados += 1;
     else desviados += 1;
@@ -221,7 +238,7 @@ function mostrarEstado() {
   const vozDiag = `voz ${v.empezadas} sonaron / ${v.terminadas} fin / ${v.vencidas} sin fin / ${v.estimadas} estimadas / cola ${v.cola}`;
   const sensor = ultimaLectura === null ? "sin sensor" : `sensor ${((performance.now() - ultimaLectura) / 1000).toFixed(1)} s`;
   estado.textContent =
-    `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance} · ${rumbo} · ${sensor} · ` +
+    `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance}${recorrido?.girando ? " (girando)" : ""} · ${rumbo} · ${sensor} · ` +
     `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"}${rodeando() ? " (rodeando)" : ""} · ` +
     `bloqueos ${zonas === null ? "?" : zonas.filter((z) => z.activa).length} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
 }
@@ -458,7 +475,14 @@ async function pedir(textos: string[], pedido: number) {
     if (pedido !== pedidoActual) return;
     if ("error" in r) return responder(FRASES_ERROR[r.error], pedido);
     registrar(`ruta ${origen}→${destino.codigo}: ${r.ruta.largo_m.toFixed(1)} m, ${r.ruta.puntos.length} puntos`);
-    recorrido = crearRecorrido({ ruta: r.ruta, origen, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
+    recorrido = crearRecorrido({
+      ruta: r.ruta,
+      origen,
+      destino: destino.codigo,
+      nombre: destino.nombre,
+      largoPaso: LARGO_PASO,
+      lugar: puestos.get(destino.codigo) ?? null,
+    });
     rutaActual = { ruta: r.ruta, destino };
     avanzados = desviados = 0;
     responder(recorrido.inicio(rumboActual()), pedido);
@@ -531,6 +555,7 @@ async function revisarZonas() {
     nombre: destino.nombre,
     largoPaso: LARGO_PASO,
     recorridoInicial: caminado,
+    lugar: puestos.get(destino.codigo) ?? null,
   });
   rutaActual = { ruta: r.ruta, destino };
   avanzados = desviados = 0;
@@ -560,6 +585,7 @@ function empezar() {
   if (CON_CAMARA) void encenderCamara(); // también dentro del toque; no se espera: la ruta no depende de la cámara
   registrar(`prueba: pitido ${CON_PITIDO ? "sí" : "no"} · cámara ${CON_CAMARA ? "sí" : "no"} · audio ${AUDIO_PARLANTE ? "parlante" : "normal"}`);
   void pedirZonas().then((z) => (zonas ??= z));
+  void pedirPuestos().then((p) => (puestos = p));
   void vigilarZonas();
   golpes.vigilar(() => void hablar());
   void Promise.all([movimiento, orientacion]).then(([conMovimiento, conOrientacion]) => {
