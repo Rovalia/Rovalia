@@ -4,16 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Cerca · Río y cordillera</title>
-    <link rel="stylesheet" href="maplibre-gl.css">
-    <script defer src="maplibre-gl.js"></script>
-    <script defer src="qr-creator.min.js"></script>
-    <script defer src="detector-rovalia.js"></script>
-    <script defer src="asistencia.js"></script>
-    <script defer src="rovalia-backend.js"></script>
-    <script defer src="route-preview.js"></script>
-    <script defer src="lugares.js"></script>
-    <script defer src="cerca.js"></script>
-    <link rel="stylesheet" href="cerca.css">
+    <script type="module" src="./src/cerca/cerca.js"></script>
   </head>
   <body data-proposal="2">
     <a class="skip" href="#contenido">Ir al contenido</a>
@@ -27,7 +18,7 @@
         <div class="signup-copy">
           <div class="eyebrow">Cerca · Río y cordillera</div>
           <h1 id="returning-title">Tu ficha está lista</h1>
-          <p>Hay una ficha guardada en este navegador. Puedes abrir el carnet directamente o revisar la ficha.</p>
+          <p>Tu ficha está guardada en Cerca. Puedes abrir el carnet directamente o revisar la ficha.</p>
           <div class="actions">
             <button type="button" class="primary" id="return-card">Abrir mi carnet</button>
             <button type="button" id="return-profile">Revisar mi ficha</button>
@@ -35,14 +26,14 @@
           </div>
           <details class="saved-profile-actions">
             <summary>Borrar la ficha guardada</summary>
-            <p>Se borrará la copia de este navegador. Los carnets que ya descargaste seguirán en tus archivos.</p>
+            <p>Se borrará la copia guardada en Cerca y en este navegador. Los carnets que ya descargaste seguirán en tus archivos.</p>
             <button type="button" id="delete-returning-profile">Confirmar borrado</button>
           </details>
           <p id="returning-status" class="status" role="status"></p>
         </div>
         <img src="rio-y-cordillera.jpg" alt="Ilustración del río Mapocho y los Andes.">
       </section>
-      <section class="signup" id="registro" aria-labelledby="registration-title">
+      <section class="signup" id="registro" aria-labelledby="registration-title" hidden>
         <div class="signup-copy">
           <div class="eyebrow">Paso 1 de 2</div>
           <h1 id="registration-title">Regístrate en Cerca</h1>
@@ -109,57 +100,94 @@
                 <button type="button" data-filter="quiet" aria-pressed="false">Posibles pausas</button>
                 <button type="button" data-filter="access" aria-pressed="false">Acceso documentado</button>
               </div>
-              <p class="muted">Los lugares numerados tienen una fuente municipal. El ruido no se mide en tiempo real.</p>
+              <label class="check">
+                <input type="checkbox" id="show-barriers">
+                Mostrar barreras en el mapa (tramos sin acceso en silla en rojo, sin datos en gris)
+              </label>
+              <p class="muted">Lugares de Providencia y Las Condes según OpenStreetMap, el Metro y fuentes municipales. El ruido no se mide en tiempo real.</p>
               <div class="places" id="places"></div>
               <p id="place-status" class="muted" role="status"></p>
-              <button class="primary section-action" type="button" data-go="lugar">Ver lugar seleccionado</button>
             </section>
             <section id="lugar" hidden aria-labelledby="place-title">
               <div class="eyebrow">Ficha del lugar</div>
               <h2 id="place-title"></h2>
-              <p id="place-description"></p>
-              <div class="preview">
-                <h3>Antes de salir</h3>
-                <p id="place-address"></p>
-                <p id="place-notes"></p>
-                <p id="place-pending"></p>
-                <p id="place-observation"></p>
-                <div class="actions" id="place-links" hidden>
-                  <a class="button" id="place-source">Información municipal</a>
-                  <a class="button" id="place-extra-source" hidden>Aviso de obras</a>
-                  <a class="button" id="place-location">Ver en OpenStreetMap</a>
-                  <a class="button" id="place-phone" hidden>Llamar al lugar</a>
+              <p id="place-empty" hidden>Elige un lugar en Explorar o en el mapa.</p>
+              <div id="place-content">
+                <p id="place-description"></p>
+                <div class="preview">
+                  <h3>Antes de salir</h3>
+                  <p id="place-address"></p>
+                  <ul id="place-data" class="place-facts"></ul>
+                  <p id="place-metro" role="status" hidden></p>
+                  <div class="actions">
+                    <a class="button" id="place-source" target="_blank" rel="noopener" hidden>Ver la fuente</a>
+                    <a class="button" id="place-location" target="_blank" rel="noopener" hidden>Ver en OpenStreetMap</a>
+                    <a class="button" id="place-google" target="_blank" rel="noopener" hidden>Ver reseñas en Google</a>
+                    <a class="button" id="place-phone" hidden>Llamar al lugar</a>
+                  </div>
                 </div>
+                <div class="preview">
+                  <h3>Lo que dicen en Rovalia</h3>
+                  <ul id="place-ratings" class="place-facts"></ul>
+                  <h4 id="place-comments-title" hidden>Comentarios</h4>
+                  <ul id="place-comments" class="place-facts"></ul>
+                  <div id="place-tags-panel" hidden>
+                    <h4>Según comentarios</h4>
+                    <p class="muted">Etiquetas que Rovalia sacó de comentarios y descripciones. Pueden equivocarse.</p>
+                    <ul id="place-tags" class="place-facts"></ul>
+                  </div>
+                </div>
+                <details id="rate-panel" class="preview">
+                  <summary>Calificar este lugar</summary>
+                  <form class="fields" id="rate">
+                    <fieldset>
+                      <legend>¿Se puede entrar en silla de ruedas?</legend>
+                      <label class="check"><input type="radio" name="entrada_silla" value="si"> Sí</label>
+                      <label class="check"><input type="radio" name="entrada_silla" value="no"> No</label>
+                      <label class="check"><input type="radio" name="entrada_silla" value="no_se"> No sé</label>
+                    </fieldset>
+                    <fieldset>
+                      <legend>¿Hay baño accesible?</legend>
+                      <label class="check"><input type="radio" name="bano_accesible" value="si"> Sí</label>
+                      <label class="check"><input type="radio" name="bano_accesible" value="no"> No</label>
+                      <label class="check"><input type="radio" name="bano_accesible" value="no_se"> No sé</label>
+                    </fieldset>
+                    <fieldset>
+                      <legend>¿El personal sabe apoyar en una crisis?</legend>
+                      <label class="check"><input type="radio" name="protocolo_crisis" value="si"> Sí</label>
+                      <label class="check"><input type="radio" name="protocolo_crisis" value="no"> No</label>
+                      <label class="check"><input type="radio" name="protocolo_crisis" value="no_se"> No sé</label>
+                    </fieldset>
+                    <label>Ruido
+                      <select name="ruido">
+                        <option value="">Sin indicar</option>
+                        <option value="1">Tranquilo</option>
+                        <option value="2">Ruido moderado</option>
+                        <option value="3">Ruidoso</option>
+                      </select>
+                    </label>
+                    <label>Comentario (opcional) <textarea name="comentario" maxlength="500" rows="2" placeholder="Ej. Tiene una rampa por el costado."></textarea></label>
+                    <p class="muted">Tu calificación es anónima. Si vuelves a calificar este lugar, reemplaza a la anterior.</p>
+                    <div><button type="submit" class="primary" id="rate-submit">Enviar calificación</button></div>
+                    <p id="rate-status" class="status" role="status"></p>
+                  </form>
+                </details>
               </div>
+              <p id="place-detail-status" class="status" role="status"></p>
               <div class="actions">
-                <button type="button" class="primary" id="place-sample-route" data-go="rutas">Preparar trayecto</button>
-                <button type="button" class="primary" id="place-backend-route" hidden>Calcular cómo llegar</button>
+                <button type="button" class="primary" id="place-backend-route">Calcular cómo llegar</button>
                 <button type="button" data-go="pausas">Ver lugares de pausa</button>
+                <button type="button" data-go="mapa">Volver a Explorar</button>
               </div>
             </section>
             <section id="rutas" hidden aria-labelledby="routes-title">
-              <div class="eyebrow">Integración local · Supabase</div>
+              <div class="eyebrow">Calculado por Rovalia</div>
               <h2 id="routes-title">Preparar un trayecto</h2>
-              <p>Elige dos puntos de Providencia o Las Condes y un perfil para calcular con Rovalia.</p>
+              <p>Elige origen, destino y perfil. Rovalia cubre Providencia y Las Condes. También puedes tocar el mapa para marcar un punto.</p>
               <form class="fields" id="backend-route-form">
                 <label>Origen <select id="backend-origin" required></select></label>
                 <label>Destino <select id="backend-destination" required></select></label>
-                <label>Perfil de ruta
-                  <select id="backend-profile">
-                    <option value="normal">A pie · referencia</option>
-                    <option value="silla">Movilidad reducida</option>
-                    <option value="ciego">Persona ciega o con baja visión</option>
-                    <option value="neuro">Menos ruido y aglomeración</option>
-                    <option value="mayor">Persona mayor</option>
-                  </select>
-                </label>
-                <details id="backend-settings" open>
-                  <summary>Conexión con Rovalia</summary>
-                  <label>Clave pública del proyecto Supabase
-                    <input id="backend-key" type="password" autocomplete="off" spellcheck="false" placeholder="sb_publishable_…">
-                  </label>
-                  <p class="muted">Se usa solo durante esta sesión. Copia la clave publicable o anon del proyecto de Rovalia. Los datos de tu ficha quedan fuera de la consulta.</p>
-                </details>
+                <label>Perfil de ruta <select id="backend-profile"></select></label>
                 <div><button type="submit" class="primary" id="backend-submit">Calcular con Rovalia</button></div>
               </form>
               <p id="backend-route-status" role="status"></p>
@@ -191,16 +219,16 @@
             <section id="pausas" hidden aria-labelledby="quiet-title">
               <div class="eyebrow">Descanso y orientación</div>
               <h2 id="quiet-title">Lugares de pausa</h2>
-              <p>Consulta posibles lugares tranquilos. El ruido cambia con la hora y la actividad del sector.</p>
+              <p>Parques, plazas, bibliotecas, templos y lugares con protocolo (sala de calma, hora silenciosa). El ruido cambia con la hora y la actividad del sector.</p>
+              <div class="actions">
+                <button type="button" class="primary" id="nearest-pause">Buscar la pausa más cercana</button>
+              </div>
+              <p class="muted">Usa tu ubicación si la compartes; si no, el punto que marcaste o el centro del mapa. Rovalia elige un lugar cercano por un camino con menos ruido y aglomeración.</p>
+              <p id="nearest-pause-status" class="status" role="status"></p>
+              <h3>En esta zona del mapa</h3>
               <div class="places" id="quiet-list"></div>
-              <details id="report-panel">
-                <summary>Marcar una posible pausa</summary>
-                <form class="fields" id="report">
-                  <label>Lugar del mapa <select name="place" id="report-place"></select></label>
-                  <label>Observación (de prueba) <textarea name="note" maxlength="160" required rows="2" placeholder="Ej. Hay bancas a la sombra."></textarea></label>
-                  <button type="submit">Agregar observación</button>
-                </form>
-              </details>
+              <p id="quiet-status" class="muted" role="status"></p>
+              <p class="muted">¿Conoces un lugar? Ábrelo y califícalo para que otras personas sepan cómo es.</p>
             </section>
             <section id="perfil" hidden aria-labelledby="perfil-title">
               <div class="eyebrow" id="profile-step">Paso 2 de 2</div>
@@ -252,9 +280,9 @@
                 </fieldset>
                 <label class="check">
                   <input type="checkbox" id="remember-profile" aria-describedby="remember-profile-note">
-                  Guardar mi ficha en este dispositivo
+                  Guardar mi ficha en Cerca
                 </label>
-                <p class="muted" id="remember-profile-note">Guarda todos los datos de la ficha en este navegador, incluida la condición si la escribiste. En un equipo compartido, deja la opción desmarcada.</p>
+                <p class="muted" id="remember-profile-note">Guarda todos los datos de la ficha en Rovalia, incluida la condición si la escribiste, con una sesión anónima ligada a este navegador. Solo tú puedes leerla, y la puedes borrar cuando quieras. Si no se puede guardar en línea, queda en este navegador. En un equipo compartido, deja la opción desmarcada.</p>
                 <div>
                   <button class="primary" id="save-profile">Guardar ficha y entrar</button>
                 </div>
@@ -350,7 +378,7 @@
               <h2 id="orientation-title">Identificar objetos</h2>
               <p>Enciende la cámara, apunta y pulsa «Identificar». El resultado se anuncia al lector de pantalla.</p>
               <p class="muted">El detector de Rovalia procesa cada imagen en este dispositivo. Úsalo como apoyo para reconocer objetos cuando estés detenido.</p>
-              <p id="camera-local-link" class="muted" hidden>Para activar el detector, ejecuta <strong>Abrir-vista-local.cmd</strong> desde la carpeta de Cerca. Se abrirá una nueva pestaña en tu navegador.</p>
+              <p class="muted">Para guiarte hacia una puerta, escalera, ascensor, banca o salida con voz y sonido, usa la <a href="guia.html">guía por cámara</a>.</p>
               <div class="actions">
                 <button type="button" class="primary" id="camera-start">Encender cámara</button>
                 <button type="button" id="camera-stop" disabled>Apagar cámara</button>
@@ -453,7 +481,7 @@
           </div>
           <div class="map-column" id="map-area" hidden>
             <div class="map-area">
-              <div id="map" aria-label="Mapa de Santiago"></div>
+              <div id="map" role="region" aria-label="Mapa de Santiago"></div>
               <div id="fallback" class="fallback">
                 <span id="map-message">Cargando el mapa de Santiago…</span>
                 <figure id="route-preview" class="route-preview" hidden>
@@ -479,7 +507,7 @@
         </div>
       </section>
     </main>
-    <footer>Demostración local · Sin avisos reales, conexión a dispositivos ni seguimiento de ubicación.</footer>
+    <footer>Lugares y trayectos calculados por Rovalia · La red de apoyo, los dispositivos y el seguimiento con tutor son una demostración: no envían avisos reales.</footer>
     <button type="button" class="help-trigger" id="help-trigger" aria-haspopup="dialog" aria-controls="help-dialog" hidden>
       <span class="help-icon" aria-hidden="true">+</span>
       <span id="help-trigger-label">Pedir apoyo</span>

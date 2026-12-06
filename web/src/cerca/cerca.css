@@ -156,7 +156,7 @@ p {
   min-height: 500px;
 }
 
-.workspace[data-theme=2] .sidebar h2 {
+.workspace[data-theme="2"] .sidebar h2 {
   font-style: italic;
 }
 
@@ -250,7 +250,7 @@ p {
   font-weight: 650;
 }
 
-.fields input:not([type=checkbox]), .fields textarea, .fields select {
+.fields input:not([type=checkbox]):not([type=radio]), .fields textarea, .fields select {
   width: 100%;
   padding: 8px;
   border: 1px solid #a5967e;
@@ -1411,4 +1411,57 @@ body.readable[data-proposal="2"] .intro .hero-art {
 
 .marker.documented-marker.access {
   background: #71334e;
+}
+
+/* Integración con el backend de Rovalia */
+.place-facts {
+  margin: .4rem 0;
+  padding-left: 1.2rem;
+}
+
+.place-facts li {
+  margin: .25rem 0;
+}
+
+.fields fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  border: 1px solid #b9aa90;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.fields fieldset legend {
+  font-weight: 650;
+  padding: 0 4px;
+}
+
+.fields fieldset label.check {
+  gap: 6px;
+}
+
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.map-point {
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fffaf0;
+  border-radius: 50%;
+  background: #a38339;
+  box-shadow: 0 0 0 2px #252c25;
+}
+
+/* Las listas de lugares del backend pueden ser largas: con scroll propio, el mapa no se estira con ellas. */
+#places, #quiet-list {
+  max-height: min(60vh, 440px);
+  overflow-y: auto;
+  padding-right: 4px;
 }
