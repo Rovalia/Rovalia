@@ -92,9 +92,15 @@ export const assistance = (() => {
     if (!camera) await startCamera();
     if (!camera) return false;
     if (!video.videoWidth) {
+      // Lo que llegue primero (el cuadro o los 5 s) limpia al otro: no quedan oyentes ni temporizadores sueltos.
       await new Promise(resolve => {
-        video.addEventListener("loadeddata", resolve, { once: true });
-        setTimeout(resolve, 5000);
+        const listo = () => {
+          clearTimeout(espera);
+          video.removeEventListener("loadeddata", listo);
+          resolve();
+        };
+        const espera = setTimeout(listo, 5000);
+        video.addEventListener("loadeddata", listo);
       });
     }
     return Boolean(camera && video.videoWidth);

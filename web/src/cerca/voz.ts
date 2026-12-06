@@ -2,8 +2,9 @@
 // Si la función no está desplegada o configurada, se desactiva por esta sesión y Cerca usa la voz del navegador.
 // El texto (un mensaje para decir o lo que identificó la cámara) pasa por ElevenLabs; las imágenes nunca salen del teléfono.
 
-const URL_VOZ = (import.meta.env.VITE_SUPABASE_URL ?? "https://kfysmokfvcqryupexher.supabase.co") + "/functions/v1/voz";
-const CLAVE_PUBLICABLE = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_o6QiWer6IxVhgxqA6NgLEQ_TzC8iZ3E";
+import { CLAVE_PUBLICABLE, URL_SUPABASE } from "./config";
+
+const URL_VOZ = URL_SUPABASE + "/functions/v1/voz";
 const ESPERA_MS = 6000;
 
 // VITE_VOZ=navegador apaga ElevenLabs (por ejemplo en la app Android sin conexión).
