@@ -99,6 +99,20 @@ test("precargar no falla si el modelo local no carga", async () => {
   await expect(h.precargar()).resolves.toBeUndefined();
 });
 
+test("si el modelo local no carga, no se reintenta en cada cuadro sino a los 10 s", async () => {
+  const crear = vi.fn(async (): Promise<Detector> => Promise.reject(new Error("sin modelo")));
+  const h = new DetectorHibrido(null, crear, () => {});
+  await expect(h.detectar(cuadro)).rejects.toThrow("sin modelo");
+  for (let i = 0; i < 10; i++) {
+    await vi.advanceTimersByTimeAsync(500);
+    await expect(h.detectar(cuadro)).rejects.toThrow();
+  }
+  expect(crear).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(5000);
+  await expect(h.detectar(cuadro)).rejects.toThrow();
+  expect(crear).toHaveBeenCalledTimes(2);
+});
+
 test("sin servidor configurado: local sin aviso", async () => {
   const h = new DetectorHibrido(null, async () => local, (f) => avisos.push(f));
   expect(h.modo).toBe("local");

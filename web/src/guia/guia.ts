@@ -24,6 +24,10 @@ export const TEXTO_INICIO =
 /** Tiempo mínimo entre el inicio de dos capturas (~4 imágenes por segundo). */
 const CADENCIA_MS = 250;
 
+export const AVISO_FALLA = "La guía no está funcionando. Pide ayuda o revisa la conexión.";
+const FALLOS_PARA_AVISAR = 3;
+const AVISO_FALLA_CADA_MS = 10_000;
+
 const NOMBRE: Record<Objetivo, string> = {
   puerta: "Puerta",
   escalera: "Escalera",
@@ -74,6 +78,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   let turno = 0;
   let activo = false;
   let soltarPantalla: (() => void) | null = null;
+  let fallosSeguidos = 0;
+  let ultimoAvisoFalla = -Infinity;
 
   const botones = OBJETIVOS.map((o) => {
     const b = document.createElement("button");
@@ -118,10 +124,17 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
           voz.decir(m.frase, m.urgente ?? false);
           mostrar(m.frase);
         }
+        fallosSeguidos = 0;
       } catch {
-        // Un cuadro que falla (p. ej. el modelo local no cargó) no detiene la guía.
+        // Un cuadro que falla (p. ej. el modelo local no cargó) no detiene la guía, pero no se calla.
         if (!activo || turno !== miTurno) break;
         tono.actualizar(null);
+        fallosSeguidos++;
+        const ahora = performance.now();
+        if (fallosSeguidos >= FALLOS_PARA_AVISAR && ahora - ultimoAvisoFalla >= AVISO_FALLA_CADA_MS) {
+          ultimoAvisoFalla = ahora;
+          anunciar(AVISO_FALLA);
+        }
       }
       await esperar(Math.max(0, CADENCIA_MS - (performance.now() - inicio)));
     }

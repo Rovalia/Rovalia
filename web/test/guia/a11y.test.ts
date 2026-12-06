@@ -121,6 +121,22 @@ test("una sola captura en vuelo", async () => {
   expect(maximo).toBe(1);
 });
 
+test("3 fallos seguidos de detección: lo dice, y no más de una vez cada 10 s", async () => {
+  const deps = depsFalsas({ detector: { detectar: vi.fn(async () => Promise.reject(new Error("timeout"))) } });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Ascensor").click();
+  boton("Empezar guía").click();
+  const aviso = "La guía no está funcionando. Pide ayuda o revisa la conexión.";
+  await vi.waitFor(() => expect(region().textContent).toBe(aviso), { timeout: 2000 });
+  expect(deps.detector.detectar).toHaveBeenCalledTimes(3);
+  // Sigue fallando ~1,5 s más: no se repite antes de 10 s.
+  await vi.waitFor(() => expect((deps.detector.detectar as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThanOrEqual(8), {
+    timeout: 3000,
+  });
+  const veces = (deps.voz.decir as ReturnType<typeof vi.fn>).mock.calls.filter((c) => c[0] === aviso).length;
+  expect(veces).toBe(1);
+});
+
 test("pausar detiene el tono y vuelve a 'Empezar guía'", async () => {
   const deps = depsFalsas();
   pantalla = pantallaGuia(raiz, deps);

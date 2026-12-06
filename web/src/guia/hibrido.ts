@@ -1,6 +1,8 @@
 // Usa el detector del notebook y cae al del celular si no responde.
 import type { Cuadro, Deteccion, Detector } from "./tipos";
 
+const REINTENTO_LOCAL_MS = 10_000;
+
 type Opciones = { sondeoMs?: number; exitosParaVolver?: number };
 
 export class DetectorHibrido implements Detector {
@@ -33,13 +35,13 @@ export class DetectorHibrido implements Detector {
     } else {
       this.quizasSondear(cuadro);
     }
-    return (await this.obtenerLocal()).detectar(cuadro);
+    return (await this.obtenerLocalConEspera()).detectar(cuadro);
   }
 
   /** Carga el detector local de antemano: si después se corta el wifi, ya no se puede descargar el modelo. */
   async precargar(): Promise<void> {
     try {
-      await this.obtenerLocal();
+      await this.obtenerLocalConEspera();
     } catch {
       /* se reintenta cuando haga falta */
     }
@@ -48,11 +50,21 @@ export class DetectorHibrido implements Detector {
   private obtenerLocal(): Promise<Detector> {
     if (!this.localListo) {
       this.localListo = this.local().catch((e) => {
-        this.localListo = null; // se reintenta en el próximo cuadro
+        // El modelo pesa ~11 MB: no se vuelve a pedir en cada cuadro, sino tras una espera.
+        this.errorLocal = { error: e, hasta: Date.now() + REINTENTO_LOCAL_MS };
+        this.localListo = null;
         throw e;
       });
     }
     return this.localListo;
+  }
+
+  private errorLocal: { error: unknown; hasta: number } | null = null;
+
+  private obtenerLocalConEspera(): Promise<Detector> {
+    if (this.errorLocal && Date.now() < this.errorLocal.hasta) return Promise.reject(this.errorLocal.error);
+    this.errorLocal = null;
+    return this.obtenerLocal();
   }
 
   private pasarALocal() {
