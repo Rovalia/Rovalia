@@ -107,7 +107,11 @@ type Pendiente =
   | { r: "aviso"; k: number }
   | { r: "senal"; que: "sin" | "con" | "buscando" };
 
-export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean } = {}) {
+/**
+ * `nueva`: ruta recalculada ("Ruta nueva de …"). `sinInicio`: no dice la frase de inicio (un trayecto pedido por
+ * voz ya se anunció con "Te llevo a …").
+ */
+export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean; sinInicio?: boolean } = {}) {
   const linea = crearLinea(unirTramos(t.tramos, t.origen));
   const fin = linea.puntos[linea.puntos.length - 1] ?? t.destino;
   /** Origen y destino caen en el mismo punto de la red: no hay recorrido, ya se está ahí. */
@@ -225,7 +229,7 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
       }
       if (!iniciado) {
         iniciado = true;
-        cola.set("inicio", { r: "inicio" });
+        if (!opciones.sinInicio) cola.set("inicio", { r: "inicio" });
       }
 
       const p = proyectar(linea, lectura.punto, avanceM, reubicable);
@@ -278,6 +282,8 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
     estado: () => ({ alejadaDesde, llegada: llego, senalPerdida }),
     /** "Llegaste…" ya salió hacia la voz: el trayecto terminó (la pantalla apaga el GPS cuando la voz termine). */
     llegadaDicha: () => llegadaDicha,
+    /** Metros que faltan por la ruta (el largo antes de la primera lectura; 0 después de llegar). */
+    restanteM: () => (llego ? 0 : Math.max(0, linea.largoM - avanceM)),
     /** Hay una frase de navegación esperando a la voz (la no urgente de la cámara le cede el paso). */
     pendiente(): boolean {
       return primera() !== null;

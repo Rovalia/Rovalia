@@ -75,6 +75,28 @@ export function crearVoz(): Voz {
   };
 }
 
+/** La voz de la guía, que recuerda la última frase dicha (de la cámara, la navegación o un aviso): "repite". */
+export function vozConMemoria(v: Voz): Voz & { ultimaFrase(): string | null } {
+  let ultima: string | null = null;
+  return {
+    decir(frase, urgente) {
+      ultima = frase;
+      v.decir(frase, urgente);
+    },
+    callar: () => v.callar(),
+    get hablando() {
+      return v.hablando;
+    },
+    get voz() {
+      return v.voz;
+    },
+    get lang() {
+      return v.lang;
+    },
+    ultimaFrase: () => ultima,
+  };
+}
+
 /** Reproduce el pitido de proximidad. */
 export type ReproductorTono = {
   /** El tono de este cuadro; null lo calla. Llamarlo en cada cuadro no agrega pitidos: el ritmo lo da `intervaloMs`. */
@@ -82,6 +104,8 @@ export type ReproductorTono = {
   detener(): void;
   /** Llamar dentro de un gesto del usuario: algunos navegadores solo permiten audio desde ahí. */
   preparar(): void;
+  /** Un tono corto, distinto del pitido de proximidad: la guía empieza a escuchar. */
+  avisoEscucha(): void;
 };
 
 /** Lo que suena, aparte del ritmo (así el ritmo se prueba sin Web Audio). */
@@ -92,10 +116,14 @@ export type Sonido = {
   /** Corta el tono continuo. */
   silencio(): void;
   preparar(): void;
+  /** Tono corto de "escuchando": 1320 Hz, 120 ms, al centro. */
+  aviso(): void;
 };
 
 const FRECUENCIA = 880;
 const PULSO_MS = 80;
+const FRECUENCIA_AVISO = 1320;
+const AVISO_MS = 120;
 const VOLUMEN = 0.3;
 const VOLUMEN_CONTINUO = 0.2;
 
@@ -106,6 +134,23 @@ export function sonidoWebAudio(): Sonido {
   const contexto = () => {
     if (!ctx && typeof AudioContext !== "undefined") ctx = new AudioContext();
     return ctx;
+  };
+
+  /** Un pitido corto en el contexto que ya suena. */
+  const pitido = (c: AudioContext, hz: number, ms: number, pan: number) => {
+    const osc = c.createOscillator();
+    const gan = c.createGain();
+    const paneo = c.createStereoPanner();
+    osc.frequency.value = hz;
+    paneo.pan.value = pan;
+    const t = c.currentTime;
+    gan.gain.setValueAtTime(0, t);
+    gan.gain.linearRampToValueAtTime(VOLUMEN, t + 0.005);
+    gan.gain.setValueAtTime(VOLUMEN, t + ms / 1000 - 0.01);
+    gan.gain.linearRampToValueAtTime(0, t + ms / 1000);
+    osc.connect(gan).connect(paneo).connect(c.destination);
+    osc.start(t);
+    osc.stop(t + ms / 1000);
   };
 
   return {
@@ -120,19 +165,14 @@ export function sonidoWebAudio(): Sonido {
         void c.resume().catch(() => {});
         return;
       }
-      const osc = c.createOscillator();
-      const gan = c.createGain();
-      const paneo = c.createStereoPanner();
-      osc.frequency.value = FRECUENCIA;
-      paneo.pan.value = pan;
-      const t = c.currentTime;
-      gan.gain.setValueAtTime(0, t);
-      gan.gain.linearRampToValueAtTime(VOLUMEN, t + 0.005);
-      gan.gain.setValueAtTime(VOLUMEN, t + PULSO_MS / 1000 - 0.01);
-      gan.gain.linearRampToValueAtTime(0, t + PULSO_MS / 1000);
-      osc.connect(gan).connect(paneo).connect(c.destination);
-      osc.start(t);
-      osc.stop(t + PULSO_MS / 1000);
+      pitido(c, FRECUENCIA, PULSO_MS, pan);
+    },
+    aviso() {
+      const c = contexto();
+      if (!c) return;
+      // Uno solo: si el contexto estaba suspendido, suena apenas se reanuda.
+      if (c.state !== "running") void c.resume().catch(() => {});
+      pitido(c, FRECUENCIA_AVISO, AVISO_MS, 0);
     },
     continuo(pan) {
       const c = contexto();
@@ -208,6 +248,7 @@ export function crearTono(
 
   return {
     preparar: () => sonido.preparar(),
+    avisoEscucha: () => sonido.aviso(),
     actualizar(t) {
       if (!t || !(t.intervaloMs >= 0)) return detener();
       const eraContinuo = actual?.intervaloMs === 0;

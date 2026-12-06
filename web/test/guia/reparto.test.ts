@@ -68,3 +68,18 @@ test("varios avisos del sistema salen en orden, con el hueco entre ellos", () =>
   expect(r.avanzar(HUECO_MS)).toBe("Dos.");
   expect(r.pendiente()).toBe(false);
 });
+
+test("mientras escucha: la voz no está libre, la cámara no urgente se descarta y los avisos esperan", () => {
+  const voz = vozFalsa();
+  const r = crearReparto(voz);
+  r.escuchando(true);
+  expect(r.libre(10_000)).toBe(false);
+  expect(r.camara("Mesa a la derecha, lejos.", false, 10_000)).toBeNull();
+  r.sistema("Modo sin conexión.");
+  expect(r.avanzar(10_000)).toBeNull();
+  expect(r.pendiente()).toBe(true);
+  expect(r.camara("Silla en el camino.", true, 10_000)).toBe("Silla en el camino.");
+  r.escuchando(false);
+  expect(r.libre(10_000 + HUECO_MS)).toBe(true);
+  expect(r.avanzar(10_000 + HUECO_MS)).toBe("Modo sin conexión.");
+});

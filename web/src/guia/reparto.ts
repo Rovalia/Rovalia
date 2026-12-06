@@ -20,24 +20,27 @@ export type Reparto = {
   avanzar(ahoraMs: number): string | null;
   /** Hay un aviso del sistema esperando. */
   pendiente(): boolean;
+  /** Mientras la guía escucha un pedido: la voz no está libre y la cámara no urgente se descarta. */
+  escuchando(si: boolean): void;
 };
 
 /** `navPendiente`: si la navegación tiene una frase esperando a la voz (va antes que los avisos del sistema). */
 export function crearReparto(voz: Pick<Voz, "decir" | "hablando">, navPendiente: () => boolean = () => false): Reparto {
   const avisos: string[] = [];
   let ultimaEn = -Infinity;
+  let oyendo = false;
   const decir = (frase: string, urgente: boolean, ahoraMs: number) => {
     voz.decir(frase, urgente);
     ultimaEn = ahoraMs;
     return frase;
   };
-  const libre = (ahoraMs: number) => !voz.hablando && ahoraMs - ultimaEn >= HUECO_MS;
+  const libre = (ahoraMs: number) => !oyendo && !voz.hablando && ahoraMs - ultimaEn >= HUECO_MS;
   return {
     libre,
     navegacion: (frase, ahoraMs) => decir(frase, false, ahoraMs),
     camara(frase, urgente, ahoraMs) {
       if (urgente) return decir(frase, true, ahoraMs);
-      if (navPendiente() || avisos.length || voz.hablando) return null;
+      if (oyendo || navPendiente() || avisos.length || voz.hablando) return null;
       return decir(frase, false, ahoraMs);
     },
     sistema(frase) {
@@ -48,5 +51,8 @@ export function crearReparto(voz: Pick<Voz, "decir" | "hablando">, navPendiente:
       return decir(avisos.shift()!, false, ahoraMs);
     },
     pendiente: () => avisos.length > 0,
+    escuchando(si) {
+      oyendo = si;
+    },
   };
 }

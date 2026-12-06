@@ -13,7 +13,7 @@ function depsFalsas(cambios: Partial<DepsGuia> = {}): DepsGuia {
   return {
     detector: { detectar: vi.fn(async () => [ascensorDerecha]) },
     voz: { decir: vi.fn(), callar: vi.fn(), voz: "Paulina", lang: "es-CL", hablando: false },
-    tono: { actualizar: vi.fn(), detener: vi.fn(), preparar: vi.fn() },
+    tono: { actualizar: vi.fn(), detener: vi.fn(), preparar: vi.fn(), avisoEscucha: vi.fn() },
     camara: {
       abrir: vi.fn(async () => {}),
       capturar: vi.fn(async () => cuadro),

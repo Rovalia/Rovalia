@@ -1,6 +1,7 @@
 // web/src/trayecto/almacen.ts
 // El trayecto que Cerca prepara y la guía sigue, guardado en el celular (IndexedDB): la guía lo lee sin red.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md §2
+import type { Perfil } from "../cerca/backend";
 import type { Coordenada, RutaRovalia } from "../cerca/textos";
 
 export type TrayectoGuardado = {
@@ -84,5 +85,26 @@ export async function leerTrayecto(id: string, idb: IDBFactory = indexedDB): Pro
     });
   } finally {
     db.close();
+  }
+}
+
+/** El último perfil que se usó en Cerca: la guía lo usa para la ruta hasta un lugar pedido por voz, sin trayecto. */
+export const CLAVE_ULTIMO_PERFIL = "rovalia.ultimo-perfil";
+const PERFILES_VALIDOS: readonly Perfil[] = ["normal", "silla", "neuro", "mayor"];
+
+export function guardarUltimoPerfil(perfil: string, almacen: Pick<Storage, "setItem"> = localStorage): void {
+  try {
+    almacen.setItem(CLAVE_ULTIMO_PERFIL, perfil);
+  } catch {
+    // Sin almacenamiento (modo privado): la guía usará "normal".
+  }
+}
+
+export function leerUltimoPerfil(almacen: Pick<Storage, "getItem"> = localStorage): Perfil {
+  try {
+    const v = almacen.getItem(CLAVE_ULTIMO_PERFIL);
+    return PERFILES_VALIDOS.find((p) => p === v) ?? "normal";
+  } catch {
+    return "normal";
   }
 }

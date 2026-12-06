@@ -4,6 +4,8 @@ import { expect, test } from "vitest";
 import {
   MAX_TRAYECTOS,
   guardarTrayecto,
+  guardarUltimoPerfil,
+  leerUltimoPerfil,
   leerTrayecto,
   rutaConRecorrido,
   trayectoDesdeRuta,
@@ -68,4 +70,27 @@ test("rutaConRecorrido: una ruta sin tramos (origen y destino en el mismo punto)
   const conTramos = (features: { geometry: { coordinates: Coordenada[] } }[]) => ({ geojson: { features } });
   expect(rutaConRecorrido(conTramos([]))).toBe(false);
   expect(rutaConRecorrido(conTramos([{ geometry: { coordinates: [a, b] } }]))).toBe(true);
+});
+
+function almacenFalso(inicial: Record<string, string> = {}) {
+  const datos = { ...inicial };
+  return {
+    datos,
+    getItem: (k: string) => datos[k] ?? null,
+    setItem: (k: string, v: string) => {
+      datos[k] = v;
+    },
+  };
+}
+
+test("el último perfil de Cerca: se guarda y se lee; sin uno válido, normal", () => {
+  const a = almacenFalso();
+  expect(leerUltimoPerfil(a)).toBe("normal");
+  guardarUltimoPerfil("silla", a);
+  expect(a.datos["rovalia.ultimo-perfil"]).toBe("silla");
+  expect(leerUltimoPerfil(a)).toBe("silla");
+  expect(leerUltimoPerfil(almacenFalso({ "rovalia.ultimo-perfil": "volando" }))).toBe("normal");
+  const roto = { getItem: () => { throw new Error("bloqueado"); }, setItem: () => { throw new Error("bloqueado"); } };
+  expect(leerUltimoPerfil(roto)).toBe("normal");
+  expect(() => guardarUltimoPerfil("neuro", roto)).not.toThrow();
 });

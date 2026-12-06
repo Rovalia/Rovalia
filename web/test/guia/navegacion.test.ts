@@ -353,3 +353,20 @@ test("llegadaDicha: recién cuando la frase de llegada salió hacia la voz", () 
   expect(nav.decidir(null, 4000, true).frase).toBe("Llegaste a Biblioteca.");
   expect(nav.llegadaDicha()).toBe(true);
 });
+
+// Parte 3 (voz): "cuánto falta" y el trayecto pedido por voz.
+test("restanteM: el largo antes de ubicarse, el largo menos lo avanzado, y 0 al llegar", () => {
+  const nav = crearNavegacion(L);
+  expect(nav.restanteM()).toBeCloseTo(187, 0);
+  nav.decidir(lectura(p(0, 50)), 0);
+  expect(nav.restanteM()).toBeCloseTo(137, 0);
+  nav.decidir(lectura(p(84, 103)), 2000);
+  expect(nav.restanteM()).toBe(0);
+});
+
+test("sinInicio: no dice la frase de inicio, pero sí los giros", () => {
+  const nav = crearNavegacion(L, { sinInicio: true });
+  expect(caminar(nav, [lectura(p(0, 0)), lectura(p(0, 75))])).toEqual([
+    { t: 2000, frase: "En 30 metros, la ruta dobla a la derecha." },
+  ]);
+});
