@@ -1,10 +1,10 @@
 // web/src/guia/navegacion.ts
 // Qué dice la guía durante un trayecto. Función pura como orientacion.ts: describe, nunca ordena.
-// Por ahora el inicio, los giros y la llegada; "te alejaste" y la señal del GPS se suman en las ranuras de `ORDEN`.
+// Por ahora el inicio, los giros, la llegada y "te alejaste"; la la señal del GPS se suman en las ranuras de `ORDEN`.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md §5
 import type { Coordenada } from "../cerca/textos";
 import type { TrayectoGuardado } from "../trayecto/almacen";
-import { crearLinea, distanciaM, girosDe, proyectar, unirTramos } from "./trayecto";
+import { crearLinea, diferencia, distanciaM, girosDe, proyectar, rumboEntre, unirTramos } from "./trayecto";
 
 /** Lecturas con precisión peor que esto se ignoran. */
 export const PRECISION_MAX_M = 25;
@@ -14,8 +14,13 @@ export const AVISO_GIRO_M = 30;
 export const EN_GIRO_M = 12;
 /** A esto o menos del destino (sobre la ruta o en línea recta): "Llegaste a …". */
 export const LLEGADA_M = 15;
-/** Más lejos que esto de la ruta ya no se está sobre ella (no se avanza ni se avisan giros). */
+/** Más lejos que esto de la ruta ya no se está sobre ella (no se avanza ni se avisan giros); en LECTURAS_ALEJADO lecturas seguidas: "Te alejaste de la ruta.". */
 export const ALEJADO_M = 25;
+export const LECTURAS_ALEJADO = 2;
+/** Estando alejada, a esto o menos de la ruta: "Volviste a la ruta.". */
+export const VUELTA_M = 15;
+/** Mientras sigue alejada, la frase se repite cada tanto. */
+export const REPETIR_ALEJADO_MS = 20_000;
 /** Un giro que quedó más de esto atrás sin decirse se da por pasado (p. ej. un salto del GPS). */
 const PASADO_M = 10;
 /** Mínimo entre dos frases de navegación. */
@@ -42,12 +47,26 @@ export function redondearMetros(m: number): number {
   return m < 100 ? Math.max(5, Math.round(m / 5) * 5) : Math.round(m / 10) * 10;
 }
 
+export const FRASE_VOLVISTE = "Volviste a la ruta.";
+
+/** Dónde queda `rumboHacia` visto desde quien mira hacia `rumboPersona`. */
+export function ladoRelativo(rumboPersona: number, rumboHacia: number): string {
+  const d = diferencia(rumboPersona, rumboHacia);
+  if (Math.abs(d) <= 45) return "al frente";
+  if (d > 45 && d <= 135) return "a tu derecha";
+  if (d < -45 && d >= -135) return "a tu izquierda";
+  return "atrás";
+}
+
 export const fraseInicio = (largoM: number, destino: string, nueva = false) =>
   nueva ? `Ruta nueva de ${redondearMetros(largoM)} metros.` : `Ruta de ${redondearMetros(largoM)} metros hasta ${destino}.`;
 
 export const fraseAviso = (faltaM: number, lado: Lado) => `En ${redondearMetros(faltaM)} metros, la ruta dobla a la ${lado}.`;
 export const fraseGiro = (lado: Lado) => `La ruta dobla a la ${lado}.`;
 export const fraseLlegada = (destino: string) => `Llegaste a ${destino}.`;
+
+export const fraseAlejada = (m: number, lado: string | null) =>
+  `Te alejaste de la ruta. La ruta está a ${redondearMetros(m)} metros${lado ? `, ${lado}` : ""}.`;
 
 /** Para la prueba de "no da órdenes". */
 export function todasLasFrasesNav(): string[] {
@@ -57,6 +76,8 @@ export function todasLasFrasesNav(): string[] {
     fraseInicio(420, "Biblioteca", true),
     ...lados.flatMap((l) => [fraseAviso(30, l), fraseGiro(l)]),
     fraseLlegada("Biblioteca"),
+    ...[null, "al frente", "a tu derecha", "a tu izquierda", "atrás"].map((l) => fraseAlejada(30, l)),
+    FRASE_VOLVISTE,
   ];
 }
 
@@ -75,6 +96,9 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
   let avanceM = 0;
   let iniciado = false;
   let llego = false;
+  let lejosSeguidas = 0;
+  let alejadaDesde: number | null = null;
+  let ultimaAlejadaEn = -Infinity;
   let ultimaFraseEn = -Infinity;
 
   function sacar(ahoraMs: number): string | null {
@@ -89,7 +113,7 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
     }
     return null;
   }
-  const responder = (ahoraMs: number): MensajeNav => ({ frase: sacar(ahoraMs), alejadaDesde: null, llegada: llego });
+  const responder = (ahoraMs: number): MensajeNav => ({ frase: sacar(ahoraMs), alejadaDesde, llegada: llego });
 
   return {
     /** `lectura` null: no llegó una lectura (se llama igual cada ~250 ms, para la señal y el ritmo). */
@@ -108,13 +132,29 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
       // Llegada: manda sobre todo y después no se dice nada más.
       if ((enRuta && linea.largoM - avanceM <= LLEGADA_M) || distanciaM(lectura.punto, fin) <= LLEGADA_M) {
         llego = true;
+        alejadaDesde = null;
         cola.clear();
         cola.set("llegada", fraseLlegada(t.destinoNombre));
         return responder(ahoraMs);
       }
 
+      // Alejada de la ruta.
+      const rumbo = lectura.rumboMarcha ?? lectura.rumboBrujula;
+      const lado = () => (rumbo === null ? null : ladoRelativo(rumbo, rumboEntre(lectura.punto, p.puntoMasCercano)));
+      lejosSeguidas = enRuta ? 0 : lejosSeguidas + 1;
+      if (alejadaDesde === null && lejosSeguidas >= LECTURAS_ALEJADO) {
+        alejadaDesde = ultimaAlejadaEn = ahoraMs;
+        cola.set("ruta", fraseAlejada(p.alejamientoM, lado()));
+      } else if (alejadaDesde !== null && p.alejamientoM <= VUELTA_M) {
+        alejadaDesde = null;
+        cola.set("ruta", FRASE_VOLVISTE);
+      } else if (alejadaDesde !== null && ahoraMs - ultimaAlejadaEn >= REPETIR_ALEJADO_MS) {
+        ultimaAlejadaEn = ahoraMs;
+        cola.set("ruta", fraseAlejada(p.alejamientoM, lado()));
+      }
+
       // Giros: solo sobre la ruta, de a uno (el aviso del siguiente espera a que se diga el anterior).
-      if (enRuta) {
+      if (alejadaDesde === null && enRuta) {
         const k = dichoEnGiro.findIndex((dicho, i) => !dicho && giros[i].distanciaM - avanceM > -PASADO_M);
         for (let i = 0; i < (k === -1 ? giros.length : k); i++) dichoEnGiro[i] = avisado[i] = true;
         if (k !== -1) {

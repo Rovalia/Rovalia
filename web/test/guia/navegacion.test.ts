@@ -1,8 +1,8 @@
 // web/test/guia/navegacion.test.ts
-// Inicio (ticket 01), giros y llegada (ticket 02); "te alejaste" y la señal vienen en los tickets 03 y 04.
+// Inicio (ticket 01), giros y llegada (ticket 02), "te alejaste" (ticket 03); la señal viene en el ticket 04.
 import { expect, test } from "vitest";
 import type { Coordenada } from "../../src/cerca/textos";
-import { crearNavegacion, redondearMetros, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
+import { crearNavegacion, ladoRelativo, redondearMetros, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
 import { desplazar } from "../../src/guia/trayecto";
 import type { TrayectoGuardado } from "../../src/trayecto/almacen";
 
@@ -39,6 +39,13 @@ test("redondea a 5 m bajo 100 y a 10 m desde 100", () => {
   expect(redondearMetros(26)).toBe(25);
   expect(redondearMetros(2)).toBe(5);
   expect(redondearMetros(187)).toBe(190);
+});
+
+test("ladoRelativo: al frente, a tu derecha, a tu izquierda, atrás", () => {
+  expect(ladoRelativo(0, 10)).toBe("al frente");
+  expect(ladoRelativo(0, 90)).toBe("a tu derecha");
+  expect(ladoRelativo(0, 270)).toBe("a tu izquierda");
+  expect(ladoRelativo(0, 180)).toBe("atrás");
 });
 
 test("la primera lectura buena dice el inicio, y solo una vez", () => {
@@ -88,6 +95,47 @@ test("después de llegar no dice nada más", () => {
   // La llegada manda sobre el inicio (la cola se vacía): es lo único que se dice.
   expect(nav.decidir(lectura(p(80, 103)), 0).frase).toBe("Llegaste a Biblioteca.");
   expect(nav.decidir(lectura(p(0, 50)), 4000)).toEqual({ frase: null, alejadaDesde: null, llegada: true });
+});
+
+test("te alejaste: tras 2 lecturas lejos, con el lado; se repite a los 20 s; volviste", () => {
+  const lejos = () => lectura(p(32, 40), { rumboMarcha: 0 });
+  const lecturas = [
+    lectura(p(0, 40)),
+    lectura(p(30, 40), { rumboMarcha: 0 }),
+    ...rango(2, 12, 1).map(() => lejos()), // t = 4000 … 24000
+    lectura(p(10, 40)),
+  ];
+  const alejada = "Te alejaste de la ruta. La ruta está a 30 metros, a tu izquierda.";
+  expect(caminar(crearNavegacion(L), lecturas)).toEqual([
+    { t: 0, frase: "Ruta de 190 metros hasta Biblioteca." },
+    { t: 4000, frase: alejada },
+    { t: 24000, frase: alejada },
+    { t: 26000, frase: "Volviste a la ruta." },
+  ]);
+});
+
+test("una sola lectura lejos no basta", () => {
+  const lecturas = [lectura(p(0, 40)), lectura(p(30, 40)), lectura(p(0, 45))];
+  expect(caminar(crearNavegacion(L), lecturas).map((x) => x.frase)).toEqual(["Ruta de 190 metros hasta Biblioteca."]);
+});
+
+test("el lado sale de la brújula si no hay rumbo de marcha; sin ningún rumbo, solo la distancia", () => {
+  const conBrujula = [lectura(p(0, 40)), lectura(p(30, 40)), lectura(p(32, 40), { rumboBrujula: 180 })];
+  expect(caminar(crearNavegacion(L), conBrujula).map((x) => x.frase)[1]).toBe(
+    "Te alejaste de la ruta. La ruta está a 30 metros, a tu derecha.",
+  );
+  const sinRumbo = [lectura(p(0, 40)), lectura(p(30, 40)), lectura(p(32, 40))];
+  expect(caminar(crearNavegacion(L), sinRumbo).map((x) => x.frase)[1]).toBe(
+    "Te alejaste de la ruta. La ruta está a 30 metros.",
+  );
+});
+
+test("alejadaDesde: cuándo empezó a estar alejada (para recalcular)", () => {
+  const nav = crearNavegacion(L);
+  nav.decidir(lectura(p(0, 40)), 0);
+  nav.decidir(lectura(p(30, 40)), 2000);
+  expect(nav.decidir(lectura(p(32, 40)), 4000).alejadaDesde).toBe(4000);
+  expect(nav.decidir(lectura(p(10, 40)), 6000).alejadaDesde).toBeNull();
 });
 
 test("sin lecturas no dice nada", () => {
