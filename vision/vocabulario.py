@@ -1,7 +1,7 @@
 """Vocabulario fijo de la guía por cámara.
 
 El orden es también el orden de índices del modelo ONNX: no cambiarlo.
-Para ajustar el reconocimiento se cambia solo el texto en inglés.
+Para ajustar el reconocimiento se cambia el texto en inglés o se agrega un prototipo al final.
 """
 
 VOCABULARIO: list[tuple[str, str]] = [
@@ -16,13 +16,24 @@ VOCABULARIO: list[tuple[str, str]] = [
     ("car", "auto"),
     ("trash can", "basurero"),
     ("pole", "poste"),
+    # Prototipos nuevos (2026-12-05): van al final para no mover los índices del ONNX.
+    # Una clave puede repetirse: el modelo evalúa cada texto por separado y la guía
+    # los anuncia con el mismo nombre.
+    ("a photo of a glass door", "puerta"),
+    ("a table", "mesa"),
+    ("a table covered with a black cloth", "mesa"),
+    ("a counter", "mostrador"),
+    ("a flower pot", "macetero"),
+    ("a pillar", "columna"),
 ]
 
 NOMBRES_EN: list[str] = [en for en, _ in VOCABULARIO]
 CLASES: list[str] = [es for _, es in VOCABULARIO]
 
 OBJETIVOS: frozenset[str] = frozenset({"puerta", "escalera", "ascensor", "banca", "salida"})
-OBSTACULOS: frozenset[str] = frozenset({"persona", "bicicleta", "silla", "auto", "basurero", "poste"})
+OBSTACULOS: frozenset[str] = frozenset(
+    {"persona", "bicicleta", "silla", "auto", "basurero", "poste", "mesa", "mostrador", "macetero", "columna"}
+)
 
 # Varias descripciones para una clase difícil: su embedding de texto es el promedio
 # de las frases (ensamble). En una prueba con una puerta de madera lejana, "door" solo

@@ -5,9 +5,37 @@ def test_orden_de_objetivos():
     assert CLASES[:5] == ["puerta", "escalera", "ascensor", "banca", "salida"]
 
 
-def test_once_clases():
-    assert len(CLASES) == 11
-    assert len(VOCABULARIO) == 11
+ORIGINALES = [
+    "puerta", "escalera", "ascensor", "banca", "salida",
+    "persona", "bicicleta", "silla", "auto", "basurero", "poste",
+]
+
+
+def test_las_11_originales_no_cambian_de_lugar():
+    # El índice de cada clase es el índice del modelo ONNX: lo nuevo va al final.
+    assert CLASES[:11] == ORIGINALES
+
+
+def test_prototipos_nuevos_al_final():
+    assert len(VOCABULARIO) == 17
+    assert VOCABULARIO[11:] == [
+        ("a photo of a glass door", "puerta"),
+        ("a table", "mesa"),
+        ("a table covered with a black cloth", "mesa"),
+        ("a counter", "mostrador"),
+        ("a flower pot", "macetero"),
+        ("a pillar", "columna"),
+    ]
+
+
+def test_toda_clave_es_objetivo_u_obstaculo():
+    assert set(CLASES) == OBJETIVOS | OBSTACULOS
+
+
+def test_nombres_en_ingles_sin_repetir():
+    from vocabulario import NOMBRES_EN
+
+    assert len(NOMBRES_EN) == len(set(NOMBRES_EN)) == len(CLASES)
 
 
 def test_objetivos_y_obstaculos_en_clases():
