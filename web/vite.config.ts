@@ -17,6 +17,7 @@ export default defineConfig({
       input: {
         index: resolve(import.meta.dirname, "index.html"),
         guia: resolve(import.meta.dirname, "guia.html"),
+        carnet: resolve(import.meta.dirname, "carnet.html"),
       },
     },
   },

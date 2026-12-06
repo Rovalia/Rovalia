@@ -6,6 +6,7 @@
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import QrCreator from "qr-creator";
+import { urlCarnet } from "../carnet/enlace";
 import "./cerca.css";
 import { assistance } from "./asistencia.js";
 import { drawPlacesPreview, drawRoutePreview } from "./route-preview.js";
@@ -464,8 +465,10 @@ function updateSupportCard() {
   byId("card-qr-status").textContent = "";
 
   try {
+    // Con dirección pública, el QR abre carnet.html con la ficha; si no (localhost, app Android), lleva el texto.
+    const link = urlCarnet(text, location.href, import.meta.env.VITE_URL_PUBLICA);
     QrCreator.render({
-      text: "Cerca · Carnet de apoyo\n" + text,
+      text: link || "Cerca · Carnet de apoyo\n" + text,
       radius: 0,
       ecLevel: "M",
       fill: "#000000",

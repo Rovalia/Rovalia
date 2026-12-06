@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>Cerca · Carnet de apoyo</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='13' r='9' fill='%23235660'/%3E%3Cpath d='M16 31 9 19h14z' fill='%23235660'/%3E%3Ccircle cx='16' cy='13' r='3.5' fill='%23fffaf0'/%3E%3C/svg%3E">
+    <style>
+      body { margin: 0; background: #f8f2e2; color: #222d28; font: 1.25rem/1.5 system-ui, sans-serif; }
+      header { background: #235660; color: #fffdf4; padding: 1.25rem 1.5rem; }
+      h1 { margin: 0; font: bold 1.6rem Georgia, serif; }
+      main { max-width: 40rem; margin: 0 auto; padding: 1.5rem; }
+      dl { margin: 0; display: grid; gap: 1rem; }
+      dl > div { background: #fffdf4; border-left: 6px solid #235660; border-radius: 6px; padding: 0.9rem 1.1rem; }
+      dt { font-size: 0.95rem; font-weight: 700; color: #235660; }
+      dt:empty { display: none; }
+      dd { margin: 0.2rem 0 0; font-size: 1.45rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .nota { font-size: 1rem; color: #4b5852; }
+    </style>
+    <script type="module" src="./src/carnet/carnet.ts"></script>
+  </head>
+  <body>
+    <header><h1>Carnet de apoyo</h1></header>
+    <main>
+      <p class="nota">Esta persona te muestra cómo apoyarla. Gracias por leerlo con calma.</p>
+      <dl id="campos" aria-label="Datos del carnet"></dl>
+      <p id="aviso" hidden>Este enlace no trae un carnet. Pide a la persona que te muestre su código QR de nuevo.</p>
+      <p class="nota">Los datos van dentro del código QR y no se envían a ningún servidor.</p>
+    </main>
+  </body>
+</html>
