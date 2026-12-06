@@ -1,0 +1,15 @@
+etl/.env
+etl/cache/
+web/.dev.vars
+__pycache__/
+.venv/
+node_modules/
+dist/
+.wrangler/
+.superpowers/
+
+# Guía por cámara: pesos, codificador de texto y exportaciones intermedias (no se versionan)
+vision/*.pt
+vision/*.ts
+vision/*.onnx
+vision/fotos/

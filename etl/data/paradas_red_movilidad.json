@@ -1,0 +1,471 @@
+[
+ {
+  "stop_id": "AL",
+  "name": "Alcántara",
+  "kind": "station",
+  "latitude": -33.415419000018,
+  "longitude": -70.5896634998623,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "BA-BQ",
+  "name": "Baquedano",
+  "kind": "station",
+  "latitude": -33.43746450142523,
+  "longitude": -70.63415749950464,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1",
+   "L5"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "BIL",
+  "name": "Francisco Bilbao",
+  "kind": "station",
+  "latitude": -33.4316600000293,
+  "longitude": -70.5849245003265,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "COL",
+  "name": "Cristóbal Colón",
+  "kind": "station",
+  "latitude": -33.4262390000614,
+  "longitude": -70.5913565005398,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "EM",
+  "name": "Escuela Militar",
+  "kind": "station",
+  "latitude": -33.4137962513945,
+  "longitude": -70.5834134986974,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "ESN",
+  "name": "Estadio Nacional",
+  "kind": "station",
+  "latitude": -33.4626335000084,
+  "longitude": -70.6069290000594,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L6"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "ESP",
+  "name": "Chile España",
+  "kind": "station",
+  "latitude": -33.455206,
+  "longitude": -70.597489,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L3"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "FCV",
+  "name": "Fernando Castillo Velasco",
+  "kind": "station",
+  "latitude": -33.452321,
+  "longitude": -70.558179,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L3"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "GO",
+  "name": "El Golf",
+  "kind": "station",
+  "latitude": -33.4166810001873,
+  "longitude": -70.5961859995077,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "HM",
+  "name": "Hernando de Magallanes",
+  "kind": "station",
+  "latitude": -33.408201,
+  "longitude": -70.556103,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "IRA-IR",
+  "name": "Irarrázaval",
+  "kind": "station",
+  "latitude": -33.45331450075462,
+  "longitude": -70.62862200264205,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L3",
+   "L5"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "ISU",
+  "name": "Inés de Suárez",
+  "kind": "station",
+  "latitude": -33.43841,
+  "longitude": -70.606742,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L6"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "LD",
+  "name": "Los Dominicos",
+  "kind": "station",
+  "latitude": -33.4079660003098,
+  "longitude": -70.5451156663444,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "LE-LEN",
+  "name": "Los Leones",
+  "kind": "station",
+  "latitude": -33.42135000045148,
+  "longitude": -70.60833179979042,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1",
+   "L6"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "LOR",
+  "name": "Los Orientales",
+  "kind": "station",
+  "latitude": -33.4624280002695,
+  "longitude": -70.5738685008655,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "LPR",
+  "name": "Los Presidentes",
+  "kind": "station",
+  "latitude": -33.4796120004368,
+  "longitude": -70.578619000311,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "MEY",
+  "name": "Monseñor Eyzaguirre",
+  "kind": "station",
+  "latitude": -33.453375,
+  "longitude": -70.613785,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L3"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "MM",
+  "name": "Manuel Montt",
+  "kind": "station",
+  "latitude": -33.4286535001209,
+  "longitude": -70.6196305002969,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "MQ",
+  "name": "Manquehue",
+  "kind": "station",
+  "latitude": -33.4092271697542,
+  "longitude": -70.5689079980065,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "NU-NUB",
+  "name": "Ñuble",
+  "kind": "station",
+  "latitude": -33.467438,
+  "longitude": -70.625628,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L5",
+   "L6"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "NUN-NUO",
+  "name": "Ñuñoa",
+  "kind": "station",
+  "latitude": -33.454426,
+  "longitude": -70.605107,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L3",
+   "L6"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "PB",
+  "name": "Parque Bustamante",
+  "kind": "station",
+  "latitude": -33.4428255003292,
+  "longitude": -70.6320845003297,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L5"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "PDG",
+  "name": "Príncipe de Gales",
+  "kind": "station",
+  "latitude": -33.4389173336975,
+  "longitude": -70.573009999793,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "PEG-PZE",
+  "name": "Plaza Egaña",
+  "kind": "station",
+  "latitude": -33.453245000938914,
+  "longitude": -70.57091133399429,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L3",
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "PV",
+  "name": "Pedro de Valdivia",
+  "kind": "station",
+  "latitude": -33.4252307504914,
+  "longitude": -70.613821000677,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "RA",
+  "name": "Rodrigo de Araya",
+  "kind": "station",
+  "latitude": -33.478073,
+  "longitude": -70.622192,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L5"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "RGR",
+  "name": "Grecia",
+  "kind": "station",
+  "latitude": -33.4695980040618,
+  "longitude": -70.5760219974342,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "SA",
+  "name": "Salvador",
+  "kind": "station",
+  "latitude": -33.4328226000889,
+  "longitude": -70.6259352003323,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "SBO",
+  "name": "Simón Bolívar",
+  "kind": "station",
+  "latitude": -33.4461070002363,
+  "longitude": -70.571867499432,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "SI",
+  "name": "Santa Isabel",
+  "kind": "station",
+  "latitude": -33.4469665003525,
+  "longitude": -70.6305194997132,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L5"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "TB-TOB",
+  "name": "Tobalaba",
+  "kind": "station",
+  "latitude": -33.418119835792474,
+  "longitude": -70.60192866420536,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1",
+   "L4"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "UC",
+  "name": "Universidad Católica",
+  "kind": "station",
+  "latitude": -33.4398775005508,
+  "longitude": -70.6399685003287,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L1"
+  ],
+  "systems": [
+   "metro"
+  ]
+ },
+ {
+  "stop_id": "VFR",
+  "name": "Villa Frei",
+  "kind": "station",
+  "latitude": -33.454816,
+  "longitude": -70.580146,
+  "wheelchair_boarding": "accessible",
+  "route_codes": [
+   "L3"
+  ],
+  "systems": [
+   "metro"
+  ]
+ }
+]

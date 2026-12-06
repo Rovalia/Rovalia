@@ -1,0 +1,11 @@
+ultralytics
+clip @ https://github.com/ultralytics/CLIP/archive/refs/heads/main.zip
+fastapi
+uvicorn[standard]
+pillow
+numpy
+pytest
+httpx
+onnx
+onnxslim
+onnxruntime

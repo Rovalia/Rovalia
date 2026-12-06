@@ -1,0 +1,9 @@
+osmnx>=2.0
+geopandas
+networkx
+rasterio
+pyarrow
+psycopg[binary]>=3.2
+python-dotenv
+pytest
+shapely>=2

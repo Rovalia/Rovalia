@@ -88,6 +88,8 @@ Decisión del plan (respecto a la spec §7.6/§7.7): el "Worker" se implementa c
 
 ---
 
+> **Tasks 1–5 reemplazadas** por `docs/superpowers/plans/2026-12-05-rovalia-grafo.md` (grafo: ingesta, escritura y consultas). Se conservan abajo como referencia; las Tasks 6–8 consumen las RPC con los mismos nombres y formatos.
+
 ### Task 1: Esquema en Supabase
 
 **Files:**
@@ -269,7 +271,7 @@ def test_perfil_invalido(db, grafo_dos_caminos):
 **Interfaces:**
 - Consumes: RPC `ruta`, `capas`, `puntos_falla` vía `POST {SUPABASE_URL}/rest/v1/rpc/<fn>` con headers `apikey` y `Authorization: Bearer {SUPABASE_ANON_KEY}`.
 - Produces: `validarRuta(body: unknown): {ok: true, valor: {origen:[lat,lon], destino:[lat,lon], perfil: Perfil}} | {ok: false, error: string}`; `type Perfil = 'silla'|'neuro'|'mayor'|'normal'`; `validarBbox(q: URLSearchParams)` análogo.
-- Produces: `POST /api/ruta` body `{origen:[lat,lon], destino:[lat,lon], perfil}` → JSON de la RPC (400 si no valida); `GET /api/capas?bbox=minLat,minLon,maxLat,maxLon`; `GET /api/fallas?bbox=...`; `GET /api/lugar/:placeId` → `{nombre, accesibilidad: {entrada, bano, estacionamiento, asientos} | null, disponible: boolean}`. Llama a Places API (New) `GET https://places.googleapis.com/v1/places/{id}` con `X-Goog-Api-Key` y `X-Goog-FieldMask: displayName,accessibilityOptions`. No guarda nada.
+- Produces: `POST /api/ruta` body `{origen:[lat,lon], destino:[lat,lon], perfil}` → JSON de la RPC (400 si no valida); `GET /api/capas?bbox=minLat,minLon,maxLat,maxLon`; `GET /api/fallas?bbox=...` (si la RPC responde `bbox_muy_grande`, la API devuelve 400 `{"error":"bbox_muy_grande"}`; recuadro máximo 0,1° × 0,1°); `GET /api/lugar/:placeId` → `{nombre, accesibilidad: {entrada, bano, estacionamiento, asientos} | null, disponible: boolean}`. Llama a Places API (New) `GET https://places.googleapis.com/v1/places/{id}` con `X-Goog-Api-Key` y `X-Goog-FieldMask: displayName,accessibilityOptions`. No guarda nada.
 
 - [ ] **Step 1:** `cd web && npm init -y && npm i -D typescript vite vitest wrangler @cloudflare/workers-types && npm i maplibre-gl`. Crear `wrangler.toml` (`name="rovalia"`, `pages_build_output_dir="dist"`, `compatibility_date="2026-12-01"`) y `.dev.vars.example` con las 3 variables.
 - [ ] **Step 2: Tests que fallan** — `validar.test.ts`: perfil `'auto'` → `ok:false`; coordenada fuera del recuadro del área (`[-33.0,-71.5]`) → `ok:false`; el viaje de la demo con `'silla'` → `ok:true`. `lugar.test.ts` (con `fetch` simulado): Google responde 200 con `accessibilityOptions.wheelchairAccessibleEntrance=true` → `accesibilidad.entrada === true`; Google responde 403 → `{disponible:false, accesibilidad:null}` con status 200; sin `GOOGLE_PLACES_KEY` → `{disponible:false}`.
@@ -292,8 +294,9 @@ Comportamiento de la página:
 - Al elegir perfil se pide la ruta del perfil y la `normal`; la del perfil se dibuja gruesa y en color, la normal fina y gris punteada. Los tramos `'desconocido'` de la ruta se dibujan en gris con la leyenda "sin información".
 - Tarjeta "por qué" con las frases de `explicar`, más los safepoints del camino.
 - Capas conmutables: safepoints, bancas, paradas accesibles (`wheelchair_boarding='accessible'`). Clic en un lugar con `google_place_id` → `/api/lugar/:id` y popup con accesibilidad o "información no disponible".
-- Botón **"Vista planificador"**: oculta la ruta y muestra `/api/fallas` del recuadro visible: `'no'` en rojo y `'desconocido'` en gris, con un contador de cada tipo.
-- Error `sin_ruta` → mensaje "No encontramos un camino accesible para este perfil" (nunca muestra la ruta normal en su lugar). Error `fuera_de_area` → "Rovalia por ahora cubre Providencia y Las Condes".
+- Botón **"Vista planificador"**: oculta la ruta y muestra `/api/fallas` del recuadro visible: tramos (`properties.capa = 'tramo'`) `'no'` en rojo y `'desconocido'` en gris, y nodos (`capa = 'nodo'`, solera sin rebaje) como puntos rojos, con un contador de cada tipo. Si el recuadro es muy grande (zoom bajo, error `bbox_muy_grande`), muestra "Acerca el mapa para ver los puntos de falla" en vez de fallar.
+- Paradas: las estaciones de Metro vienen de Croma (con `wheelchair_boarding`); las paradas de bus vienen de OSM y se muestran como "accesibilidad sin información".
+- Error `sin_ruta` → mensaje "No encontramos un camino accesible para este perfil" (nunca muestra la ruta normal en su lugar). Error `fuera_de_area` → "Rovalia por ahora cubre Providencia y Las Condes". Error `muy_lejos` (origen y destino a más de 10 km en línea recta) → "El origen y el destino están muy lejos: Rovalia calcula rutas a pie de hasta 10 km".
 - Ruido y aglomeración se rotulan como "estimado".
 
 - [ ] **Step 1: Test que falla** — `explicar.test.ts`: ruta 1,8 km vs normal 1,5 km → incluye `"300 m más larga que la ruta directa"`; `ruido_medio` 0,3 vs 0,7 → incluye `"Más tranquila"`; `tramos_desconocidos = 3` → incluye `"3 tramos sin información de accesibilidad"`; 2 safepoints → incluye `"2 lugares tranquilos en el camino"`.
