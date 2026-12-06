@@ -48,7 +48,7 @@ Los números llegan en cifras desde el reconocimiento de voz en español; los n�
 
 **Brújula.** `deviceorientation`: en iOS `webkitCompassHeading`; en otros, `deviceorientationabsolute` con `360 − alpha`. Rumbo de la persona en el plano = lectura actual − lectura al tocar Empezar. Se suaviza con un promedio circular de las últimas lecturas (~0,5 s).
 
-**Pasos.** Con `devicemotion` (aceleración sin gravedad; si no viene, con gravedad y restando un filtro paso bajo): magnitud, filtro paso bajo ~3 Hz y un paso en cada máximo sobre 1,2 m/s², con al menos 300 ms entre pasos. Largo de paso 0,65 m, ajustable con `?paso=0.7`. Los umbrales se ajustan con la grabación real del iPhone al pecho (`test/guia/datos/golpes-iphone-20261206.json`, tramos "caminar" y "quieto").
+**Pasos.** Con el celular parado al pecho, el eje y del celular queda vertical: de `devicemotion` (aceleración sin gravedad) se toma `y`, se filtra paso bajo a 3 Hz y cada máximo sobre 0,3 m/s², con al menos 350 ms entre pasos, es un paso. Un salto de ≥ 3 m/s² entre dos lecturas es un golpe: borra los pasos de los últimos 800 ms (la mano que va a golpear mueve el celular) y no deja contar pasos en los 700 ms siguientes; por eso cada paso se confirma 800 ms después. Con la grabación real: quieto 2 pasos en 20 s, caminando 35 en 45 s. Mientras escucha, los pasos no avanzan. El largo de paso (0,65 m, `?paso=`) se calibra en el ensayo: absorbe tanto el largo real como los pasos que el detector no ve.
 
 **Avance sobre la ruta.** No se calcula una posición libre: la persona está en algún punto de la ruta, a `d` metros del inicio.
 - Cada paso suma el largo de paso a `d` **si** el rumbo de la persona está a ≤ 60° del rumbo del tramo actual.
@@ -67,7 +67,7 @@ Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180
 | 1,5 m antes de un punto donde el camino gira más de 30° | «En el cruce, el camino sigue {a tu izquierda / a tu derecha}.» |
 | Al alcanzar el `a_m` de un aviso | «A la altura de {puesto}: {mensaje}» (`mensaje` tal cual viene de la ruta) |
 | 4 pasos desviados | «El camino sigue {dirección}.» |
-| `d` ≥ largo − 1 m | «Llegaste a {nombre}.» |
+| `d` ≥ largo − 1 m | «Llegaste a {nombre}.» (antes, los avisos que quedaban sin decir) |
 
 Cada frase se dice una vez por ruta. Si dos coinciden, el giro va antes que el aviso.
 
@@ -80,14 +80,15 @@ Archivos nuevos (nada más cambia, salvo una entrada en `vite.config.ts`):
 - `web/src/salon/pasos.ts`: detector de pasos (`crearDetectorPasos() → leer(t, x, y, z): boolean`).
 - `web/src/salon/rumbo.ts`: rumbo en el plano y dirección relativa (funciones puras).
 - `web/src/salon/recorrido.ts`: avance sobre la ruta y frases que tocan en cada paso (puro: entra un paso con su rumbo, salen frases).
-- `web/src/salon/salon.ts`: une sensores, escucha, voz, `fetch` de la ruta y pantalla.
+- `web/src/salon/ruta.ts`: `fetch` a `ruta_recinto` y frases de error.
+- `web/src/salon/salon.ts`: une sensores, escucha, voz y pantalla. La voz es la síntesis del navegador con `elegirVoz` de la guía y las frases **se encolan** (`crearVoz` descarta una frase si otra está sonando, y en la demo cada una importa).
 
-Importa sin modificar: `guia/golpecitos.ts` (`sensorGolpes`), `guia/escucha.ts` (`crearEscucha`, `fraseDeErrorEscucha`), `guia/audio.ts` (`crearVoz`).
+Importa sin modificar: `guia/golpecitos.ts` (`sensorGolpes`, `crearRelojLecturas`, `intervaloMs`), `guia/escucha.ts` (`crearEscucha`, `fraseDeErrorEscucha`), `guia/audio.ts` (`elegirVoz`).
 
 ## 8. Pruebas
 
 - `destinos`: cada fila de la tabla, variantes ("llévame a la zona silenciosa", "puesto a 47", "A47"), y fuera de rango ("a 70") → null.
-- `pasos`: tramo "caminar" de la grabación real (45 s) → entre 55 y 100 pasos; "quieto" → como mucho 2.
+- `pasos`: grabación real: "quieto" ≤ 2, "caminar" (45 s) entre 30 y 40, "caminar-dobles" ≥ 30, "quieto-dobles" ≤ 12; oscilación sintética a 1,8 Hz → 17 en 10 s; débil → 0; un golpe resta pasos.
 - `rumbo`: casos de cada cuadrante y el corte en ±180°.
 - `recorrido`: con la ruta real R1 → A47 (14,7 m: sale hacia la derecha por x = 2,2 hasta y = 9,0, ahí gira a la izquierda hacia el fondo; aviso de la zona silenciosa en A46 a 13,2 m):
   - avanza solo con pasos alineados;
