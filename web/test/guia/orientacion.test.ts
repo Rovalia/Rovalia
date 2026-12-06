@@ -6,6 +6,7 @@ import {
   enCamino,
   fraseCamino,
   todasLasFrasesPosibles,
+  tapaLaCamara,
   tonoPara,
 } from "../../src/guia/orientacion";
 import type { Deteccion } from "../../src/guia/tipos";
@@ -383,6 +384,7 @@ test("nunca da órdenes ni dice 'No veo'", () => {
   expect(todas.length).toBeGreaterThan(50);
   expect(todas).toContain("Pasaste la puerta.");
   expect(todas).toContain("Silla en el camino.");
+  expect(todas).toContain("Algo muy cerca al frente.");
   for (const f of todas) {
     expect(f).not.toMatch(/\b(cruza|baja|sube|camina|avanza|gira|dobla|sigue)\b/i);
     expect(f).not.toMatch(/^No veo/);
@@ -466,4 +468,60 @@ test("cruzando la puerta: 'Pasaste' cuando lleva 4 cuadros sin verla", () => {
   const dichas = correr(crearGuia(), [...veces(11, puertaCercaFrente), ...veces(12, nada)]);
   expect(frases(dichas)).toEqual(["Puerta al frente, cerca.", "Pasaste la puerta."]);
   expect(dichas[1].t).toBe(3500); // desaparece en 2750; 4 cuadros sin puerta → 3500
+});
+
+const pared = (ancho: number, alto: number, conf = 0.45): Deteccion => ({
+  clase: "pared",
+  conf,
+  caja: [0.5 - ancho / 2, 0.5 - alto / 2, 0.5 + ancho / 2, 0.5 + alto / 2],
+});
+const tapada = [pared(1, 1)];
+
+test("tapa la cámara: una pared que cubre casi toda la imagen, sin otras cosas salvo la puerta", () => {
+  expect(tapaLaCamara(tapada)).toBe(true);
+  expect(tapaLaCamara([pared(1, 1), det("puerta", 0.2, 1, 0.2)])).toBe(true);
+  expect(tapaLaCamara([pared(0.7, 1)])).toBe(false); // no cubre el 80 % del ancho
+  expect(tapaLaCamara([pared(1, 1, 0.3)])).toBe(false); // bajo su umbral (0,4)
+  expect(tapaLaCamara([pared(1, 1), det("persona", 0.8, 0.5)])).toBe(false); // se ven otras cosas: pared lejana
+  expect(tapaLaCamara([pared(1, 1), det("persona", 0.8, 0.5, 0.2)])).toBe(true); // una persona bajo su umbral no cuenta
+});
+
+test("una pared nunca se anuncia por sí sola", () => {
+  const dichas = correr(crearGuia(), veces(10, [pared(1, 0.6)]));
+  expect(dichas).toEqual([]);
+});
+
+test("algo tapa la cámara: tras 2 cuadros dice una vez 'Algo muy cerca al frente.' y pita continuo", () => {
+  const g = crearGuia();
+  const m0 = g.decidir(tapada, 0);
+  expect(m0.frase).toBeNull();
+  const m1 = g.decidir(tapada, 250);
+  expect(m1).toEqual({ frase: "Algo muy cerca al frente.", urgente: true, tono: { pan: 0, intervaloMs: 0 } });
+  const resto = correr(g, veces(10, tapada), 500);
+  expect(resto).toEqual([]);
+});
+
+test("un solo cuadro tapado no cuenta", () => {
+  const t = tonos(crearGuia(), [tapada, nada, nada]);
+  expect(t).toEqual([null, null, null]);
+});
+
+test("se vuelve a decir solo tras 2 s sin tapar", () => {
+  const dichas = correr(crearGuia(), [tapada, tapada, ...veces(9, nada), tapada, tapada]);
+  expect(dichas.map((x) => [x.t, x.frase])).toEqual([
+    [250, "Algo muy cerca al frente."],
+    [3000, "Algo muy cerca al frente."],
+  ]);
+});
+
+test("puerta casi cerrada: al acercarse la tapa y no dice 'Pasaste la puerta.'", () => {
+  const puerta = [det("puerta", 0.5, 0.7)];
+  const dichas = correr(crearGuia(), [puerta, puerta, ...veces(12, tapada), ...veces(12, nada)]);
+  expect(frases(dichas)).toEqual(["Puerta al frente, cerca.", "Algo muy cerca al frente."]);
+});
+
+test("cruzar una puerta abierta sigue diciendo 'Pasaste la puerta.'", () => {
+  const puerta = [det("puerta", 0.5, 0.7)];
+  const dichas = correr(crearGuia(), [puerta, puerta, ...veces(12, nada)]);
+  expect(frases(dichas)).toContain("Pasaste la puerta.");
 });

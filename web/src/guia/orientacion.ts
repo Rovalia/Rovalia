@@ -1,6 +1,6 @@
 // Qué decir y cuándo, y el pitido de proximidad. Funciones puras: Rovalia describe, nunca ordena.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-camara-describe-todo-design.md
-import { CONF_MINIMA, OBJETIVOS, OBSTACULOS, confMinima, type Deteccion, type Mensaje, type Tono } from "./tipos";
+import { CONF_MINIMA, OBJETIVOS, OBSTACULOS, SUPERFICIES, confMinima, type Deteccion, type Mensaje, type Tono } from "./tipos";
 
 export { CONF_MINIMA };
 /** Una clave con confianza bajo `CONF_MINIMA` cuenta como vista si aparece en `CONFIRMAR_EN` de los últimos `VENTANA` cuadros. */
@@ -21,6 +21,11 @@ export const CUADROS_SIN_PUERTA = 4;
 export const PASO_PLAZO_MS = 2000;
 /** Cuánto puede quedar pendiente la frase si el hueco mínimo u otra frase la bloquea. */
 export const PASO_PENDIENTE_MS = 3000;
+
+/** Frase cuando algo tapa la cámara (p. ej. una puerta casi cerrada a centímetros). */
+export const FRASE_TAPA = "Algo muy cerca al frente.";
+/** Una superficie con ancho y alto de al menos esto (fracción de la imagen) puede estar tapando la cámara. */
+export const TAPA_MIN = 0.8;
 
 /** Claves con las que se puede chocar: pitan y se dicen "en el camino". La puerta, el ascensor y la salida no. */
 export const OBSTACULOS_DEL_CAMINO: readonly string[] = [...OBSTACULOS, "escalera", "banca"];
@@ -50,6 +55,24 @@ const RANGO: Record<Cercania, number> = { cerca: 0, "a unos pasos": 1, lejos: 2 
 
 const centroX = (caja: Deteccion["caja"]) => (caja[0] + caja[2]) / 2;
 const alto = (caja: Deteccion["caja"]) => caja[3] - caja[1];
+const ancho = (caja: Deteccion["caja"]) => caja[2] - caja[0];
+
+/**
+ * Algo tapa la cámara: una superficie (pared) cubre casi toda la imagen y no se ve nada más
+ * (salvo la puerta). Las detecciones bajo su umbral no cuentan. Es el cuadro suelto: la guía lo confirma en 2 de 3.
+ */
+export function tapaLaCamara(dets: Deteccion[]): boolean {
+  let cubre = false;
+  for (const d of dets) {
+    if (d.conf < confMinima(d.clase)) continue;
+    if (SUPERFICIES.includes(d.clase)) {
+      if (ancho(d.caja) >= TAPA_MIN && alto(d.caja) >= TAPA_MIN) cubre = true;
+    } else if (d.clase !== "puerta") {
+      return false;
+    }
+  }
+  return cubre;
+}
 
 export function direccion(caja: Deteccion["caja"]): Direccion {
   const cx = centroX(caja);
@@ -123,6 +146,10 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
   let sinPuerta = 0; // cuadros seguidos sin verla
   let desaparecioEn = -Infinity; // primer cuadro de la racha sin verla
   let pasoPendienteDesde: number | null = null;
+  // Algo tapa la cámara.
+  const tapas: boolean[] = []; // si tapaba la cámara en cada uno de los últimos cuadros
+  let tapaAnunciada = false; // la frase ya se dijo en este episodio
+  let ultimaTapaEn = -Infinity; // última vez confirmada
 
   const estado = (clave: string): EstadoClave => {
     let e = claves.get(clave);
@@ -152,6 +179,7 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
       const mejores = new Map<string, Deteccion>();
       for (const d of dets) {
         if (d.conf < confMinima(d.clase)) continue;
+        if (SUPERFICIES.includes(d.clase)) continue; // una superficie no se anuncia ni es obstáculo
         const otra = mejores.get(d.clase);
         mejores.set(d.clase, otra ? masCercana(otra, d) : d);
       }
@@ -194,10 +222,22 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
         if (nuevo) cola.set(clave, ahoraMs); // reemplaza la entrada anterior de la clave
       }
 
+      // Algo tapa la cámara: confirmado en `CONFIRMAR_EN` de los últimos `VENTANA` cuadros.
+      tapas.push(tapaLaCamara(dets));
+      if (tapas.length > VENTANA) tapas.shift();
+      const tapa = tapas.filter(Boolean).length >= CONFIRMAR_EN;
+      if (tapa) {
+        if (ahoraMs - ultimaTapaEn >= OLVIDO_MS) tapaAnunciada = false; // episodio nuevo
+        ultimaTapaEn = ahoraMs;
+      }
+
       // Pitido: el obstáculo del camino más cercano. Un cuadro sin ninguno mantiene el último tono.
       let cercano: Deteccion | null = null;
       for (const d of enElCamino.values()) cercano = cercano ? masCercana(cercano, d) : d;
-      if (cercano) {
+      if (tapa) {
+        sinCamino = 0;
+        tono = { pan: 0, intervaloMs: 0 };
+      } else if (cercano) {
         sinCamino = 0;
         tono = tonoPara(cercano.caja);
       } else if (++sinCamino >= CUADROS_SIN_CAMINO) {
@@ -222,6 +262,11 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
         }
       }
       if (pasoPendienteDesde !== null && ahoraMs - pasoPendienteDesde > PASO_PENDIENTE_MS) {
+        pasoPendienteDesde = null;
+      }
+      if (tapa) {
+        // La puerta desapareció porque tapa la cámara, no porque se cruzó.
+        armado = false;
         pasoPendienteDesde = null;
       }
 
@@ -254,7 +299,17 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
       }
       const caminoCerca = camino !== null && cercania(camino.det.caja) === "cerca";
 
-      // Prioridad: "en el camino" urgente (cerca) > "Pasaste la puerta." > "en el camino" > cola.
+      // Algo tapa la cámara: máxima prioridad, se dice una vez por episodio y se salta el hueco.
+      if (tapa && !tapaAnunciada) {
+        tapaAnunciada = true;
+        ultimaFraseEn = ahoraMs;
+        ultimaUrgenteEn = ahoraMs;
+        altoUltimaUrgente = 1; // ninguna urgente la corta antes del hueco
+        claveUltimaUrgente = "";
+        return responder(FRASE_TAPA, true);
+      }
+
+      // Prioridad: "algo tapa la cámara" > "en el camino" urgente (cerca) > "Pasaste la puerta." > "en el camino" > cola.
       // Urgente corta la voz y se salta el hueco, salvo que corte a otra urgente reciente de un obstáculo igual o más lejano.
       // La altura de la última urgente es la de ahora si sigue en el camino (puede haberse acercado desde que se dijo).
       const ultimaUrgenteAhora = enElCamino.get(claveUltimaUrgente);
@@ -333,6 +388,6 @@ export function todasLasFrasesPosibles(): string[] {
   const frases: string[] = [];
   for (const c of clases) for (const d of DIRECCIONES) for (const k of CERCANIAS) frases.push(fraseObjeto(c, d, k));
   for (const c of OBSTACULOS_DEL_CAMINO) frases.push(fraseCamino(c));
-  frases.push(FRASE_PASASTE);
+  frases.push(FRASE_PASASTE, FRASE_TAPA);
   return frases;
 }
