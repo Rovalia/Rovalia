@@ -1,5 +1,5 @@
 // web/test/guia/navegacion.test.ts
-// Inicio (ticket 01), giros y llegada (ticket 02), "te alejaste" (ticket 03); la señal viene en el ticket 04.
+// Inicio (ticket 01), giros y llegada (ticket 02), "te alejaste" (ticket 03) y la señal del GPS (ticket 04).
 import { expect, test } from "vitest";
 import type { Coordenada } from "../../src/cerca/textos";
 import { crearNavegacion, ladoRelativo, redondearMetros, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
@@ -136,6 +136,26 @@ test("alejadaDesde: cuándo empezó a estar alejada (para recalcular)", () => {
   nav.decidir(lectura(p(30, 40)), 2000);
   expect(nav.decidir(lectura(p(32, 40)), 4000).alejadaDesde).toBe(4000);
   expect(nav.decidir(lectura(p(10, 40)), 6000).alejadaDesde).toBeNull();
+});
+
+test("las lecturas imprecisas se ignoran", () => {
+  const imprecisa = (q: Coordenada) => lectura(q, { precisionM: 40, rumboMarcha: 0 });
+  const lecturas = [lectura(p(0, 40)), imprecisa(p(30, 40)), imprecisa(p(32, 40)), imprecisa(p(32, 40))];
+  expect(caminar(crearNavegacion(L), lecturas).map((x) => x.frase)).toEqual(["Ruta de 190 metros hasta Biblioteca."]);
+});
+
+test("perdí la señal tras 15 s sin una lectura buena; ubicación de nuevo al volver", () => {
+  const nav = crearNavegacion(L);
+  const dichas: { t: number; frase: string }[] = [];
+  const anotar = (t: number, frase: string | null) => frase && dichas.push({ t, frase });
+  anotar(0, nav.decidir(lectura(p(0, 0)), 0).frase);
+  for (const t of rango(1000, 16000, 1000)) anotar(t, nav.decidir(null, t).frase);
+  anotar(17000, nav.decidir(lectura(p(0, 5)), 17000).frase);
+  expect(dichas).toEqual([
+    { t: 0, frase: "Ruta de 190 metros hasta Biblioteca." },
+    { t: 15000, frase: "Perdí la señal de ubicación." },
+    { t: 17000, frase: "Ubicación de nuevo." },
+  ]);
 });
 
 test("sin lecturas no dice nada", () => {

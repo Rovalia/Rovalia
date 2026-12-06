@@ -1,6 +1,6 @@
 // web/src/guia/navegacion.ts
 // Qué dice la guía durante un trayecto. Función pura como orientacion.ts: describe, nunca ordena.
-// Por ahora el inicio, los giros, la llegada y "te alejaste"; la la señal del GPS se suman en las ranuras de `ORDEN`.
+// Dice el inicio, los giros, la llegada, "te alejaste" y la señal del GPS, por ranuras de `ORDEN`.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md §5
 import type { Coordenada } from "../cerca/textos";
 import type { TrayectoGuardado } from "../trayecto/almacen";
@@ -8,6 +8,8 @@ import { crearLinea, diferencia, distanciaM, girosDe, proyectar, rumboEntre, uni
 
 /** Lecturas con precisión peor que esto se ignoran. */
 export const PRECISION_MAX_M = 25;
+/** Sin una lectura buena por este tiempo: "Perdí la señal de ubicación.". */
+export const SIN_SENAL_MS = 15_000;
 /** Faltando esto o menos para un giro (y más que EN_GIRO_M): "En 30 metros, la ruta dobla…". */
 export const AVISO_GIRO_M = 30;
 /** Faltando esto o menos: "La ruta dobla…". */
@@ -48,6 +50,8 @@ export function redondearMetros(m: number): number {
 }
 
 export const FRASE_VOLVISTE = "Volviste a la ruta.";
+export const FRASE_SIN_SENAL = "Perdí la señal de ubicación.";
+export const FRASE_CON_SENAL = "Ubicación de nuevo.";
 
 /** Dónde queda `rumboHacia` visto desde quien mira hacia `rumboPersona`. */
 export function ladoRelativo(rumboPersona: number, rumboHacia: number): string {
@@ -78,6 +82,8 @@ export function todasLasFrasesNav(): string[] {
     fraseLlegada("Biblioteca"),
     ...[null, "al frente", "a tu derecha", "a tu izquierda", "atrás"].map((l) => fraseAlejada(30, l)),
     FRASE_VOLVISTE,
+    FRASE_SIN_SENAL,
+    FRASE_CON_SENAL,
   ];
 }
 
@@ -96,6 +102,8 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
   let avanceM = 0;
   let iniciado = false;
   let llego = false;
+  let ultimaBuenaEn = -Infinity;
+  let senalPerdida = false;
   let lejosSeguidas = 0;
   let alejadaDesde: number | null = null;
   let ultimaAlejadaEn = -Infinity;
@@ -119,7 +127,18 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
     /** `lectura` null: no llegó una lectura (se llama igual cada ~250 ms, para la señal y el ritmo). */
     decidir(lectura: Lectura | null, ahoraMs: number): MensajeNav {
       if (llego) return responder(ahoraMs);
-      if (!lectura || lectura.precisionM > PRECISION_MAX_M) return responder(ahoraMs);
+      if (!lectura || lectura.precisionM > PRECISION_MAX_M) {
+        if (Number.isFinite(ultimaBuenaEn) && !senalPerdida && ahoraMs - ultimaBuenaEn >= SIN_SENAL_MS) {
+          senalPerdida = true;
+          cola.set("senal", FRASE_SIN_SENAL);
+        }
+        return responder(ahoraMs);
+      }
+      if (senalPerdida) {
+        senalPerdida = false;
+        cola.set("senal", FRASE_CON_SENAL);
+      }
+      ultimaBuenaEn = ahoraMs;
       if (!iniciado) {
         iniciado = true;
         cola.set("inicio", fraseInicio(linea.largoM, t.destinoNombre, opciones.nueva));
