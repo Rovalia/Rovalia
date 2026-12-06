@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { crearRecorrido, type RutaSalon } from "../../src/salon/recorrido";
+import { crearRecorrido, esConfirmacion, type RutaSalon } from "../../src/salon/recorrido";
 
 /** ruta_recinto real, R1 → A47, perfil normal (2026-12-06), sin lat/lon ni campos que la demo no usa. */
 const R1_A47: RutaSalon = {
@@ -25,7 +25,7 @@ test("el giro se dice una vez, 1,5 m antes del cruce", () => {
   const r = nuevo();
   r.inicio(0);
   expect(r.paso(90)).toEqual(["En el cruce, el camino sigue a tu izquierda."]); // el cruce está a 2,1 m
-  expect(pasos(r, 3, 90).flat()).toEqual([]);
+  expect(pasos(r, 3, 90).flat().filter((f) => !esConfirmacion(f))).toEqual([]);
 });
 
 test("caminando en el rumbo de la ruta: aviso a la altura de su puesto y llegada", () => {
@@ -34,10 +34,8 @@ test("caminando en el rumbo de la ruta: aviso a la altura de su puesto y llegada
   pasos(r, 4, 90);
   const dichas: string[] = [];
   let n = 0;
-  while (!r.llegado && n++ < 50) dichas.push(...r.paso(0));
+  while (!r.llegado && n++ < 50) dichas.push(...r.paso(0).filter((f) => !esConfirmacion(f)));
   expect(dichas).toEqual([
-    "Vas bien; faltan 9 metros.",
-    "Vas bien; faltan 4 metros.",
     "A la altura de A 46: Cerca tienes una zona silenciosa si necesitas una pausa.",
     "Llegaste al puesto A 47.",
   ]);
@@ -120,16 +118,20 @@ test("si ya está en el destino, lo dice", () => {
   expect(r.llegado).toBe(true);
 });
 
-test("en un tramo largo confirma cada 5 m que va bien (no parece que la guía se calló), y no a 3 m del final", () => {
+test("en un tramo largo confirma cada 1,5 m que va bien (no parece que la guía se calló), y no a 2 m del final", () => {
   const recta: RutaSalon = { largo_m: 20, avisos: [], puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 20, y: 0, baliza: "R9" }] };
   const r = nuevo(recta);
   r.inicio(0);
   const dichas: { en: number; frase: string }[] = [];
-  while (!r.llegado) for (const f of r.paso(0)) dichas.push({ en: Math.round(r.recorrido * 10) / 10, frase: f });
-  expect(dichas).toEqual([
-    { en: 5.2, frase: "Vas bien; faltan 15 metros." },
-    { en: 10.4, frase: "Vas bien; faltan 10 metros." },
-    { en: 15.6, frase: "Vas bien; faltan 4 metros." },
-    { en: 19.5, frase: "Llegaste al puesto A 47." },
-  ]);
+  while (!r.llegado) for (const f of r.paso(0)) dichas.push({ en: r.recorrido, frase: f });
+  const confirmaciones = dichas.filter((d) => esConfirmacion(d.frase));
+  expect(confirmaciones[0]).toEqual({ en: 0.65 * 3, frase: "Vas bien; faltan 18 metros." });
+  confirmaciones.forEach((c, i) => {
+    const antes = i ? confirmaciones[i - 1].en : 0;
+    expect(c.en - antes).toBeGreaterThanOrEqual(1.5);
+    expect(c.en - antes).toBeLessThan(1.5 + 0.65);
+    expect(20 - c.en).toBeGreaterThan(2);
+  });
+  expect(confirmaciones.length).toBe(9);
+  expect(dichas.at(-1)!.frase).toBe("Llegaste al puesto A 47.");
 });

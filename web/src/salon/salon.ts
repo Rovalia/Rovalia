@@ -10,7 +10,7 @@ import { crearRelojLecturas, intervaloMs, sensorGolpes } from "../guia/golpecito
 import { crearGuia } from "../guia/orientacion";
 import { destinoDe, type Destino } from "./destinos";
 import { crearDetectorPasos } from "./pasos";
-import { conA, crearRecorrido, paraVoz } from "./recorrido";
+import { conA, crearRecorrido, esConfirmacion, paraVoz } from "./recorrido";
 import { normalizar, promedioCircular, rumboDelCelular } from "./rumbo";
 import { FRASES_ERROR, pedirRuta } from "./ruta";
 import { crearVoz, type OpcionesRuta } from "./voz";
@@ -147,7 +147,10 @@ function alMover(e: Event) {
   nPasos += 1;
   if (recorrido) {
     const antes = recorrido.recorrido;
-    for (const f of recorrido.paso(rumboActual())) decir(f);
+    for (const f of recorrido.paso(rumboActual())) {
+      if (esConfirmacion(f) && (speechSynthesis.speaking || speechSynthesis.pending)) continue;
+      decir(f);
+    }
     if (recorrido.recorrido > antes) avanzados += 1;
     else desviados += 1;
   }

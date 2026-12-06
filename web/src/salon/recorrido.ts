@@ -15,9 +15,11 @@ export const PASOS_DESVIADOS = 4;
 /** A esta distancia del final ya se llegó. */
 export const LLEGADA_M = 1;
 /** En un tramo largo sin nada que decir, cada tantos metros se confirma que va bien (si no, parece que la guía se calló). */
-export const CONFIRMAR_CADA_M = 5;
+export const CONFIRMAR_CADA_M = 1.5;
 /** Tan cerca del final no se confirma: viene el "Llegaste". */
-const SIN_CONFIRMAR_FINAL_M = 3;
+const SIN_CONFIRMAR_FINAL_M = 2;
+/** La confirmación de avance: si la voz está ocupada se descarta (encolada, diría una distancia vieja). */
+export const esConfirmacion = (frase: string) => frase.startsWith("Vas bien;");
 
 type Tramo = { desde: number; hasta: number; rumbo: number };
 

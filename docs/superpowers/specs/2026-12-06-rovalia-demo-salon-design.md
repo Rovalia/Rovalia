@@ -88,7 +88,7 @@ Pedido del equipo: si la persona habla puede ser algo urgente, así que su pedid
 
 La pantalla mostró que el seguimiento funcionaba (10 pasos avanzan, 0 desviados, 6,5 / 25,8 m) pero la guía callaba y la cámara quedaba congelada:
 
-- **Tramos largos en silencio:** solo se hablaba en giros, avisos y llegada. Ahora, sin otra frase en 5 m, se dice «Vas bien; faltan N metros.» (no a menos de 3 m del final).
+- **Tramos largos en silencio:** solo se hablaba en giros, avisos y llegada. Ahora, sin otra frase en 1,5 m (pedido del equipo), se dice «Vas bien; faltan N metros.» (no a menos de 2 m del final). Si la voz está ocupada, la confirmación se descarta: encolada diría una distancia vieja.
 - **Cámara congelada:** iOS pausa el video al abrir el micrófono y el modelo miraba siempre el mismo cuadro. Se reanuda el video al cerrar la escucha y al pausarse; si los cuadros salen idénticos 2 s (una cámara viva siempre tiene ruido) o la pista terminó, se reabre (`abrirCamara`). La línea del presentador dice `cámara on (reabierta N)`.
 
 ## 6. Frases (describen, no ordenan)
