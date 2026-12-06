@@ -1,7 +1,7 @@
 -- Generado por: python -m rovalia_etl.salon (medidas: Medidas(puesto_ancho=1.8, puesto_fondo=0.9, pasillo_v=1.2, pasillo_h=1.2, escenario=1.6)). No editar a mano.
 begin;
 delete from public.recintos where id = 'auditorio-demo';
-insert into public.recintos (id, nombre, largo_m, ancho_m, margen_zona_m, atributos) values ('auditorio-demo', 'Auditorio de la hackathon', 31.0, 13.8, 0.7, '{"medidas": {"puesto_ancho": 1.8, "puesto_fondo": 0.9, "pasillo_v": 1.2, "pasillo_h": 1.2, "escenario": 1.6}, "escala": "provisoria hasta medir el salón"}');
+insert into public.recintos (id, nombre, largo_m, ancho_m, margen_zona_m, atributos, origen, giro_grados) values ('auditorio-demo', 'Auditorio de la hackathon', 31.0, 13.8, 0.7, '{"medidas": {"puesto_ancho": 1.8, "puesto_fondo": 0.9, "pasillo_v": 1.2, "pasillo_h": 1.2, "escenario": 1.6}, "escala": "provisoria hasta medir el salón"}', null, 0.0);
 insert into public.recinto_nodos (id, recinto_id, geom, baliza) values
   (1, 'auditorio-demo', 'POINT(2.2 0.6)', null),
   (2, 'auditorio-demo', 'POINT(2.2 2.7)', 'R12'),
@@ -28,7 +28,7 @@ insert into public.recinto_nodos (id, recinto_id, geom, baliza) values
   (23, 'auditorio-demo', 'POINT(14.8 2.7)', null),
   (24, 'auditorio-demo', 'POINT(14.8 4.8)', null),
   (25, 'auditorio-demo', 'POINT(14.8 6.9)', null),
-  (26, 'auditorio-demo', 'POINT(14.8 9.0)', null),
+  (26, 'auditorio-demo', 'POINT(14.8 9.0)', 'R14'),
   (27, 'auditorio-demo', 'POINT(14.8 11.1)', 'R10'),
   (28, 'auditorio-demo', 'POINT(14.8 13.2)', null),
   (29, 'auditorio-demo', 'POINT(17.8 0.6)', null),
@@ -49,7 +49,7 @@ insert into public.recinto_nodos (id, recinto_id, geom, baliza) values
   (44, 'auditorio-demo', 'POINT(23.8 2.7)', null),
   (45, 'auditorio-demo', 'POINT(23.8 4.8)', null),
   (46, 'auditorio-demo', 'POINT(23.8 6.9)', 'R5'),
-  (47, 'auditorio-demo', 'POINT(23.8 9.0)', null),
+  (47, 'auditorio-demo', 'POINT(23.8 9.0)', 'R15'),
   (48, 'auditorio-demo', 'POINT(23.8 11.1)', 'R9'),
   (49, 'auditorio-demo', 'POINT(23.8 13.2)', null),
   (50, 'auditorio-demo', 'POINT(30.4 0.6)', 'R8'),
