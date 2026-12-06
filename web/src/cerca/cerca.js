@@ -815,7 +815,7 @@ function renderSafepoints(list, safepoints) {
   list.replaceChildren();
   for (const place of safepoints) {
     const item = document.createElement("li");
-    item.append((place.nombre || "Lugar sin nombre") + " · " + (typeNames[place.tipo] || place.tipo));
+    item.append(place.nombre ? place.nombre + " · " + (typeNames[place.tipo] || place.tipo) : typeNames[place.tipo] || "Lugar de pausa");
     const protocol = describirProtocolo(place.protocolo);
     if (protocol.length) item.append(" · " + protocol.join(" · "));
     if (place.fuente_url) {
@@ -948,7 +948,7 @@ function bindBackendRoutes() {
       return {
         ...ruta, safepoints: [safepoint, ...ruta.safepoints.filter(place => place.id !== safepoint.id)],
         origin: origin.position, destination: [safepoint.lon, safepoint.lat],
-        originName: origin.name, destinationName: safepoint.nombre || "Lugar de pausa"
+        originName: origin.name, destinationName: safepoint.nombre || typeNames[safepoint.tipo] || "Lugar de pausa"
       };
     });
   });
