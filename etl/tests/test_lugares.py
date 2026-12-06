@@ -90,3 +90,34 @@ def test_clave_estable_entre_cargas(features_osm_min):
     otra.loc[0, "name"] = "Nuevo nombre"
     otra.loc[0, "amenity"] = "toilets"   # cambió de tipo en OSM
     assert list(lugares_osm(features_osm_min)["clave"]) == list(lugares_osm(otra)["clave"])
+
+
+# --- A1: comercios ---------------------------------------------------------
+from rovalia_etl.lugares import lugares_comercio  # noqa: E402
+
+
+def test_comercio_atributos():
+    g = lugares_comercio(features([({"amenity": "cafe", "wheelchair": "no", "brand": "X", "name": "Café"},
+                                    Point(a_lonlat(0, 0)))]))
+    f = g.iloc[0]
+    assert f["tipo"] == "comercio" and not f["es_safepoint"] and f["fuente"] == "osm"
+    assert f["clave"] == "osm:node/1" and f["nombre"] == "Café"
+    assert f["atributos"] == {"categoria": "cafe", "wheelchair": "no", "brand": "X"}
+
+
+def test_comercio_shop():
+    g = lugares_comercio(features([({"shop": "bakery", "toilets:wheelchair": "yes", "description": "Pan"},
+                                    box(*a_lonlat(0, 0), *a_lonlat(20, 20)))]))
+    a = g.iloc[0]["atributos"]
+    assert a == {"categoria": "shop:bakery", "toilets_wheelchair": "yes", "description": "Pan"}
+    assert g.iloc[0]["geom"].geom_type == "Point"
+
+
+def test_comercio_sin_wheelchair_no_inventa():
+    g = lugares_comercio(features([({"amenity": "pharmacy"}, Point(a_lonlat(0, 0)))]))
+    assert "wheelchair" not in g.iloc[0]["atributos"]
+    assert "brand" not in g.iloc[0]["atributos"]
+
+
+def test_comercio_vacio():
+    assert len(lugares_comercio(features([]))) == 0

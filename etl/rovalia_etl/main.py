@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from .carga import cargar
 from .config import CACHE_DIR, COMUNAS, DATA_DIR
 from .fuentes import SinCache, dem, features_osm, red_osm
-from .lugares import TAGS_OSM, lugares_osm, marcar_banca_cerca, paradas_croma, unir_lugares
+from .lugares import TAGS_OSM, lugares_comercio, lugares_osm, marcar_banca_cerca, paradas_croma, unir_lugares
 from .red import agregar_pendiente, calcular_atributos, red_a_gdfs
 from .relaciones import cerca_de
 from .validar import componente_principal, recortar_a_bbox, recortar_lugares, validar
@@ -53,8 +53,13 @@ def construir(sin_red: bool):
     nodos, tramos = componente_principal(nodos, tramos)
     descartados = n_nodos - len(nodos)
 
+    osm = recortar_lugares(lugares_osm(features_osm(COMUNAS, TAGS_OSM, "lugares", CACHE_DIR, sin_red=sin_red)))
+    comercios = recortar_lugares(lugares_comercio(pois))
+    # Un objeto OSM que ya es lugar (p. ej. un baño con shop=*) no se repite como comercio.
+    comercios = comercios[~comercios["clave"].isin(set(osm["clave"]))] if len(comercios) else comercios
     lugares = unir_lugares(
-        recortar_lugares(lugares_osm(features_osm(COMUNAS, TAGS_OSM, "lugares", CACHE_DIR, sin_red=sin_red))),
+        osm,
+        comercios,
         recortar_lugares(paradas_croma(DATA_DIR / "paradas_red_movilidad.json")),
     )
     tramos = marcar_banca_cerca(tramos, lugares)

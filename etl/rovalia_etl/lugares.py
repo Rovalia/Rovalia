@@ -52,13 +52,45 @@ def lugares_osm(features: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
                               "atributos": atributos, "fuente": "osm", "google_place_id": None})
                 geoms.append(f.geometry)
                 break
+    return _a_gdf(filas, geoms, features.crs)
+
+
+def _a_gdf(filas: list[dict], geoms: list, crs) -> gpd.GeoDataFrame:
+    """Filas + geometrías OSM → lugares con geom = centroide y geom_original = la forma OSM."""
     if not filas:
         return _vacio()
-    original = gpd.GeoSeries(geoms, crs=features.crs).to_crs("EPSG:4326")
+    original = gpd.GeoSeries(geoms, crs=crs).to_crs("EPSG:4326")
     puntos = original.to_crs(CRS_METROS).centroid.to_crs("EPSG:4326")
     g = gpd.GeoDataFrame(filas, geometry=puntos.values, crs="EPSG:4326").rename_geometry("geom")
     g["geom_original"] = gpd.GeoSeries(original.values, crs="EPSG:4326")
     return g
+
+
+# Tag OSM → clave en atributos de un comercio. Si el tag no viene, la clave no aparece (no se inventa).
+ATRIBUTOS_COMERCIO = [("wheelchair", "wheelchair"), ("toilets:wheelchair", "toilets_wheelchair"),
+                      ("brand", "brand"), ("description", "description")]
+
+
+def lugares_comercio(pois: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Comercios OSM (shop=* y las amenity de AMENITY_POIS, ya filtrados en main) como lugares tipo comercio."""
+    if pois is None or len(pois) == 0:
+        return _vacio()
+    filas, geoms = [], []
+    for _, f in pois.iterrows():
+        shop, amenity = _texto(f.get("shop")), _texto(f.get("amenity"))
+        categoria = amenity or (f"shop:{shop}" if shop else None)
+        if categoria is None:
+            continue
+        atributos = {"categoria": categoria}
+        for tag, clave in ATRIBUTOS_COMERCIO:
+            v = _texto(f.get(tag))
+            if v is not None:
+                atributos[clave] = v
+        filas.append({"clave": f"osm:{f['element']}/{int(f['id'])}", "tipo": "comercio",
+                      "nombre": _texto(f.get("name")), "es_safepoint": False,
+                      "atributos": atributos, "fuente": "osm", "google_place_id": None})
+        geoms.append(f.geometry)
+    return _a_gdf(filas, geoms, pois.crs)
 
 
 def paradas_croma(path: Path) -> gpd.GeoDataFrame:
