@@ -81,6 +81,10 @@
                   <summary>Cambiar desde dónde sales o el tipo de ruta</summary>
                   <label>Desde <select id="trip-origin" required></select></label>
                   <label>Tipo de ruta <select id="trip-profile"></select></label>
+                  <label>Cómo ir <select id="trip-mode">
+                    <option value="pie">Solo a pie</option>
+                    <option value="transporte">A pie, en Metro y micro</option>
+                  </select></label>
                   <p class="muted" id="trip-origin-note">Sin tu ubicación, elige una estación o toca el mapa en el punto de partida.</p>
                 </details>
               </form>
@@ -156,6 +160,7 @@
               <div class="eyebrow">Guía en curso</div>
               <h2 id="guide-title">Tu trayecto</h2>
               <p id="guide-summary"></p>
+              <ol class="trip-stages" id="guide-stages" hidden></ol>
               <button type="button" class="primary camera-return" id="camera-return" hidden>Volver a la guía por cámara</button>
               <p class="muted">La guía por cámara te lleva hasta el destino: dice por dónde sigue el camino, los giros, los peligros avisados y la llegada, y avisa los obstáculos que la cámara ve delante. Acompaña al bastón o al perro guía; no los reemplaza.</p>
               <div class="actions guide-actions">
@@ -273,7 +278,7 @@
                   <label>Condición o discapacidad <input name="condition" maxlength="100" placeholder="Ej. Soy autista"></label>
                   <label>Tipo de ruta preferido
                     <select name="routeProfile" id="profile-route">
-                      <option value="normal">A pie · referencia</option>
+                      <option value="normal">Ruta directa</option>
                       <option value="silla">Silla de ruedas o movilidad reducida</option>
                       <option value="neuro">Menos ruido y aglomeración</option>
                       <option value="mayor">Persona mayor (menos pendiente, con bancas)</option>

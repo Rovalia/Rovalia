@@ -172,7 +172,47 @@ export function metros(m: number): string {
 
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-export type OpcionesNavegador = { destino: string; puntoDestino?: Punto; origen?: Punto; peligros?: PeligroEnRuta[] };
+/** Una etapa del trayecto en Metro o micro (desde Cerca, `ruta_transporte`). */
+export type EtapaViaje = {
+  modo: "metro" | "bus";
+  linea: string;
+  linea_nombre?: string | null;
+  direccion: string;
+  paradas: number;
+  desde: { nombre: string; punto: Punto };
+  hasta: { nombre: string; punto: Punto };
+  /** baja, media, alta o muy alta, a la hora de salida. */
+  afluencia?: string | null;
+};
+
+export type OpcionesNavegador = {
+  destino: string; puntoDestino?: Punto; origen?: Punto; peligros?: PeligroEnRuta[]; etapas?: EtapaViaje[];
+};
+
+/** A cuántos metros de la estación o parada de bajada se avisa que se acerca. */
+export const AVISO_BAJADA_M = { metro: 600, bus: 300 } as const;
+/** Cerca de la estación o parada de subida: se dice todo lo de la línea. */
+export const EN_PARADA_M = 20;
+/** Alrededor de la subida y la bajada (y al inicio), los quiebres de la unión no son giros. */
+export const UNION_M = 35;
+
+export function nombreLineaViaje(e: Pick<EtapaViaje, "modo" | "linea" | "linea_nombre">): string {
+  if (e.modo === "metro") return (e.linea_nombre || e.linea.replace(/^L/, "Línea ")) + " del Metro";
+  return "la micro " + e.linea;
+}
+
+const lugarDeSubida = (e: EtapaViaje, lugar: "desde" | "hasta") =>
+  e.modo === "metro" ? `la estación ${e[lugar].nombre}` : `la parada ${e[lugar].nombre}`;
+
+const vehiculo = (e: EtapaViaje) => (e.modo === "metro" ? "el Metro" : "la micro");
+
+/** Lo que se dice al llegar a la estación o parada de subida. Describe: no ordena subir ni bajar. */
+export function describirSubida(e: EtapaViaje): string {
+  const n = e.modo === "metro" ? (e.paradas === 1 ? "1 estación" : `${e.paradas} estaciones`) : (e.paradas === 1 ? "1 parada" : `${e.paradas} paradas`);
+  const afluencia = e.afluencia ? ` Afluencia a esta hora: ${e.afluencia}.` : "";
+  return `Aquí está ${lugarDeSubida(e, "desde")}. El trayecto sigue en ${nombreLineaViaje(e)}, dirección ${e.direccion}, `
+    + `${n} hasta ${e.hasta.nombre}.${afluencia}`;
+}
 
 /**
  * El trayecto de Rovalia va de esquina a esquina (el nodo más cercano a cada punto). Se le suma el tramo desde
@@ -190,7 +230,20 @@ export function crearNavegador(tramos: Punto[][], opciones: OpcionesNavegador) {
   const ruta = completarRuta(unirRuta(tramos, opciones.origen), opciones.origen, opciones.puntoDestino);
   const s = acumulado(ruta);
   const total = s[s.length - 1] ?? 0;
-  const lista = ruta.length >= 2 ? maniobras(ruta, s) : [];
+  // Dónde empieza y termina cada etapa en Metro o micro, sobre el trayecto (en orden).
+  let previo = 0;
+  const viajes = ruta.length >= 2 ? (opciones.etapas ?? []).map((etapa) => {
+    const inicio = proyectar(ruta, s, etapa.desde.punto, previo).recorrido;
+    const fin = Math.max(inicio, proyectar(ruta, s, etapa.hasta.punto, inicio).recorrido);
+    previo = fin;
+    return { etapa, inicio, fin, avisada: false, subida: false, bajadaCerca: false, bajada: false };
+  }) : [];
+  // En Metro o micro no hay giros que describir: los del recorrido del vehículo se descartan, y también los
+  // quiebres de la unión entre la vereda y la estación (el acceso llega al centro de la estación, no al andén).
+  const dentroDeViaje = (m: number) => viajes.some((v) => m > v.inicio - UNION_M && m < v.fin + UNION_M);
+  // Un "vuelve hacia atrás" en los primeros metros es el origen ajustado a la esquina más cercana, no un giro.
+  const falsoInicio = (m: Maniobra) => m.giro === "atras" && m.recorrido < UNION_M;
+  const lista = ruta.length >= 2 ? maniobras(ruta, s).filter((m) => !dentroDeViaje(m.recorrido) && !falsoInicio(m)) : [];
   const destino = opciones.puntoDestino ?? ruta[ruta.length - 1];
   let peligros = opciones.peligros ?? [];
   const peligrosDichos = new Set<number | string>();
@@ -237,6 +290,39 @@ export function crearNavegador(tramos: Punto[][], opciones: OpcionesNavegador) {
       return decir(frase, true, frase);
     }
 
+    // Metro o micro: subir, el viaje y bajar. Bajo tierra el GPS no sirve: no se dice "fuera del trayecto".
+    const viaje = viajes.find((v) => pr.recorrido < v.fin + 15 && !v.bajada);
+    if (viaje) {
+      const e = viaje.etapa;
+      const aLaSubida = viaje.inicio - pr.recorrido;
+      const aLaBajada = viaje.fin - pr.recorrido;
+      const enVehiculo = pr.recorrido > viaje.inicio + 50;
+      if (enVehiculo && aLaBajada <= 30) {
+        viaje.bajada = true;
+        viaje.subida = viaje.bajadaCerca = true;
+        fuera = false;
+        const texto = `${mayuscula(lugarDeSubida(e, "hasta"))}: el trayecto sigue a pie.`;
+        return decir(texto, true, texto);
+      }
+      if (enVehiculo) {
+        const texto = `En ${nombreLineaViaje(e)}, dirección ${e.direccion}. El trayecto deja ${vehiculo(e)} en ${e.hasta.nombre}.`;
+        if (!viaje.bajadaCerca && aLaBajada <= AVISO_BAJADA_M[e.modo]) {
+          viaje.bajadaCerca = true;
+          return decir(`Se acerca ${e.hasta.nombre}: ahí el trayecto deja ${vehiculo(e)}.`, true, texto);
+        }
+        return { texto, frase: null, urgente: false, restante, fuera: false, llegada: false };
+      }
+      if (aLaSubida <= EN_PARADA_M && pr.fuera <= FUERA_M * 2) {
+        const texto = describirSubida(e);
+        viaje.avisada = true;
+        if (!viaje.subida) {
+          viaje.subida = true;
+          return decir(texto, true, texto);
+        }
+        return { texto, frase: null, urgente: false, restante, fuera: false, llegada: false };
+      }
+    }
+
     // Fuera del trayecto: se describe dónde queda, sin ordenar volver.
     if (pr.fuera > FUERA_M) {
       const cercano = puntoEn(ruta, s, pr.recorrido);
@@ -265,6 +351,26 @@ export function crearNavegador(tramos: Punto[][], opciones: OpcionesNavegador) {
     const adelante = puntoEn(ruta, s, Math.min(total, pr.recorrido + 15));
     const sentido = relativo(rumbo(p, adelante), rumboPersona);
     const sigue = `El camino sigue${sentido ? " " + sentido : ""}`;
+    // La estación o parada de subida cuenta como lo próximo, si viene antes que el giro.
+    const subida = viajes.find((v) => !v.subida && v.inicio > pr.recorrido - EN_PARADA_M);
+    const hastaSubida = subida ? subida.inicio - pr.recorrido : Infinity;
+    if (subida && hastaSubida < hastaGiro) {
+      const lugar = lugarDeSubida(subida.etapa, "desde");
+      const texto = `${sigue}. En ${metros(hastaSubida)}, ${lugar}.`;
+      if (!empezo) {
+        empezo = true;
+        subida.avisada = hastaSubida <= AVISO_GIRO_M;
+        return decir(`Trayecto hacia ${opciones.destino}: ${metros(restante)}. ${texto}`, false, texto);
+      }
+      if (!subida.avisada && hastaSubida <= AVISO_GIRO_M) {
+        subida.avisada = true;
+        return decir(vuelta + `En ${metros(hastaSubida)}, ${lugar}: ahí el trayecto sigue en ${nombreLineaViaje(subida.etapa)}, `
+          + `dirección ${subida.etapa.direccion}.`, false, texto);
+      }
+      if (vuelta) return decir(vuelta + texto, false, texto);
+      if (ahora - ultimaFrase >= RECORDAR_MS) return decir(`Faltan ${metros(restante)}. ${texto}`, false, texto);
+      return { texto, frase: null, urgente: false, restante, fuera: false, llegada: false };
+    }
     const texto = maniobra
       ? hastaGiro <= GIRO_AHORA_M
         ? `${mayuscula(describirGiro(maniobra.giro))}.`
@@ -304,5 +410,7 @@ export function crearNavegador(tramos: Punto[][], opciones: OpcionesNavegador) {
     },
     total,
     maniobras: lista,
+    /** Dónde empieza y termina, sobre el trayecto, cada etapa en Metro o micro. */
+    viajes: viajes.map(({ etapa, inicio, fin }) => ({ etapa, inicio, fin })),
   };
 }

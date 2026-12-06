@@ -162,3 +162,73 @@ describe("navegador", () => {
     expect(todo.match(/dobla/g)?.length).toBe(todo.match(/camino dobla/g)?.length);
   });
 });
+
+describe("trayecto con Metro", () => {
+  // 100 m a pie al norte, 1000 m en Metro al este (con un quiebre que no es un giro a pie), 60 m a pie al norte.
+  const aPie1: Punto[] = [en(0, 0), en(100, 0)];
+  const metro: Punto[] = [en(100, 0), en(100, 500), en(160, 1000)];
+  const aPie2: Punto[] = [en(160, 1000), en(220, 1000)];
+  const etapa = {
+    modo: "metro" as const, linea: "L1", linea_nombre: "Línea 1", direccion: "Los Dominicos", paradas: 3,
+    desde: { nombre: "Tobalaba", punto: en(100, 0) }, hasta: { nombre: "Escuela Militar", punto: en(160, 1000) },
+    afluencia: "alta",
+  };
+  const nuevo = () => crearNavegador([aPie1, metro, aPie2], { destino: "Biblioteca", etapas: [etapa] });
+
+  test("ubica la etapa sobre el trayecto y descarta los quiebres del Metro como giros", () => {
+    const nav = nuevo();
+    expect(nav.viajes[0].inicio).toBeCloseTo(100, 0);
+    expect(nav.viajes[0].fin).toBeGreaterThan(1000);
+    expect(nav.maniobras.map((m) => m.recorrido).every((r) => r < 90 || r > nav.viajes[0].fin)).toBe(true);
+  });
+
+  test("anuncia la estación, describe la línea al llegar, el viaje, la bajada y sigue a pie", () => {
+    const nav = nuevo();
+    const inicio = nav.actualizar(en(0, 0), NORTE, 0);
+    expect(inicio.texto).toBe("El camino sigue de frente. En unos 100 metros, la estación Tobalaba.");
+    const aviso = nav.actualizar(en(65, 0), NORTE, 1000);
+    expect(aviso.frase).toBe("En unos 35 metros, la estación Tobalaba: ahí el trayecto sigue en Línea 1 del Metro, dirección Los Dominicos.");
+    const estacion = nav.actualizar(en(95, 0), NORTE, 2000);
+    expect(estacion.frase).toBe("Aquí está la estación Tobalaba. El trayecto sigue en Línea 1 del Metro, dirección Los Dominicos, "
+      + "3 estaciones hasta Escuela Militar. Afluencia a esta hora: alta.");
+    expect(estacion.urgente).toBe(true);
+    // Esperando en el andén (y el GPS que salta bajo tierra): ni "fuera del trayecto" ni nada nuevo.
+    expect(nav.actualizar(en(100, 10), ESTE, 3000).frase).toBeNull();
+    const viajando = nav.actualizar(en(100, 300), ESTE, 4000);
+    expect(viajando.texto).toBe("En Línea 1 del Metro, dirección Los Dominicos. El trayecto deja el Metro en Escuela Militar.");
+    expect(viajando.fuera).toBe(false);
+    expect(nav.actualizar(en(120, 600), ESTE, 5000).frase).toBe("Se acerca Escuela Militar: ahí el trayecto deja el Metro.");
+    const bajada = nav.actualizar(en(160, 995), NORTE, 6000);
+    expect(bajada.frase).toBe("La estación Escuela Militar: el trayecto sigue a pie.");
+    expect(nav.actualizar(en(220, 1000), NORTE, 7000).llegada).toBe(true);
+  });
+
+  test("en micro: parada, y avisa la bajada más cerca", () => {
+    const nav = crearNavegador([aPie1, metro, aPie2], {
+      destino: "Biblioteca", etapas: [{ ...etapa, modo: "bus", linea: "430", linea_nombre: null, afluencia: null }],
+    });
+    nav.actualizar(en(0, 0), NORTE, 0);
+    expect(nav.actualizar(en(98, 0), NORTE, 1000).frase).toBe(
+      "Aquí está la parada Tobalaba. El trayecto sigue en la micro 430, dirección Los Dominicos, 3 paradas hasta Escuela Militar.");
+    expect(nav.actualizar(en(120, 600), ESTE, 2000).frase).toBeNull();          // a más de 300 m
+    expect(nav.actualizar(en(140, 800), ESTE, 3000).frase).toBe("Se acerca Escuela Militar: ahí el trayecto deja la micro.");
+  });
+
+  test("con transporte también describe, nunca ordena", () => {
+    const nav = nuevo();
+    const frases: string[] = [];
+    for (const [n, e, t] of [[0, 0, 0], [65, 0, 1], [95, 0, 2], [100, 300, 3], [120, 600, 4], [160, 995, 5], [220, 1000, 6]] as const) {
+      const i = nav.actualizar(en(n, e), NORTE, t * 1000);
+      frases.push(i.texto, i.frase ?? "");
+    }
+    expect(frases.join(" ")).not.toMatch(/\b(sube|suba|súbete|baja|baje|bájate|toma|tome|gira|camina)\b/i);
+  });
+});
+
+describe("quiebres que no son giros", () => {
+  test("al inicio, volver hacia atrás por el origen ajustado a la esquina no se dice", () => {
+    // El origen queda 15 m al norte de la esquina; el trayecto baja a la esquina y vuelve a subir.
+    const nav = crearNavegador([[en(0, 0), en(100, 0)]], { destino: "Biblioteca", origen: en(15, 0) });
+    expect(nav.maniobras.filter((m) => m.giro === "atras")).toEqual([]);
+  });
+});

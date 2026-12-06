@@ -14,7 +14,7 @@ import * as rovalia from "./backend";
 import { CLAVE_VIAJE } from "../guia/viaje";
 import {
   cajaParaCapas, describirEstadoMetro, describirPeligro, describirProtocolo, describirResumen, distanciaARuta,
-  distanciaMetros, ErrorRovalia, mensajeDeApoyo, mensajeDeError, PERFILES_RUTA, textoEtiqueta, validarContactos
+  describirEtapa, distanciaMetros, ErrorRovalia, mensajeDeApoyo, mensajeDeError, PERFILES_RUTA, textoEtiqueta, validarContactos
 } from "./textos";
 
 const routeColor = "#235660";
@@ -727,7 +727,8 @@ function updateTripOptions() {
 
 function updateTripSummary() {
   const origin = byId("trip-origin").value === "ubicacion" ? "tu ubicación" : byId("trip-origin").selectedOptions[0]?.text;
-  byId("trip-summary").textContent = "Desde " + origin + " · " + (rovalia.PERFILES[byId("trip-profile").value] || "") + ".";
+  const mode = byId("trip-mode").value === "transporte" ? " · a pie, en Metro y micro" : " · solo a pie";
+  byId("trip-summary").textContent = "Desde " + origin + " · " + (rovalia.PERFILES[byId("trip-profile").value] || "") + mode + ".";
 }
 
 async function resolveOrigin(value) {
@@ -814,9 +815,29 @@ async function startTrip(statusId, query) {
 function renderTrip() {
   const profileName = rovalia.PERFILES[trip.perfil] || trip.perfil;
   byId("guide-title").textContent = "Hacia " + trip.destinationName;
-  byId("guide-summary").textContent = "Desde " + trip.originName + " · " + meters.format(trip.largo_m) + " m · " + profileName + ".";
+  const transit = trip.etapas?.some(stage => stage.modo !== "a_pie");
+  byId("guide-summary").textContent = "Desde " + trip.originName + " · "
+    + (trip.etapas ? "unos " + Math.max(1, trip.minutos) + " min · " + meters.format(trip.largo_pie_m) + " m a pie"
+      : meters.format(trip.largo_m) + " m") + " · " + profileName + ".";
+  const stages = byId("guide-stages");
+  stages.hidden = !transit;
+  stages.replaceChildren(...(transit ? trip.etapas.map(stage => {
+    const item = listItem(describirEtapa(stage));
+    item.className = "stage stage-" + stage.modo;
+    if (stage.color) item.style.setProperty("--stage-color", stage.color);
+    if (stage.afluencia?.indice >= .8) item.classList.add("stage-crowded");
+    return item;
+  }) : []));
   const notes = [];
-  if (trip.reference && trip.perfil !== "normal") {
+  if (trip.etapas && !transit) notes.push("A pie es lo más conveniente para este trayecto con este perfil.");
+  if (transit && trip.reference) {
+    notes.push("Solo a pie serían " + meters.format(trip.reference.largo_m) + " m (línea gris).");
+  }
+  if (transit) {
+    notes.push("Tiempos de un día hábil típico (GTFS de Red Movilidad). La afluencia es una estimación por hora según las validaciones Bip!,"
+      + (trip.perfil === "neuro" ? " y con tu perfil se evitan las líneas colapsadas a esta hora." : " no un conteo en vivo."));
+  }
+  if (trip.reference && trip.perfil !== "normal" && !trip.etapas) {
     const extra = trip.largo_m - trip.reference.largo_m;
     notes.push(extra > 20
       ? "Es " + meters.format(extra) + " m más largo que el camino directo (línea gris), para evitar tramos difíciles con este perfil."
@@ -892,6 +913,14 @@ function startWatch() {
 
 // ---------- Guía por cámara incrustada, con el trayecto ----------
 
+/** Las etapas en Metro o micro, para que la guía diga dónde se sube y dónde se baja. */
+const guideStages = () => (trip.etapas || []).filter(stage => stage.modo !== "a_pie").map(stage => ({
+  modo: stage.modo, linea: stage.linea, linea_nombre: stage.linea_nombre, direccion: stage.direccion, paradas: stage.paradas,
+  desde: { nombre: stage.desde.nombre, punto: [stage.desde.lon, stage.desde.lat] },
+  hasta: { nombre: stage.hasta.nombre, punto: [stage.hasta.lon, stage.hasta.lat] },
+  afluencia: stage.afluencia?.nivel || null
+}));
+
 const guideHazards = () => routeHazards.map(feature => ({
   id: feature.properties.id, punto: feature.geometry.coordinates,
   texto: describirPeligro({ tipo: feature.properties.tipo, descripcion: feature.properties.descripcion })
@@ -902,7 +931,7 @@ function saveTripForGuide() {
   try {
     sessionStorage.setItem(CLAVE_VIAJE, JSON.stringify({
       destino: trip.destinationName, puntoDestino: trip.destination, origen: trip.origin, tramos: routeLines(trip),
-      peligros: guideHazards(), largo_m: trip.largo_m
+      peligros: guideHazards(), largo_m: trip.largo_m, etapas: guideStages()
     }));
   } catch {
     // Sin sessionStorage la guía por cámara abre sin trayecto: sigue describiendo lo que ve.
@@ -1088,10 +1117,12 @@ function bindTrip() {
     updateTripSummary();
   });
   byId("trip-origin").addEventListener("change", updateTripSummary);
+  byId("trip-mode").addEventListener("change", updateTripSummary);
   byId("trip-form").addEventListener("submit", event => {
     event.preventDefault();
     if (!destination) return;
     const profileValue = profileSelect.value;
+    const withTransit = byId("trip-mode").value === "transporte";
     const target = destination;
     startTrip("trip-status", async signal => {
       let origin;
@@ -1104,8 +1135,9 @@ function bindTrip() {
       }
       if (distanciaMetros(origin.position, target.position) < ARRIVAL_M) throw new Error("Ya estás en el destino o muy cerca de él.");
       const [result, reference] = await Promise.all([
-        rovalia.ruta(origin.position, target.position, profileValue, signal),
-        profileValue === "normal" ? null : rovalia.ruta(origin.position, target.position, "normal", signal).catch(() => null)
+        (withTransit ? rovalia.rutaTransporte : rovalia.ruta)(origin.position, target.position, profileValue, signal),
+        // Referencia gris: el camino directo a pie (con transporte, aunque el perfil sea el normal).
+        profileValue === "normal" && !withTransit ? null : rovalia.ruta(origin.position, target.position, "normal", signal).catch(() => null)
       ]);
       return {
         ...result, reference, origin: origin.position, destination: target.position,
@@ -1539,7 +1571,10 @@ function updateMapMode() {
   updateRoute();
   const features = guiding ? [
     ...(trip.reference?.geojson.features || []).map(feature => ({ ...feature, properties: { reference: true } })),
-    ...trip.geojson.features.map(feature => ({ ...feature, properties: { reference: false } })),
+    ...trip.geojson.features.map(feature => ({
+      ...feature,
+      properties: { reference: false, modo: feature.properties?.modo || "a_pie", color: feature.properties?.color || "#146283" }
+    })),
     ...trip.safepoints.map(place => ({ type: "Feature", properties: { kind: "pause" }, geometry: { type: "Point", coordinates: [place.lon, place.lat] } })),
     { type: "Feature", properties: { kind: "end", label: "A" }, geometry: { type: "Point", coordinates: trip.origin } },
     { type: "Feature", properties: { kind: "end", label: "B" }, geometry: { type: "Point", coordinates: trip.destination } }
@@ -1690,7 +1725,11 @@ function initMap() {
         id: "backend-route-line", type: "line", source: "backend-route",
         filter: ["all", ["==", ["geometry-type"], "LineString"], ["==", ["get", "reference"], false]],
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": "#146283", "line-width": 6 }
+        // A pie en azul; en Metro o micro, con el color de la línea y más grueso.
+        paint: {
+          "line-color": ["coalesce", ["get", "color"], "#146283"],
+          "line-width": ["case", ["==", ["get", "modo"], "a_pie"], 6, 8]
+        }
       });
       map.addLayer({
         id: "backend-safepoints", type: "circle", source: "backend-route", filter: ["==", ["get", "kind"], "pause"],

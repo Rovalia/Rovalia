@@ -212,3 +212,34 @@ describe("describirDetecciones", () => {
     expect(describirDetecciones([])).toBe("No pude identificar objetos en esta imagen.");
   });
 });
+
+import { describirEtapa, nombreLinea } from "../../src/cerca/textos";
+
+describe("etapas con transporte", () => {
+  const parada = (nombre: string) => ({ id: nombre, nombre, lat: -33.42, lon: -70.6 });
+  const metro = {
+    modo: "metro" as const, linea: "L1", linea_nombre: "Línea 1", color: "#C8102E", direccion: "Los Dominicos",
+    paradas: 6, desde: parada("Tobalaba"), hasta: parada("Los Dominicos"), espera_min: 1, viaje_min: 7, minutos: 8,
+    largo_m: 5400, afluencia: { indice: 0.57, nivel: "media" as const },
+  };
+
+  it("describe cada etapa", () => {
+    expect(describirEtapa({ modo: "a_pie", largo_m: 164, minutos: 2 })).toBe("A pie, unos 160 metros (2 minutos).");
+    expect(describirEtapa(metro)).toBe("Línea 1 del Metro, dirección Los Dominicos: de Tobalaba a Los Dominicos, "
+      + "6 estaciones (7 minutos, más 1 minuto de espera). Afluencia a esta hora: media.");
+    expect(describirEtapa({ ...metro, modo: "bus", linea: "430", linea_nombre: null, paradas: 1, espera_min: 4, afluencia: null }))
+      .toBe("La micro 430, dirección Los Dominicos: de Tobalaba a Los Dominicos, 1 parada (7 minutos, más unos 4 minutos de espera).");
+    expect(nombreLinea({ modo: "metro", linea: "L4A", linea_nombre: null })).toBe("Línea 4A del Metro");
+  });
+
+  it("validarRuta conserva las etapas válidas de ruta_transporte", () => {
+    const linea = { type: "Feature", geometry: { type: "LineString", coordinates: [[-70.6, -33.42], [-70.59, -33.41]] }, properties: {} };
+    const r = validarRuta({
+      perfil: "neuro", geojson: { type: "FeatureCollection", features: [linea] }, largo_m: 5600, minutos: 12, largo_pie_m: 252,
+      etapas: [{ modo: "a_pie", largo_m: 164, minutos: 2 }, metro, { modo: "metro", linea: "L1" }],
+    });
+    expect(r.etapas).toHaveLength(2);
+    expect([r.minutos, r.largo_pie_m]).toEqual([12, 252]);
+    expect("etapas" in validarRuta({ geojson: { type: "FeatureCollection", features: [linea] } })).toBe(false);
+  });
+});

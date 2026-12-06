@@ -19,7 +19,7 @@ function supabase(): SupabaseClient {
 }
 
 export const PERFILES = {
-  normal: "A pie · referencia",
+  normal: "Ruta directa",
   silla: "Silla de ruedas o movilidad reducida",
   neuro: "Menos ruido y aglomeración",
   mayor: "Persona mayor (menos pendiente, con bancas)",
@@ -48,6 +48,13 @@ export async function ruta(origen: Coordenada, destino: Coordenada, perfil: Perf
   const [o_lon, o_lat] = origen;
   const [d_lon, d_lat] = destino;
   return validarRuta(await rpc("ruta", { o_lat, o_lon, d_lat, d_lon, perfil }, signal));
+}
+
+/** Como `ruta`, pero puede combinar caminata con Metro y micros (con la afluencia y los ascensores de ahora). */
+export async function rutaTransporte(origen: Coordenada, destino: Coordenada, perfil: Perfil, signal?: AbortSignal): Promise<RutaRovalia> {
+  const [o_lon, o_lat] = origen;
+  const [d_lon, d_lat] = destino;
+  return validarRuta(await rpc("ruta_transporte", { o_lat, o_lon, d_lat, d_lon, perfil }, signal));
 }
 
 export async function safepointCercano(desde: Coordenada, signal?: AbortSignal): Promise<{ safepoint: Safepoint; ruta: RutaRovalia }> {
