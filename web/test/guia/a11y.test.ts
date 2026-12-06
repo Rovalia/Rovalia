@@ -16,6 +16,7 @@ function depsFalsas(cambios: Partial<DepsGuia> = {}): DepsGuia {
       abrir: vi.fn(async () => {}),
       capturar: vi.fn(async () => cuadro),
       mantenerPantalla: vi.fn(async () => () => {}),
+      cerrar: vi.fn(),
     },
     ...cambios,
   };
@@ -129,6 +130,7 @@ test("pausar detiene el tono y vuelve a 'Empezar guía'", async () => {
   boton("Pausar guía").click();
   expect(boton("Empezar guía")).toBeTruthy();
   expect(deps.tono.detener).toHaveBeenCalled();
+  expect(deps.camara.cerrar).toHaveBeenCalled();
 });
 
 test("voz que no es en español: lo avisa", async () => {

@@ -9,6 +9,8 @@ export async function abrirCamara(video: HTMLVideoElement): Promise<void> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new DOMException("getUserMedia no disponible", "NotSupportedError");
   }
+  cerrarCamara(video); // no dejar abierto un stream anterior
+
   const stream = await navigator.mediaDevices.getUserMedia({
     // `ideal`: si no hay cámara trasera, usa la que haya.
     video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },

@@ -1,6 +1,6 @@
 // Pantalla de la guía por cámara y ciclo principal: capturar → detectar → decidir → voz y tono.
 import { crearTono, crearVoz, type Tono, type Voz } from "./audio";
-import { abrirCamara, capturar, mantenerPantalla } from "./camara";
+import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
 import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
 import { DetectorHibrido } from "./hibrido";
@@ -11,6 +11,8 @@ export type Camara = {
   abrir(video: HTMLVideoElement): Promise<void>;
   capturar(video: HTMLVideoElement): Promise<Cuadro>;
   mantenerPantalla(): Promise<() => void>;
+  /** Detiene el stream de la cámara (se apaga el indicador). */
+  cerrar(video: HTMLVideoElement): void;
 };
 
 export type DepsGuia = { detector: Detector; voz: Voz; tono: Tono; camara: Camara };
@@ -163,6 +165,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     activo = false;
     turno++;
     tono.detener();
+    camara.cerrar(video);
     soltarPantalla?.();
     soltarPantalla = null;
     ponerBoton();
@@ -204,6 +207,6 @@ export function iniciar(raiz: HTMLElement): void {
     detector,
     voz: crearVoz(),
     tono: crearTono(),
-    camara: { abrir: abrirCamara, capturar, mantenerPantalla },
+    camara: { abrir: abrirCamara, capturar, mantenerPantalla, cerrar: cerrarCamara },
   });
 }
