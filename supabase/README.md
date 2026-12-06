@@ -169,6 +169,17 @@ Para la vista de quien planifica. FeatureCollection con tres capas, distinguidas
 
 Ejemplo real: el mismo recuadro → 2420 features en 0,54 s. Mismo error `bbox_muy_grande`.
 
+## `desvio(min_lat, min_lon, max_lat, max_lon) → jsonb`
+
+Índice de desvío para la vista de quien planifica (spec §7.5). FeatureCollection de celdas de ~300 m (Polygon) de la tabla `desvio_celdas`. `properties`:
+
+- `pct_desconocido`: % de los tramos recorridos (en la ruta `normal` de los pares de la celda) que son `'desconocido'`. **Es la capa por defecto**: si se mostrara solo la razón de largos, Las Condes, casi sin datos, se vería accesible.
+- `razon_mediana`: mediana de largo `silla` / largo `normal` (`null` si ningún par tuvo ruta `silla`).
+- `pct_sin_ruta`: % de pares sin ruta `silla`.
+- `n_pares`: pares con ruta `normal` (hasta 10), `id`, `comuna` (`null` si no se pudo rotular).
+
+Mismo error `bbox_muy_grande` que `capas`. La tabla la llena `etl/rovalia_etl/desvio.py` después de la carga (`python -m rovalia_etl.desvio [--semilla N]`, sin recargar el grafo): por celda, 10 pares al azar con origen en un nodo de la celda y destino a 300–1.500 m, `ruta(silla)` y `ruta(normal)` para cada uno. La semilla es fija: dos corridas sobre la misma carga dan las mismas celdas. Al terminar informa cuántas celdas, pares y rutas calculó y cuánto tardó.
+
 ## `safepoint_cercano(lat, lon) → jsonb`
 
 Para el SOS (spec §8.1). De los 10 safepoints más cercanos en línea recta (≤ 2 km), elige el de **menor costo `neuro`**, es decir, la ruta más tranquila y no necesariamente la más corta.
