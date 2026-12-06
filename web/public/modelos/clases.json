@@ -11,7 +11,13 @@
     "silla",
     "auto",
     "basurero",
-    "poste"
+    "poste",
+    "puerta",
+    "mesa",
+    "mesa",
+    "mostrador",
+    "macetero",
+    "columna"
   ],
   "objetivos_disponibles": [
     "puerta",

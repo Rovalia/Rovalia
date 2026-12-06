@@ -38,7 +38,8 @@ def exportar_yoloe() -> tuple[Path, dict]:
     info = {
         "modelo": "yoloe-26n",
         "clases": CLASES,
-        "objetivos_disponibles": [c for c in CLASES if c in OBJETIVOS],
+        # CLASES puede repetir una clave (varios prototipos): sin repetidos y en orden.
+        "objetivos_disponibles": list(dict.fromkeys(c for c in CLASES if c in OBJETIVOS)),
     }
     return ruta, info
 
