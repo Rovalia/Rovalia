@@ -7,3 +7,4 @@ psycopg[binary]>=3.2
 python-dotenv
 pytest
 shapely>=2
+requests
