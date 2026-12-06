@@ -16,6 +16,8 @@ La información con que se planifican las ciudades está dispersa y es ilegible 
 
 Esos mismos datos, vistos al revés, muestran **dónde falla la ciudad**. Eso es lo que le sirve a quien planifica, y es lo que conecta el proyecto con el track.
 
+Para una persona ciega, Rovalia es además una **guía por cámara** (parte del núcleo, decidido por el equipo): con el celular al pecho y auriculares, le dice qué tiene delante y la orienta hacia una puerta, una escalera o un ascensor, incluso en lugares que ningún mapa tiene (§13).
+
 Rovalia tiene una segunda parte: **una red de ayuda entre personas**. Quien lo necesita puede pedir ayuda puntual (por ejemplo, una persona ciega que necesita cruzar una calle) o apretar un **SOS de crisis** (por ejemplo, una persona neurodivergente que se está desregulando). El aviso llega a sus contactos de confianza, a voluntarios registrados cercanos y, si hace falta, a la central de seguridad municipal vía SOSAFE (simulada en la hackathon). El mapa y la red se conectan: el SOS guía a la persona al safepoint más cercano.
 
 ## 2. Para quién
@@ -246,7 +248,7 @@ alertas_sosafe_mock(id bigserial pk, solicitud_id bigint, payload jsonb, estado 
 | pgRouting lento sobre el área completa | Limitar la subconsulta de tramos a un recuadro alrededor de origen y destino |
 | Una alerta de prueba llega a una central real | Imposible por diseño: no hay credenciales de SOSAFE y la única implementación de `AvisoAutoridades` es la simulada |
 | Un desconocido con malas intenciones se registra como voluntario | En la hackathon solo voluntarios marcados a mano; en el pitch, verificación real como trabajo futuro |
-| Se acaba el tiempo | Orden de prioridad: (1) carga OSM + ruta `silla`/`normal`, (2) mapa web, (3) perfiles `neuro` y `mayor`, (4) vista para quien planifica, (5) Google Places, (6) agente |
+| Se acaba el tiempo | Orden de prioridad: (1) carga OSM + ruta `silla`/`normal` y **guía por cámara con el notebook** (ambas son núcleo), (2) mapa web, (3) respaldo de la guía en el celular, (4) perfiles `neuro` y `mayor`, (5) vista para quien planifica, (6) Google Places, (7) agente |
 
 ## 10. Trabajo futuro (para el pitch)
 
