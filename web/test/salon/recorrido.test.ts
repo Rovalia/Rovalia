@@ -154,3 +154,27 @@ test("el camino cambió: cuánto queda y hacia dónde sigue respecto de donde mi
   expect(nuevo().reinicio(0)).toBe("El camino cambió: quedan 15 metros; sigue a tu derecha.");
   expect(nuevo().reinicio(90)).toBe("El camino cambió: quedan 15 metros; sigue al frente.");
 });
+
+test("una ruta que cambió en el camino empieza con lo ya recorrido: no repite giros ni avisos de antes", () => {
+  const r = crearRecorrido({ ruta: R1_A47, origen: "R1", destino: "A47", nombre: "el puesto A 47", largoPaso: 0.65, recorridoInicial: 5 });
+  expect(r.recorrido).toBe(5);
+  expect(r.reinicio(0)).toBe("El camino cambió: quedan 10 metros; sigue al frente.");
+  const dichas: string[] = [];
+  while (!r.llegado) dichas.push(...r.paso(0).filter((f) => !esConfirmacion(f)));
+  expect(dichas).toEqual(["A la altura de A 46: Cerca tienes una zona silenciosa si necesitas una pausa.", "Llegaste al puesto A 47."]);
+});
+
+test("ultimoCodigo: el último punto con código ya pasado y a cuántos metros está", () => {
+  const ruta: RutaSalon = {
+    largo_m: 20,
+    avisos: [],
+    puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 10, y: 0, baliza: "R5" }, { x: 20, y: 0, baliza: "R9" }],
+  };
+  const r = nuevo(ruta);
+  r.inicio(0);
+  expect(r.ultimoCodigo()).toEqual({ codigo: "R1", en: 0 });
+  while (r.recorrido + 0.65 < 10) r.paso(0); // 9,75 m: todavía antes de R5
+  expect(r.ultimoCodigo()).toEqual({ codigo: "R1", en: 0 });
+  r.paso(0);
+  expect(r.ultimoCodigo()).toEqual({ codigo: "R5", en: 10 });
+});

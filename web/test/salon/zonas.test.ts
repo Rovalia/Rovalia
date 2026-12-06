@@ -1,13 +1,8 @@
 import { expect, test } from "vitest";
 import type { RutaSalon } from "../../src/salon/recorrido";
-import { encendidas, huella, mismoCamino, pedirZonas, type Zona } from "../../src/salon/zonas";
+import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "../../src/salon/zonas";
 
 const z = (codigo: string, activa: boolean, mensaje: string | null = null): Zona => ({ codigo, activa, mensaje });
-const ruta = (...balizas: (string | null)[]): RutaSalon => ({
-  largo_m: 10,
-  avisos: [],
-  puntos: balizas.map((baliza, i) => ({ x: i, y: 0, baliza })),
-});
 
 test("huella: solo las activas, en orden", () => {
   expect(huella([z("congestion-a31", true), z("accidente-a10", true), z("congestion-a2", false)])).toBe(
@@ -23,11 +18,24 @@ test("encendidas: las que se prendieron desde la última lectura", () => {
   expect(encendidas(ahora, antes)).toEqual([]);
 });
 
-test("mismoCamino: compara lo que quedaba de la ruta vieja con la nueva", () => {
-  const vieja = ruta("R1", null, "R2", "R4", null, "R6");
-  expect(mismoCamino(vieja, "R2", ruta("R2", "R4", null, "R6"))).toBe(true);
-  expect(mismoCamino(vieja, "R2", ruta("R2", "R3", "R5", "R6"))).toBe(false);
-  expect(mismoCamino(vieja, "R9", ruta("R9", "R6"))).toBe(false); // desde un punto que la vieja no tenía
+const P = (x: number, y: number, baliza: string | null = null) => ({ x, y, baliza });
+const R = (...puntos: ReturnType<typeof P>[]): RutaSalon => ({ largo_m: 0, avisos: [], puntos });
+// R1 (0,0) → (4,0) → R2 (8,0) → (8,6) → R6 (14,6): casi todos los puntos sin código, como las rutas reales.
+const vieja = R(P(0, 0, "R1"), P(4, 0), P(8, 0, "R2"), P(8, 6), P(14, 6, "R6"));
+
+test("mismoCamino: compara los puntos de lo que quedaba (no solo las balizas)", () => {
+  expect(mismoCamino(vieja, 8, R(P(8, 0, "R2"), P(8, 6), P(14, 6, "R6")))).toBe(true);
+  expect(mismoCamino(vieja, 0, vieja)).toBe(true);
+  // Mismas balizas, otro pasillo entre ellas: es otro camino.
+  expect(mismoCamino(vieja, 8, R(P(8, 0, "R2"), P(14, 0), P(14, 6, "R6")))).toBe(false);
+  expect(mismoCamino(vieja, 3, vieja)).toBe(false); // a 3 m no hay un punto de la ruta
+});
+
+test("tramoComun: cuánto del comienzo de la nueva coincide con la vieja", () => {
+  expect(tramoComun(vieja, 0, R(P(0, 0, "R1"), P(4, 0), P(4, 5), P(14, 6, "R6")))).toBe(4);
+  expect(tramoComun(vieja, 0, R(P(0, 0, "R1"), P(2, 0), P(2, 5)))).toBe(2); // se separa a mitad del primer tramo
+  expect(tramoComun(vieja, 0, R(P(0, 0, "R1"), P(0, 5)))).toBe(0);
+  expect(tramoComun(vieja, 8, R(P(8, 0, "R2"), P(8, 6), P(8, 12)))).toBe(6);
 });
 
 test("pedirZonas: lee las dinámicas del salón; null si falla", async () => {

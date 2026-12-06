@@ -1,21 +1,41 @@
 import { expect, test } from "vitest";
-import { crearVoz, duracionMaxima, REVISAR_DESDE_MS, type AvisosEnunciado } from "../../src/salon/voz";
+import {
+  crearVoz,
+  duracionMaxima,
+  REVISAR_DESDE_MS,
+  TRAS_CANCELAR_MS,
+  type AvisosEnunciado,
+} from "../../src/salon/voz";
 
 type Falso = { texto: string; avisos: AvisosEnunciado };
 
 /**
- * Síntesis falsa con su propia cola; cancel() la vacía y avisa "fin" a cada enunciado (como Safari). `trabada`: como el
- * iPhone tras usar el micrófono, dice estar hablando y no dice nada de lo que se le pide hasta que la cancelan.
+ * Síntesis falsa con su propia cola, como Safari: cancel() la vacía y avisa "fin" a cada enunciado, y una frase pedida
+ * en el mismo instante de un cancel() no suena. `trabada`: como el iPhone tras usar el micrófono, dice estar hablando y
+ * no dice nada hasta que la cancelan. `finAjeno`: el fin de la frase cortada le llega a la siguiente que se pide.
+ * `pierdeUna`: la primera vez que se pide una frase, no suena (ni avisa nada).
  */
-function montar({ trabada = false } = {}) {
+function montar({ trabada = false, finAjeno = false, pierdeUna = false } = {}) {
   let cola: Falso[] = [];
   let pegada = trabada;
+  let canceladaEn = -Infinity;
+  let finPendiente = false;
+  let perdida = !pierdeUna;
   const dichos: string[] = [];
   const pantalla: string[] = [];
   const relojes: { fn: () => void; en: number; vivo: boolean }[] = [];
   let ahora = 0;
   const sintesis = {
     speak(u: Falso) {
+      if (ahora === canceladaEn) return; // Safari: pedida en el mismo instante del cancel, se pierde
+      if (!perdida) {
+        perdida = true;
+        return;
+      }
+      if (finPendiente) {
+        finPendiente = false;
+        u.avisos.terminar(); // el fin de la cortada, atrasado, le llega a esta
+      }
       cola.push(u);
       if (pegada) return;
       if (cola.length === 1) arrancar();
@@ -24,7 +44,9 @@ function montar({ trabada = false } = {}) {
       const viejos = cola;
       cola = [];
       pegada = false;
-      for (const u of viejos) u.avisos.terminar();
+      canceladaEn = ahora;
+      if (finAjeno && viejos.length) finPendiente = true;
+      else for (const u of viejos) u.avisos.terminar();
     },
     get speaking() {
       return pegada || cola.length > 0;
@@ -48,20 +70,32 @@ function montar({ trabada = false } = {}) {
   /** Termina la frase que suena sin avisar el fin (iOS a veces no lo avisa). */
   const perder = () => void cola.shift();
   const pasar = (ms: number) => {
-    ahora += ms;
-    for (const r of relojes) if (r.vivo && r.en <= ahora) (r.vivo = false), r.fn();
+    const hasta = ahora + ms;
+    for (;;) {
+      const r = relojes.filter((x) => x.vivo && x.en <= hasta).sort((a, b) => a.en - b.en)[0];
+      if (!r) break;
+      ahora = r.en;
+      r.vivo = false;
+      r.fn();
+    }
+    ahora = hasta;
   };
+  /** Lo que se pide tras un cancel() sale un momento después. */
+  const tras = () => pasar(TRAS_CANCELAR_MS);
   const voz = crearVoz(
     sintesis,
     (texto, avisos) => ({ texto, avisos }),
     (t) => pantalla.push(t),
-    (fn, ms) => {
-      const r = { fn, en: ahora + ms, vivo: true };
-      relojes.push(r);
-      return () => (r.vivo = false);
+    {
+      programar: (fn, ms) => {
+        const r = { fn, en: ahora + ms, vivo: true };
+        relojes.push(r);
+        return () => (r.vivo = false);
+      },
+      ahora: () => ahora,
     },
   );
-  return { voz, dichos, pantalla, terminar, perder, pasar, cola: () => cola.map((u) => u.texto) };
+  return { voz, dichos, pantalla, terminar, perder, pasar, tras, cola: () => cola.map((u) => u.texto) };
 }
 
 test("las frases de la ruta se dicen de a una, en orden: no se le encolan a la síntesis", () => {
@@ -77,29 +111,71 @@ test("las frases de la ruta se dicen de a una, en orden: no se le encolan a la s
 });
 
 test("iPhone trabado (dice hablar y no habla): antes de cada frase se cancela, y la frase suena", () => {
-  const { voz, dichos } = montar({ trabada: true });
+  const { voz, dichos, tras } = montar({ trabada: true });
   voz.ruta("Vas bien; faltan 20 metros.");
+  tras();
   expect(dichos).toEqual(["Vas bien; faltan 20 metros."]);
 });
 
+test("tras cancelar, la frase siguiente se pide un momento después (Safari pierde la del mismo instante)", () => {
+  const { voz, dichos, tras } = montar();
+  voz.ruta("Gira a la derecha.");
+  voz.urgente("Cuidado, una silla.");
+  expect(dichos).toEqual(["Gira a la derecha."]);
+  tras();
+  expect(dichos).toEqual(["Gira a la derecha.", "Cuidado, una silla."]);
+});
+
+test("el fin atrasado de la frase cortada no cierra la que sigue", () => {
+  const { voz, dichos, tras, terminar } = montar({ finAjeno: true });
+  let fin = 0;
+  voz.ruta("Buscando el camino…");
+  voz.ruta("Vamos a la zona silenciosa, a 12 metros.", { cortar: true, alTerminar: () => (fin += 1) });
+  tras();
+  expect(dichos.at(-1)).toBe("Vamos a la zona silenciosa, a 12 metros.");
+  expect(fin).toBe(0);
+  expect(voz.ocupada()).toBe(true);
+  terminar();
+  expect(fin).toBe(1);
+});
+
+test("una frase que nunca empezó se pide otra vez, una sola", () => {
+  const { voz, dichos, pasar } = montar({ pierdeUna: true });
+  voz.ruta("En el cruce, el camino sigue a tu izquierda.");
+  expect(dichos).toEqual([]);
+  pasar(REVISAR_DESDE_MS + TRAS_CANCELAR_MS);
+  expect(dichos).toEqual(["En el cruce, el camino sigue a tu izquierda."]);
+});
+
 test("si la síntesis sigue diciendo que habla y nunca avisa el fin, al vencer el tiempo sigue con la siguiente", () => {
-  const { voz, dichos, pasar } = montar();
+  const { voz, dichos, pasar, tras } = montar();
   let fin = 0;
   voz.ruta("Vamos a la zona silenciosa.", { alTerminar: () => (fin += 1) });
   voz.ruta("Vas bien; faltan 10 metros.");
-  pasar(duracionMaxima("Vamos a la zona silenciosa.") - 1);
+  pasar(duracionMaxima("Vamos a la zona silenciosa.") + TRAS_CANCELAR_MS - 1);
   expect(dichos).toHaveLength(1);
   pasar(1);
+  tras();
   expect(dichos).toEqual(["Vamos a la zona silenciosa.", "Vas bien; faltan 10 metros."]);
   expect(fin).toBe(1);
   expect(voz.diagnostico()).toMatchObject({ vencidas: 1, terminadas: 0 });
 });
 
+test("si la síntesis calla sin avisar el fin, sigue enseguida (no espera el tiempo máximo)", () => {
+  const { voz, dichos, perder, pasar } = montar();
+  voz.ruta("Vamos a la zona silenciosa.");
+  voz.ruta("Vas bien; faltan 10 metros.");
+  perder(); // terminó de sonar y no avisó
+  pasar(REVISAR_DESDE_MS);
+  expect(dichos).toEqual(["Vamos a la zona silenciosa.", "Vas bien; faltan 10 metros."]);
+});
+
 test("un aviso urgente corta, se dice ya y después se repiten las frases de la ruta que quedaban", () => {
-  const { voz, dichos, terminar } = montar();
+  const { voz, dichos, terminar, tras } = montar();
   voz.ruta("Gira a la derecha.");
   voz.ruta("Llegaste a la peluquería.");
   voz.urgente("Cuidado, una silla.");
+  tras();
   expect(dichos.at(-1)).toBe("Cuidado, una silla.");
   expect(voz.pendientes()).toEqual(["Gira a la derecha.", "Llegaste a la peluquería."]);
   terminar(); // el aviso
@@ -110,34 +186,71 @@ test("un aviso urgente corta, se dice ya y después se repiten las frases de la 
   expect(voz.pendientes()).toEqual([]);
 });
 
+test("un aviso que no corta va apenas termina lo que suena, antes de la ruta encolada", () => {
+  const { voz, dichos, terminar } = montar();
+  voz.ruta("En el cruce, el camino sigue a tu izquierda.");
+  voz.ruta("Llegaste a la peluquería.");
+  voz.siguienteAhora("Silla en el camino.");
+  expect(dichos).toEqual(["En el cruce, el camino sigue a tu izquierda."]); // no cortó el giro
+  terminar();
+  expect(dichos.at(-1)).toBe("Silla en el camino.");
+  terminar();
+  expect(dichos.at(-1)).toBe("Llegaste a la peluquería.");
+});
+
+test("un aviso que no corta sí corta un «Vas bien»", () => {
+  const { voz, dichos, tras } = montar();
+  voz.ruta("Vas bien; faltan 10 metros.", { prescindible: true });
+  voz.siguienteAhora("Mesa en el camino.");
+  tras();
+  expect(dichos).toEqual(["Vas bien; faltan 10 metros.", "Mesa en el camino."]);
+  expect(voz.pendientes()).toEqual([]);
+});
+
 test("las frases ya dichas no se repiten tras un aviso", () => {
-  const { voz, terminar, cola } = montar();
+  const { voz, terminar, cola, tras } = montar();
   voz.ruta("Sigue derecho.");
   terminar();
   voz.urgente("Cuidado, una persona.");
+  tras();
   expect(cola()).toEqual(["Cuidado, una persona."]);
   terminar();
   expect(voz.ocupada()).toBe(false);
 });
 
 test("una frase con cortar deja obsoletas las anteriores", () => {
-  const { voz, cola } = montar();
+  const { voz, cola, tras } = montar();
   voz.ruta("Gira a la izquierda.");
   voz.ruta("Otra frase.");
   voz.ruta("Vamos a la zona silenciosa.", { cortar: true });
+  tras();
   expect(cola()).toEqual(["Vamos a la zona silenciosa."]);
   expect(voz.pendientes()).toEqual(["Vamos a la zona silenciosa."]);
 });
 
 test("alTerminar se llama una vez, al terminar la frase repetida y no la cortada", () => {
-  const { voz, terminar } = montar();
+  const { voz, terminar, tras } = montar();
   let veces = 0;
   voz.ruta("Bienvenida.", { cortar: true, alTerminar: () => (veces += 1) });
+  tras();
   voz.urgente("Cuidado.");
+  tras();
   expect(veces).toBe(0); // el cancel avisó el fin de la cortada, pero no cuenta
   terminar(); // el aviso
   terminar(); // la bienvenida repetida
   expect(veces).toBe(1);
+});
+
+test("si alTerminar falla, la cola sigue", () => {
+  const { voz, dichos, terminar } = montar();
+  voz.ruta("Bienvenida.", {
+    alTerminar: () => {
+      throw new Error("x");
+    },
+  });
+  voz.ruta("Vas bien; faltan 10 metros.");
+  expect(() => terminar()).toThrow();
+  expect(dichos.at(-1)).toBe("Vas bien; faltan 10 metros.");
 });
 
 test("callar olvida todo; ocupada dice si hay algo sonando o por decir", () => {
@@ -151,25 +264,19 @@ test("callar olvida todo; ocupada dice si hay algo sonando o por decir", () => {
 });
 
 test("un giro corta un «Vas bien» que suena; un aviso urgente no lo repite", () => {
-  const { voz, dichos, terminar } = montar();
+  const { voz, dichos, terminar, tras } = montar();
   voz.ruta("Vas bien; faltan 10 metros.", { prescindible: true });
   voz.ruta("En el cruce, el camino sigue a tu izquierda.");
+  tras();
   expect(dichos.at(-1)).toBe("En el cruce, el camino sigue a tu izquierda.");
   terminar();
   voz.ruta("Vas bien; faltan 8 metros.", { prescindible: true });
+  tras();
   voz.urgente("Cuidado, una silla.");
+  tras();
   terminar();
   expect(voz.ocupada()).toBe(false);
   expect(dichos.filter((d) => d.startsWith("Vas bien"))).toEqual(["Vas bien; faltan 10 metros.", "Vas bien; faltan 8 metros."]);
-});
-
-test("si la síntesis calla sin avisar el fin, sigue enseguida (no espera el tiempo máximo)", () => {
-  const { voz, dichos, perder, pasar } = montar();
-  voz.ruta("Vamos a la zona silenciosa.");
-  voz.ruta("Vas bien; faltan 10 metros.");
-  perder(); // terminó de sonar y no avisó
-  pasar(REVISAR_DESDE_MS);
-  expect(dichos).toEqual(["Vamos a la zona silenciosa.", "Vas bien; faltan 10 metros."]);
 });
 
 test("la pantalla muestra la última frase", () => {

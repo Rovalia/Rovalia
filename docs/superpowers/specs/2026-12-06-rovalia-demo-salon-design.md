@@ -111,6 +111,13 @@ De mayor a menor: **1. la voz de la persona**, **2. los obstáculos** (bloquean 
    - **Un bloqueo cambia la ruta (opción 1, elegida):** las zonas dinámicas de `recinto_zonas` (accidente, congestiones) se prenden y apagan desde el panel durante la demo. La página las lee cada 3 s (REST con la clave publicable; `ruta_recinto` ya las evita). Si cambian mientras hay una ruta en curso, pide de nuevo la ruta desde el punto con código más cercano al destino de siempre; si el camino que queda es otro, dice el `mensaje` de la zona que se prendió (p. ej. «Hay un accidente en el pasillo. La ruta lo rodea.») y «El camino cambió: quedan N metros; sigue {lado}.» como aviso de nivel 2 (corta la ruta vieja). Si cambió pero el camino es el mismo, no dice nada. Nunca durante el nivel 1: si la persona está pidiendo algo, espera a que termine la respuesta.
 3. **Guía:** la de siempre; cede ante 1 y 2.
 
+**Ajustes tras la revisión de código:**
+
+- **Obstáculos:** solo lo cercano (urgente o «Algo muy cerca al frente.») corta la ruta. «X en el camino.» a unos pasos va apenas termine la frase que suena, antes de la ruta encolada; si cortara siempre, en un salón lleno un giro no alcanzaría a decirse. «Rodeando» cuenta solo los avisos cercanos y el pitido rápido (pulsos de 400 ms o menos, o continuo). Un obstáculo que aparece mientras la persona pide algo se dice al terminar, si sigue pitando. Mientras escucha, la cámara no mira (reabrirla podría cortar la escucha).
+- **Bloqueos:** la ruta nueva se pide desde el **último punto con código ya pasado** y se conserva lo caminado desde él, hasta donde la ruta nueva coincide con la vieja: la posición no salta. «Mismo camino» compara los puntos (no solo las balizas). Si no hay otro camino, se dice y se deja de guiar por el bloqueado. Si mientras se pedía la ruta la persona llegó o pidió otra cosa, no se cambia nada y se revisa en la próxima vuelta.
+- **Voz (Safari):** tras un `cancel()`, la frase siguiente se pide 150 ms después; un fin o error que llega antes de que la frase empiece (y enseguida de pedirla) es de la cortada y se ignora; una frase que nunca empezó se pide otra vez, una sola.
+- **Escucha:** si no termina en 25 s, se da por fallida («No pude escucharte…»).
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

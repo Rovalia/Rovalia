@@ -29,8 +29,16 @@ export const conA = (nombre: string) => (nombre.startsWith("el ") ? `al ${nombre
 /** "A47" → "A 47": la voz lo lee como letra y número. */
 export const paraVoz = (codigo: string) => codigo.replace(/^([A-Z])(\d+)$/, "$1 $2");
 
-export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: string; nombre: string; largoPaso: number }) {
-  const { ruta, origen, destino, nombre, largoPaso } = o;
+export function crearRecorrido(o: {
+  ruta: RutaSalon;
+  origen: string;
+  destino: string;
+  nombre: string;
+  largoPaso: number;
+  /** Ya recorrido al empezar (una ruta que cambió en el camino): los giros y avisos de antes no se dicen. */
+  recorridoInicial?: number;
+}) {
+  const { ruta, origen, destino, nombre, largoPaso, recorridoInicial = 0 } = o;
   const tramos: Tramo[] = [];
   const codigos: { en: number; codigo: string }[] = [];
   let acum = 0;
@@ -49,11 +57,13 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
     return Math.abs(giro) > GIRO_MIN ? [{ en: t.desde, giro, dicho: false }] : [];
   });
   const avisos = [...ruta.avisos].sort((a, b) => a.a_m - b.a_m).map((a) => ({ ...a, dicho: false }));
-  let d = 0;
+  let d = Math.max(0, Math.min(largo, recorridoInicial));
+  for (const g of giros) g.dicho = g.en <= d;
+  for (const a of avisos) a.dicho = a.a_m <= d;
   let desviados = 0;
   let llegado = false;
   /** Lo recorrido cuando se dijo la última frase de la ruta. */
-  let ultimaFraseEn = 0;
+  let ultimaFraseEn = d;
 
   const tramoEn = (x: number) => tramos.find((t) => x < t.hasta) ?? tramos[tramos.length - 1];
   const alineado = (t: Tramo, r: number) => Math.abs(normalizar(t.rumbo - r)) <= DESVIO_MAX;
@@ -95,11 +105,12 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
     },
     /** Lo que se dice si la ruta cambió en el camino (un bloqueo): cuánto queda y hacia dónde sigue. */
     reinicio(rumbo: number | null): string {
-      if (!tramos.length || largo <= LLEGADA_M) {
+      if (!tramos.length || largo - d <= LLEGADA_M) {
         llegado = true;
         return `Ya estás en ${nombre}.`;
       }
-      return `El camino cambió: quedan ${Math.round(largo)} metros; sigue ${direccion(tramos[0].rumbo - (rumbo ?? 0))}.`;
+      const t = tramoEn(d);
+      return `El camino cambió: quedan ${Math.round(largo - d)} metros; sigue ${direccion(t.rumbo - (rumbo ?? 0))}.`;
     },
     /**
      * Un paso, caminando con `rumbo` en el plano (null: sin brújula, todo paso avanza). `rodeando`: la persona esquiva un
@@ -135,6 +146,15 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
     },
     get llegado() {
       return llegado;
+    },
+    /**
+     * El último punto con código que ya pasó (o el origen) y a cuántos metros del inicio está: desde ahí se pide la ruta
+     * si un bloqueo la cambia, y lo caminado desde él se conserva.
+     */
+    ultimoCodigo(): { codigo: string; en: number } {
+      let ultimo = { codigo: origen, en: 0 };
+      for (const c of codigos) if (c.en <= d + 1e-9) ultimo = c;
+      return { ...ultimo };
     },
     /** Desde dónde pedir otra ruta: el destino si se llegó; si no, el punto con código más cercano a lo recorrido
      * (en un empate, el de adelante), o el origen si la ruta no tiene ninguno. */

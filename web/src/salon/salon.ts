@@ -5,7 +5,7 @@
 import { crearTono, elegirVoz } from "../guia/audio";
 import { abrirCamara, capturar, cerrarCamara } from "../guia/camara";
 import { DetectorLocal } from "../guia/detectorLocal";
-import { crearEscucha, fraseDeErrorEscucha } from "../guia/escucha";
+import { crearEscucha, fraseDeErrorEscucha, type ResultadoEscucha } from "../guia/escucha";
 import { crearRelojLecturas, intervaloMs, sensorGolpes } from "../guia/golpecitos";
 import { crearGuia, FRASE_TAPA } from "../guia/orientacion";
 import type { Mensaje } from "../guia/tipos";
@@ -15,7 +15,7 @@ import { conA, crearRecorrido, esConfirmacion, paraVoz, type RutaSalon } from ".
 import { normalizar, promedioCircular, rumboDelCelular } from "./rumbo";
 import { FRASES_ERROR, pedirRuta } from "./ruta";
 import { crearVoz, type OpcionesRuta } from "./voz";
-import { encendidas, huella, mismoCamino, pedirZonas, type Zona } from "./zonas";
+import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "./zonas";
 
 const parametros = new URLSearchParams(location.search);
 const PERFIL = parametros.get("perfil") ?? "normal";
@@ -34,8 +34,12 @@ const VIDEO_QUIETO_MS = 2000;
 const RESPALDO_REFERENCIA_MS = 8000;
 /** Mantener apretado el botón esto vuelve a tomar la referencia del rumbo. */
 const PULSACION_LARGA_MS = 800;
-/** Tras el último pitido o aviso de un obstáculo, la guía espera esto a que la persona lo rodee (nivel 2 > nivel 3). */
+/** Tras el último aviso o pitido cercano de un obstáculo, la guía espera esto a que la persona lo rodee (nivel 2 > 3). */
 const RODEO_MS = 4000;
+/** Un pitido con pulsos a esto o menos (o continuo) es un obstáculo cerca: la persona lo está rodeando. */
+const PITIDO_CERCA_MS = 400;
+/** Si la escucha no termina en esto (el reconocedor se colgó), se da por fallida: la persona no queda sin guía. */
+const ESCUCHA_TOPE_MS = 25_000;
 /** Cada esto se leen las zonas del salón (accidente, congestiones) que se prenden desde el panel. */
 const REVISAR_ZONAS_MS = 3000;
 const SE_DESPEJO = "Se despejó un pasillo.";
@@ -113,8 +117,10 @@ function rumboActual(): number | null {
 let recorrido: ReturnType<typeof crearRecorrido> | null = null;
 /** La ruta que se sigue y adónde va: para pedirla de nuevo si un bloqueo cambia. */
 let rutaActual: { ruta: RutaSalon; destino: Destino } | null = null;
-/** Última vez (performance.now) que la cámara pitó o avisó un obstáculo en el camino. */
+/** Última vez (performance.now) que la cámara avisó un obstáculo cercano o pitó cerca. */
 let ultimoObstaculo = -Infinity;
+/** Un obstáculo que apareció mientras la persona pedía algo (nivel 1): se dice al terminar, si sigue ahí. */
+let obstaculoPendiente: string | null = null;
 const rodeando = () => performance.now() - ultimoObstaculo < RODEO_MS;
 /**
  * Lo que diga la persona va antes que todo (la ruta y la cámara): puede ser urgente. Desde que pide hablar hasta que
@@ -198,7 +204,7 @@ function perderCamara() {
   guia.silenciarTono();
   tono.detener();
   cerrarCamara(video);
-  decir(CAMARA_NO_FUNCIONA);
+  cuandoLibre(() => decir(CAMARA_NO_FUNCIONA)); // no encima de lo que pide la persona
   mostrarEstado();
 }
 
@@ -234,6 +240,28 @@ function firma(imagen: ImageData): string {
 const esObstaculo = (m: Mensaje) =>
   m.urgente || m.frase === FRASE_TAPA || Boolean(m.frase?.endsWith(" en el camino."));
 
+/**
+ * Nivel 2. Lo cercano (urgente, o algo tapando la cámara) corta la ruta, que se repite después; lo que está a unos pasos
+ * va apenas termine la frase que suena (si cortara siempre, en un salón lleno la ruta no alcanzaría a decirse). Nunca
+ * encima de lo que pidió la persona (nivel 1): lo que aparece mientras tanto se dice después, si sigue pitando.
+ */
+function avisarObstaculo(m: Mensaje) {
+  const ahora = performance.now();
+  const cerca = m.urgente || m.frase === FRASE_TAPA;
+  if (m.tono && m.tono.intervaloMs <= PITIDO_CERCA_MS) ultimoObstaculo = ahora;
+  if (fase !== "libre") {
+    if (m.frase && esObstaculo(m)) obstaculoPendiente = m.frase;
+    return;
+  }
+  const frase = m.frase && esObstaculo(m) ? m.frase : m.tono ? obstaculoPendiente : null;
+  obstaculoPendiente = null;
+  if (!frase) return;
+  if (cerca) {
+    ultimoObstaculo = ahora;
+    decirUrgente(frase);
+  } else hablante.siguienteAhora(frase);
+}
+
 /** Si iOS pausó el video (al abrir el micrófono), lo reanuda. */
 function reanudarVideo() {
   if (camaraActiva && video.paused && video.srcObject) void video.play().catch(() => {});
@@ -246,9 +274,15 @@ async function ciclo(detectorCamara: DetectorLocal) {
   let quietoDesde = performance.now();
   while (camaraActiva) {
     const inicio = performance.now();
+    if (escuchando()) {
+      // Con el micrófono abierto no se toca la cámara (reabrirla puede cortar la escucha) ni se cuentan fallos.
+      tono.actualizar(null);
+      quietoDesde = performance.now();
+      await esperar(CADENCIA_MS);
+      continue;
+    }
     try {
       reanudarVideo();
-      if (escuchando()) quietoDesde = performance.now(); // con el micrófono abierto no se toca la cámara
       const pista = (video.srcObject as MediaStream | null)?.getVideoTracks()[0];
       if (!pista || pista.readyState === "ended" || performance.now() - quietoDesde > VIDEO_QUIETO_MS) {
         // Imagen congelada o pista cortada: el modelo miraría siempre el mismo cuadro y no avisaría nada.
@@ -268,12 +302,7 @@ async function ciclo(detectorCamara: DetectorLocal) {
       if (!camaraActiva) break;
       const m = guia.decidir(dets, performance.now());
       tono.actualizar(escuchando() ? null : m.tono); // el pitido se pausa mientras escucha
-      if (m.tono) ultimoObstaculo = performance.now(); // pita: hay algo en el camino y la persona lo va a rodear
-      if (m.frase && esObstaculo(m) && fase === "libre") {
-        // Nivel 2: corta la ruta (que se repite después). Nunca encima de lo que pidió la persona (nivel 1).
-        ultimoObstaculo = performance.now();
-        decirUrgente(m.frase);
-      }
+      avisarObstaculo(m);
       fallosSeguidos = 0;
     } catch {
       // Un cuadro que falla no detiene nada; sin detección no se sabe qué hay en el camino, así que no pita.
@@ -295,10 +324,20 @@ const escucha = crearEscucha();
 /** Cada vez que se abre la escucha sube: un pedido de ruta viejo no pisa al nuevo. */
 let pedidoActual = 0;
 let respaldoRespuesta: ReturnType<typeof setTimeout> | null = null;
-function liberar() {
+/** Lo que espera a que la persona termine de pedir (nivel 1) para decirse. */
+const alQuedarLibre: (() => void)[] = [];
+function cuandoLibre(fn: () => void) {
+  if (fase === "libre") fn();
+  else alQuedarLibre.push(fn);
+}
+function quitarRespaldo() {
   if (respaldoRespuesta !== null) clearTimeout(respaldoRespuesta);
   respaldoRespuesta = null;
+}
+function liberar() {
+  quitarRespaldo();
   fase = "libre";
+  for (const fn of alQuedarLibre.splice(0)) fn();
 }
 /** La respuesta al pedido: corta lo anterior, y hasta que termina (o el respaldo) la cámara no habla. */
 function responder(texto: string, pedido: number) {
@@ -315,7 +354,7 @@ function responder(texto: string, pedido: number) {
 /** Dos golpecitos o el botón: se abre la escucha ya, cortando la voz, el pitido y una búsqueda en curso. */
 async function hablar() {
   if (escuchando()) return; // ya escucha: otro golpecito no corta lo que la persona está diciendo
-  liberar();
+  quitarRespaldo();
   fase = "escuchando";
   pedidoActual += 1;
   const pedido = pedidoActual;
@@ -323,7 +362,17 @@ async function hablar() {
   tono.actualizar(null);
   tono.avisoEscucha();
   frase.textContent = "Te escucho…";
-  const r = await escucha.escuchar();
+  let tope: ReturnType<typeof setTimeout> | undefined;
+  const r = await Promise.race([
+    escucha.escuchar(),
+    new Promise<ResultadoEscucha>((ok) => {
+      tope = setTimeout(() => {
+        escucha.cancelar();
+        ok({ error: "otro" });
+      }, ESCUCHA_TOPE_MS);
+    }),
+  ]);
+  clearTimeout(tope);
   reanudarVideo(); // iOS pausa el video de la cámara mientras usa el micrófono
   if (pedido !== pedidoActual) return;
   fase = "buscando";
@@ -377,22 +426,36 @@ async function revisarZonas() {
   }
   if (fase !== "libre") return; // la persona está pidiendo algo (nivel 1): se revisa en la próxima vuelta
   const pedido = pedidoActual;
+  const r0 = recorrido;
   const { destino, ruta: vieja } = rutaActual;
-  const desde = recorrido.codigoActual();
+  // Desde el último punto con código ya pasado: lo caminado desde ahí se conserva si la ruta nueva sale por ahí mismo.
+  const { codigo: desde, en } = r0.ultimoCodigo();
   const r = await pedirRuta(desde, destino.codigo, PERFIL);
-  if (pedido !== pedidoActual || fase !== "libre" || rutaActual?.ruta !== vieja) return; // otro pedido ganó: de nuevo luego
-  if ("error" in r) {
-    if (r.error === "red" || r.error === "otro") return; // se intenta de nuevo
-    zonas = ahora;
-    return decir(FRASES_ERROR[r.error], { cortar: true });
-  }
+  // Mientras tanto pudo empezar otro pedido, llegar o cambiar la ruta: se revisa de nuevo en la próxima vuelta.
+  if (pedido !== pedidoActual || fase !== "libre" || recorrido !== r0 || r0.llegado) return;
+  if ("error" in r && (r.error === "red" || r.error === "otro")) return;
   zonas = ahora;
-  if (mismoCamino(vieja, desde, r.ruta)) return; // el bloqueo no toca lo que queda: nada que decir
-  recorrido = crearRecorrido({ ruta: r.ruta, origen: desde, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
-  rutaActual = { ruta: r.ruta, destino };
-  avanzados = desviados = 0;
   const nuevas = encendidas(antes, ahora).map((z) => z.mensaje).filter((m): m is string => Boolean(m));
   const motivo = nuevas.length ? nuevas.join(" ") : SE_DESPEJO;
+  if ("error" in r) {
+    // Sin otro camino: no se sigue guiando por el bloqueado.
+    recorrido = null;
+    rutaActual = null;
+    decir(`${motivo} No encontré otro camino ${conA(destino.nombre)}. Puedes pedir otro lugar.`, { cortar: true });
+    return mostrarEstado();
+  }
+  if (mismoCamino(vieja, en, r.ruta)) return; // el bloqueo no toca lo que queda: nada que decir
+  const caminado = Math.max(0, Math.min(r0.recorrido - en, tramoComun(vieja, en, r.ruta)));
+  recorrido = crearRecorrido({
+    ruta: r.ruta,
+    origen: desde,
+    destino: destino.codigo,
+    nombre: destino.nombre,
+    largoPaso: LARGO_PASO,
+    recorridoInicial: caminado,
+  });
+  rutaActual = { ruta: r.ruta, destino };
+  avanzados = desviados = 0;
   decir(`${motivo} ${recorrido.reinicio(rumboActual())}`, { cortar: true }); // lo que quedaba de la ruta vieja ya no vale
   mostrarEstado();
 }
