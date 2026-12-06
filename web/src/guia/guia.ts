@@ -154,6 +154,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       anunciar("Elige primero qué buscas: puerta, escalera, ascensor, banca o salida.");
       return;
     }
+    guia = crearGuia(objetivo); // estado limpio: al reanudar no arrastra un "Pasaste" viejo
     tono.preparar?.(); // dentro del gesto del usuario
     activo = true;
     const miTurno = ++turno;
