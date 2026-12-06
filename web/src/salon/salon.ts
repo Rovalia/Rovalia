@@ -25,6 +25,8 @@ import { crearVoz, duracionEstimada, type OpcionesRuta } from "./voz";
 import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "./zonas";
 
 const parametros = new URLSearchParams(location.search);
+/** Qué versión corre en el celular (se ve en la línea del presentador): se cambia a mano en cada despliegue con cambios. */
+const VERSION = "v12 locales";
 const PERFIL = parametros.get("perfil") ?? "normal";
 const LARGO_PASO = Number(parametros.get("paso")) || 0.65;
 const CON_BRUJULA = parametros.get("brujula") !== "no";
@@ -297,7 +299,7 @@ function mostrarEstado() {
   estado.textContent =
     `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance}${recorrido?.girando ? " (girando)" : ""} · ${rumbo} · ${sensor} · ` +
     `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"}${rodeando() ? " (rodeando)" : ""} · ` +
-    `bloqueos ${zonas === null ? "?" : zonas.filter((z) => z.activa).length}${tramosBloqueados.length ? ` + ${tramosBloqueados.length} por obstáculo` : ""} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
+    `bloqueos ${zonas === null ? "?" : zonas.filter((z) => z.activa).length}${tramosBloqueados.length ? ` + ${tramosBloqueados.length} por obstáculo` : ""} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL} · ${VERSION}`;
 }
 
 // Cámara (spec §5 bis): el modelo del celular y la lógica de la guía; solo dice lo urgente, para no tapar la ruta.
