@@ -5,7 +5,18 @@ export type Objetivo = "puerta" | "escalera" | "ascensor" | "banca" | "salida";
 
 export const OBJETIVOS: readonly Objetivo[] = ["puerta", "escalera", "ascensor", "banca", "salida"];
 
-export const OBSTACULOS: readonly string[] = ["persona", "bicicleta", "silla", "auto", "basurero", "poste"];
+export const OBSTACULOS: readonly string[] = [
+  "persona",
+  "bicicleta",
+  "silla",
+  "auto",
+  "basurero",
+  "poste",
+  "mesa",
+  "mostrador",
+  "macetero",
+  "columna",
+];
 
 /** Un cuadro de cámara: JPEG para el detector remoto e ImageData para el local. */
 export type Cuadro = { jpeg: Blob; imagen: ImageData };

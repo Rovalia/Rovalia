@@ -179,3 +179,11 @@ test("el umbral bajo es solo de la puerta: una silla con 0,2 no es obstáculo", 
   expect(m.urgente).toBe(false);
   expect(m.frase).toBe("No veo el ascensor.");
 });
+
+test("obstáculos nuevos: mesa, mostrador, macetero y columna cerca al frente", () => {
+  for (const clase of ["mesa", "mostrador", "macetero", "columna"]) {
+    const m = crearGuia("puerta").decidir([{ clase, conf: 0.8, caja: caja(0.5, 0.7) }], 0);
+    expect(m.urgente).toBe(true);
+    expect(m.frase).toBe(`${clase[0].toUpperCase()}${clase.slice(1)} al frente, cerca.`);
+  }
+});
