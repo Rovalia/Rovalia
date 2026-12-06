@@ -318,7 +318,7 @@ Nombre: **"guía por cámara"**, no "lazarillo", porque ya existe una app chilen
 
 ### 13.4 Cómo guía **[propuesta]**
 
-> **Actualizado 2026-12-06:** ya no se elige objetivo; la guía describe todo lo que reconoce y avisa solo de lo nuevo. Ver `2026-12-06-rovalia-guia-camara-describe-todo-design.md`.
+> **Actualizado 2026-12-06:** ya no se elige objetivo; la guía describe todo lo que reconoce y avisa solo de lo nuevo. El tono ya no suena del lado del objetivo: es un pitido de proximidad para el obstáculo del camino, que se acelera al acercarse, y el obstáculo se dice una vez ("Silla en el camino."), sin repetir cada 3 s. Ver `2026-12-06-rovalia-guia-camara-describe-todo-design.md`.
 
 - **Dirección:** el centro de la caja de la detección en el tercio izquierdo, central o derecho de la imagen da "a la izquierda", "al frente" o "a la derecha".
 - **Cercanía:** según la altura de la caja respecto de la imagen: > 50 % "cerca", 20–50 % "a unos pasos", < 20 % "lejos".

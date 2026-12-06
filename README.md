@@ -4,7 +4,7 @@ Proyecto para la hackathon.
 
 ## Guía por cámara
 
-Una página para el celular (`web/guia.html`) que una persona ciega lleva al pecho, con la cámara hacia adelante y auriculares. Le dice qué tiene delante y hacia dónde está lo que busca (puerta, escalera, ascensor, banca o salida), con voz y con un tono que suena del lado del objetivo. No necesita mapa. Spec: `docs/superpowers/specs/2026-12-05-rovalia-design.md` §13.
+Una página para el celular (`web/guia.html`) que una persona ciega lleva al pecho, con la cámara hacia adelante y auriculares. Le dice lo nuevo que aparece delante (puertas, escaleras, ascensores, obstáculos…) y, con un pitido que se acelera al acercarse, le avisa de lo que tiene en el camino. No necesita mapa. Spec: `docs/superpowers/specs/2026-12-05-rovalia-design.md` §13 y `docs/superpowers/specs/2026-12-06-rovalia-guia-camara-describe-todo-design.md`.
 
 **Rovalia describe, nunca ordena.** Dice "Ascensor a la derecha, a unos pasos.", nunca "gira" ni "cruza". Acompaña al bastón o al perro guía; no los reemplaza, y no sirve para decidir cuándo cruzar una calle.
 
