@@ -60,7 +60,7 @@ Decisiones del equipo (2026-12-06):
 | `network`, o `navigator.onLine === false` antes de empezar | "Sin conexión no puedo entender pedidos por voz." |
 | Sin la API | "Este navegador no entiende pedidos por voz." |
 | `aborted` (cancelado por la persona) | (nada) |
-| Otro | "No pude escucharte. Vuelve a intentar." |
+| Otro | "No pude escucharte. Puedes intentar de nuevo." |
 
 ## 3. Qué entiende (`web/src/guia/pedidos.ts`, puro)
 
@@ -108,11 +108,12 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 | sigue | activa | "La guía ya está funcionando." | — |
 | ir | sin conexión | "Sin conexión no puedo buscar lugares todavía." | — |
 | ir | con conexión | "Buscando un lugar de pausa." / "Buscando un baño." … | buscar |
-| no_entendi | — | "No entendí. Puedes pedir un lugar de pausa, un baño, cuánto falta, repetir, pausa o sigue." | — |
+| no_entendi | — | "No entendí. Puedes pedir un lugar de pausa, un baño, cuánto falta, repetir, pausa o seguir." | — |
 
 **Detalles:**
 - "Puedes pedir" describe lo posible; no es una orden.
-- **"Repite"** usa la última frase que la guía dijo de cualquier fuente: cámara, navegación o avisos. El reparto la recuerda.
+- **"Repite"** usa la última frase que la guía dijo de cualquier fuente: cámara, navegación, avisos o respuestas. La recuerda la voz de la guía (`vozConMemoria`), porque el reparto solo existe con trayecto. Los errores de escucha, "No entendí…" y "Buscando…" no se recuerdan.
+- "Sigue" no aparece en las frases: la regla de "ninguna frase da órdenes" lo prohíbe; por eso "pausa o seguir" y "Puedes intentar de nuevo".
 
 ## 5. Buscar el destino (`web/src/guia/destinos.ts`)
 
@@ -149,7 +150,7 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 - `pantallaGuia` ya tiene en el DOM el resumen y el botón de cámara, ocultos sin trayecto.
 - `ponerTrayecto(t)`:
   - muestra el resumen y el botón de cámara;
-  - crea la navegación con `{ nueva: true }`, para no repetir el inicio;
+  - crea la navegación con `{ sinInicio: true }`, para no repetir el largo ya dicho en "Te llevo a …" (`{ nueva: true }` diría "Ruta nueva de … metros.");
   - si la guía estaba en pausa, la empieza (el toque doble es un gesto válido para audio y ubicación);
   - si estaba solo con cámara, la cámara sigue encendida.
 - **Un trayecto en curso** se reemplaza.
@@ -157,10 +158,10 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 
 ## 7. Cambios en lo existente
 
-- **`navegacion.ts`:** `restanteM()` (largo − avance; 0 después de llegar).
-- **`reparto.ts`:**
-  - `ultimaFrase()`;
-  - `escuchando(si: boolean)`: mientras escucha, `libre()` es falso y las frases no urgentes de la cámara se descartan.
+- **`navegacion.ts`:** `restanteM()` (largo − avance; 0 después de llegar) y la opción `sinInicio`.
+- **`reparto.ts`:** `escuchando(si: boolean)`: mientras escucha, `libre()` es falso y las frases no urgentes de la cámara se descartan. Sin trayecto (sin reparto), `guia.ts` hace lo mismo con las frases de la cámara.
+- **`audio.ts`:** `vozConMemoria(voz)` recuerda la última frase dicha ("repite").
+- **`almacen.ts`:** `guardarUltimoPerfil` / `leerUltimoPerfil` (clave `rovalia.ultimo-perfil`).
 - **`guia.ts`:** el botón grande, el toque doble, `escuchar()`, `atenderPedido`, `buscarDestino` y `ponerTrayecto`.
 - **`audio.ts`:** un tono corto de "escuchando". `ReproductorTono` suma `avisoEscucha()`: 1320 Hz, 120 ms.
 - **`cerca.js`:** "Guiarme" guarda `rovalia.ultimo-perfil`.
