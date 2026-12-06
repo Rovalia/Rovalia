@@ -19,7 +19,7 @@ import { cierre, crearVigia } from "./bloqueo";
 import { desvio, nodosCercanos, type Plano } from "./grafo";
 import { crearExtravio } from "./extravio";
 import { conA, crearRecorrido, esPrescindible, paraVoz, type RutaSalon } from "./recorrido";
-import { normalizar, promedioCircular, rumboDelCelular, rumboTramo } from "./rumbo";
+import { direccion, normalizar, promedioCircular, rumboDelCelular, rumboTramo } from "./rumbo";
 import { FRASES_ERROR, pedirPlano, pedirRuta } from "./ruta";
 import { crearVoz, duracionEstimada, type OpcionesRuta } from "./voz";
 import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "./zonas";
@@ -260,7 +260,21 @@ function alMover(e: Event) {
     } else extravio.borrar();
     // Se fue para otro lado: lo que la ruta vieja tenía para decir ya no vale.
     if (extravio.perdido && fase === "libre" && performance.now() >= sinBloqueoHasta && reubicar()) return;
+    if (rumbo !== null && fase === "libre" && !rodeando()) {
+      const alerta = extravio.alerta();
+      if (alerta === "desviado") {
+        const lado = direccion(extravio.haciaElCamino - rumbo);
+        const f = lado === "al frente" ? "Te desviaste un poco. Sigue así para volver al camino." : `Te estás desviando. El camino queda ${lado}.`;
+        registrar(`desvío ${extravio.metros.toFixed(1)} m: ${f}`);
+        decir(f);
+      } else if (alerta === "volvio" && !recorrido.llegado) {
+        const lado = recorrido.retomar(rumbo);
+        const sigue = lado === "al frente" ? "Sigue derecho." : lado === "detrás de ti" ? "Ahora date vuelta." : `Ahora gira ${lado}.`;
+        decir(`Bien, volviste al camino. ${sigue}`);
+      }
+    }
     for (const f of frases) {
+      if (extravio.avisado && f.startsWith("El camino sigue")) continue; // ya sabe que se desvió: está volviendo
       if (!esPrescindible(f)) {
         registrar(`ruta: ${f.slice(0, 30)}`);
         decir(f);

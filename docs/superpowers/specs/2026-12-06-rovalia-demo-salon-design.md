@@ -173,6 +173,16 @@ En R1 → peluquería (A13): 15,6 m al frente hasta R4, giro a la izquierda y 4,
 - **Dónde está el bloqueo.** Lo que se ve al frente está a unos 2,5 m sobre la ruta (antes 1,5); se puede seguir hasta el próximo punto si está a 1,5 m o menos (antes 0,75).
 - **Cambios más pausados.** Tras cualquier cambio de ruta (obstáculo o salirse del camino) no hay otro hasta que termine la frase y pasen 8 s (antes 5, y salirse no esperaba). Las correcciones del giro van cada 4 s (antes 2,5).
 
+## 5 duodecies. Avance exacto y alerta de desvío (quinta prueba en el salón)
+
+"Depurar lo exacto de las instrucciones, que detecte bien si el usuario se está desviando y levante esa alerta."
+
+- **Avance por el rumbo real.** Un paso caminado torcido avanza por el tramo solo `paso × cos(diferencia)` (antes, entero hasta 60°: a 45° contaba 30 % de más). Sin brújula, entero. Lo de costado se suma al desvío desde 20° (antes 30°).
+- **Alerta temprana.** A 1 m del camino (`ALERTA_M`; dos pasos hacia un lado), una vez: «Te estás desviando. El camino queda {a tu izquierda | a tu derecha | detrás de ti}.» (o «Te desviaste un poco. Sigue así para volver al camino.» si ya va hacia él). Solo con la fase libre y sin rodear un obstáculo.
+- **Vuelta.** Al quedar a 0,4 m o menos: «Bien, volviste al camino. {Sigue derecho. | Ahora gira a tu … | Ahora date vuelta.}», y la brújula guía ese giro. Mientras está avisado no se dice «El camino sigue…».
+- **Otra ruta** recién a 2,5 m (antes 2): entre la alerta y el cambio hay margen para corregir.
+- **Escucha.** Tras cortar la voz se esperan 0,3 s antes de abrir el micrófono; si el reconocedor termina sin nada en menos de 4 s, se abre de nuevo (hasta 2 veces).
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

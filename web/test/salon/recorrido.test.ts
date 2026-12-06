@@ -437,3 +437,15 @@ test("el camino cambió por un obstáculo: el mismo plan con otro comienzo", () 
     "Camino bloqueado. Vamos por otro lado: quedan 15 metros. Camina derecho unos 2 metros; ahí giras a tu izquierda y caminas unos 13 metros más.",
   );
 });
+
+test("un paso torcido avanza solo lo que va en el rumbo del tramo; sin brújula, entero", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  r.paso(0);
+  expect(r.recorrido).toBeCloseTo(0.65);
+  r.paso(45);
+  expect(r.recorrido).toBeCloseTo(0.65 + 0.65 * Math.cos(Math.PI / 4));
+  const antes = r.recorrido;
+  r.paso(null);
+  expect(r.recorrido).toBeCloseTo(antes + 0.65);
+});

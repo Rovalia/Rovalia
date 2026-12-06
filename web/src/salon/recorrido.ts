@@ -1,4 +1,4 @@
-import { direccion, normalizar, rumboTramo, type Punto } from "./rumbo";
+import { direccion, normalizar, rumboTramo, type Lado, type Punto } from "./rumbo";
 
 export type PuntoRuta = { x: number; y: number; baliza: string | null };
 export type AvisoRuta = { codigo: string; puesto: string | null; mensaje: string; a_m: number };
@@ -115,6 +115,8 @@ export function crearRecorrido(o: {
 
   const tramoEn = (x: number) => tramos.find((t) => x < t.hasta) ?? tramos[tramos.length - 1];
   const alineado = (t: Tramo, r: number) => Math.abs(normalizar(t.rumbo - r)) <= DESVIO_MAX;
+  /** Lo que un paso avanza por el tramo: caminado torcido, solo la parte que va en su rumbo (sin brújula, entero). */
+  const avance = (t: Tramo, r: number | null) => (r === null ? largoPaso : largoPaso * Math.cos((normalizar(t.rumbo - r) * Math.PI) / 180));
 
   /** Cada tramo desde `desde`, con sus metros y hacia dónde gira; empieza en lo que pide el primero según `rumbo`. */
   function plan(desde: number, rumbo: number | null): string {
@@ -226,7 +228,7 @@ export function crearRecorrido(o: {
           if (g) g.dicho = g.anunciado = true;
           girando = null;
           desviados = 0;
-          d = Math.min(largo, d + largoPaso);
+          d = Math.min(largo, d + avance(t, rumbo));
           const frases = frasesHasta(rodeando);
           // Si ya toca el giro siguiente, «Ahora, gira…» basta («Ahí. Sigue derecho.» lo contradiría).
           if (yaGiro && !frases.some((f) => f.startsWith("Ahora,"))) {
@@ -249,7 +251,7 @@ export function crearRecorrido(o: {
       if (rumbo === null) girando = null; // sin brújula no hay guía del giro
       else if (girando && Math.abs(normalizar(girando.rumbo - rumbo)) <= DESVIO_MAX && ++girando.pasos >= PASOS_GIRO_HECHO)
         girando = null; // camina en el rumbo pedido (la brújula puede estar corrida unos grados): basta de corregir
-      d = Math.min(largo, d + largoPaso);
+      d = Math.min(largo, d + avance(t, rumbo));
       return frasesHasta(rodeando);
     },
     /**
@@ -282,6 +284,17 @@ export function crearRecorrido(o: {
       if (Math.abs(dif) > 150) return ["Date vuelta."];
       if (Math.abs(dif) > DESVIO_MAX) return [`Gira ${lado}.`];
       return [`Un poco más ${lado}.`];
+    },
+    /**
+     * Volvió al camino después de salirse: hacia dónde sigue, respecto de donde mira (`rumbo`). Si no es al frente, la
+     * brújula guía el giro.
+     */
+    retomar(rumbo: number): Lado {
+      const t = tramoEn(d);
+      const lado = direccion(t.rumbo - rumbo);
+      desviados = 0;
+      if (lado !== "al frente") pedirGiro(t.rumbo);
+      return lado;
     },
     /** Dónde va en el plano (según lo recorrido) y entre qué puntos de la ruta. Null si la ruta no tiene tramos. */
     posicion(): { punto: Punto; desde: PuntoRuta; hasta: PuntoRuta } | null {
