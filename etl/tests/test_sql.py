@@ -179,7 +179,7 @@ def test_safepoint_cercano_elige_por_ruta(db):
                (_pt((N1[0] + 20 * M_LAT, N1[1])), _pt((N2[0] + 20 * M_LAT, N2[1]))))
     r = rpc(db, "safepoint_cercano", *O)
     assert r["safepoint"]["nombre"] == "Tranquila" and r["safepoint"]["tipo"] == "biblioteca"
-    assert set(r["safepoint"]) == {"id", "nombre", "tipo", "lat", "lon"}
+    assert set(r["safepoint"]) == {"id", "nombre", "tipo", "lat", "lon", "protocolo", "fuente_url"}
     assert r["ruta"]["largo_m"] == pytest.approx(200, rel=0.05)
 
 
@@ -277,3 +277,55 @@ def test_estado_metro_api_no_escribe(db, rol):
     db.execute("select count(*) from estado_metro")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         db.execute("insert into estado_metro(estacion) values ('ZX')")
+
+
+# --- A5: safepoints con protocolo -----------------------------------------------------
+PROTO = '{"protocolo":{"sala_calma":true},"fuente_url":"https://ejemplo.cl","estado":"fuente_publica"}'
+
+
+def _dos_safepoints(db, largo_proto):
+    """O al centro; N1 a 100 m al este (safepoint sin protocolo); N2 a largo_proto m al oeste (con protocolo)."""
+    O, N1, N2 = (LAT0, LON0), (LAT0, LON0 + 100 * M_LON), (LAT0, LON0 - largo_proto * M_LON)
+    db.execute("insert into nodos(id,geom) values (-901,%s),(-902,%s),(-903,%s)", (_pt(O), _pt(N1), _pt(N2)))
+    insertar_tramo(db, -901, -901, -902, O, N1, 100, {})
+    insertar_tramo(db, -902, -901, -903, O, N2, largo_proto, {})
+    db.execute("insert into lugares(id,clave,tipo,nombre,geom,es_safepoint,atributos,fuente) values "
+               "(-901,'test:-901','parque','Sin protocolo',%s,true,'{}','test'),"
+               "(-902,'test:-902','comercio','Con protocolo',%s,true,%s,'test')",
+               (_pt((N1[0] + 20 * M_LAT, N1[1])), _pt((N2[0] + 20 * M_LAT, N2[1])), PROTO))
+    db.execute("insert into relaciones(origen_id,destino_tipo,destino_id,tipo,atributos) values "
+               "(-901,'nodo',-902,'cerca_de','{\"distancia_m\":20}'),(-902,'nodo',-903,'cerca_de','{\"distancia_m\":20}')")
+    return O
+
+
+@pytest.mark.parametrize("largo_proto, elegido", [(110, "Con protocolo"), (130, "Sin protocolo")])
+def test_safepoint_cercano_prefiere_protocolo(db, largo_proto, elegido):
+    O = _dos_safepoints(db, largo_proto)
+    r = rpc(db, "safepoint_cercano", *O)
+    assert r["safepoint"]["nombre"] == elegido
+    if elegido == "Con protocolo":
+        assert r["safepoint"]["protocolo"] == {"sala_calma": True} and r["safepoint"]["fuente_url"] == "https://ejemplo.cl"
+    else:
+        assert r["safepoint"]["protocolo"] is None and r["safepoint"]["fuente_url"] is None
+
+
+def test_ruta_safepoints_traen_protocolo(db):
+    O = _dos_safepoints(db, 110)
+    r = ruta_entre(db, O, (LAT0, LON0 - 110 * M_LON), "normal")
+    sp = {s["nombre"]: s for s in r["safepoints"]}
+    assert sp["Con protocolo"]["protocolo"] == {"sala_calma": True}
+    assert sp["Con protocolo"]["fuente_url"] == "https://ejemplo.cl"
+
+
+def test_capas_trae_datos_para_filtrar(db):
+    db.execute("insert into lugares(id,clave,tipo,nombre,geom,es_safepoint,atributos,fuente) values "
+               "(-951,'test:-951','comercio','Café',%s,false,"
+               "'{\"categoria\":\"cafe\",\"wheelchair\":\"no\",\"toilets_wheelchair\":\"yes\"}','test'),"
+               "(-952,'test:-952','ascensor','Ascensor',%s,false,'{\"estacion\":\"ZZ\"}','test'),"
+               "(-953,'test:-953','municipal','Casona',%s,false,'{\"estado\":\"fuente_publica\",\"fuente_url\":\"https://x.cl\"}','test')",
+               (_pt((LAT0, LON0)), _pt((LAT0, LON0 + 0.001)), _pt((LAT0, LON0 + 0.002))))
+    p = {f["properties"]["clave"]: f["properties"] for f in rpc(db, "capas", *CAJA)["features"]}
+    assert p["test:-951"]["categoria"] == "cafe" and p["test:-951"]["wheelchair"] == "no"
+    assert p["test:-951"]["toilets_wheelchair"] == "yes" and p["test:-951"]["estado"] is None
+    assert p["test:-952"]["estacion"] == "ZZ" and p["test:-952"]["wheelchair"] is None
+    assert p["test:-953"]["estado"] == "fuente_publica" and p["test:-953"]["fuente_url"] == "https://x.cl"

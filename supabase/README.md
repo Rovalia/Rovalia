@@ -50,7 +50,7 @@ Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a u
 
 - `geojson.features` viene en el orden del recorrido.
 - `ruido_medio` está ponderado por largo; `costo` es la suma del costo del perfil.
-- `safepoints`: hasta 5 lugares tranquilos (parques, bibliotecas, templos) a ≤ 75 m de algún nodo de la ruta, del más cercano al más lejano. `nombre` puede ser `null` (plazas sin nombre en OSM).
+- `safepoints`: hasta 5 lugares tranquilos (parques, bibliotecas, templos y lugares con protocolo) a ≤ 75 m de algún nodo de la ruta, del más cercano al más lejano. `nombre` puede ser `null` (plazas sin nombre en OSM). Cada uno trae `protocolo` y `fuente_url` (ver `safepoint_cercano`).
 - Mismo nodo de origen y destino: `largo_m = 0` y `features = []`.
 
 El mismo viaje en los 4 perfiles (medido como `anon`, 0,2–0,45 s):
@@ -73,15 +73,18 @@ Errores:
 
 ## `capas(min_lat, min_lon, max_lat, max_lon) → jsonb`
 
-FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, clave, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id`.
+FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, clave, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id, categoria, wheelchair, toilets_wheelchair, estacion, estado, fuente_url` (las que no aplican al tipo vienen `null`).
 
-- `clave`: identificador **estable entre cargas** (no cambia si el lugar cambia de nombre o de tipo en OSM). Es lo que guardan calificaciones y etiquetas. Formato: `osm:<node|way|relation>/<id>` para lugares de OSM; `metro:<stop_id>` para estaciones de Metro (código de Croma tal cual, p. ej. `metro:TB-TOB`).
+- `clave`: identificador **estable entre cargas** (no cambia si el lugar cambia de nombre o de tipo en OSM). Es lo que guardan calificaciones y etiquetas. Formato: `osm:<node|way|relation>/<id>` para lugares de OSM; `metro:<stop_id>` para estaciones de Metro (código de Croma tal cual, p. ej. `metro:TB-TOB`); `metro:<stop_id>:asc:<lat>,<lon>` para ascensores (coordenadas a 5 decimales); `curado:<slug>` para lugares de la carga curada.
 
-- `tipo ∈ parada | banca | bano | parque | biblioteca | templo`.
+- `tipo ∈ parada | banca | bano | parque | biblioteca | templo | comercio | ascensor | municipal | safepoint`.
+- `comercio` (OSM `shop=*` y `amenity` restaurant, cafe, fast_food, bank, pharmacy, bar): `categoria` es el valor de `amenity` o `shop:<valor>` (p. ej. `cafe`, `shop:supermarket`); `wheelchair` y `toilets_wheelchair` son el tag de OSM tal cual (`yes | limited | no | designated`…) o `null`. **`null` es "sin información", no accesible**: hoy solo 141 de 4.053 comercios traen `wheelchair`.
+- `ascensor`: accesos de tipo ascensor de metro.cl. `estacion` es el `stop_id`; su estado (por estación) está en `estado_metro_estacion(estacion)`.
+- `municipal` y `safepoint`: lugares de la carga curada (`etl/data/lugares_curados.json`). Los lugares curados (también los OSM a los que la carga les agregó datos) traen `estado` y `fuente_url`: con `estado = 'fuente_publica'` muestra "según fuente pública" con el enlace; solo `'verificado'` se muestra como verificado. `estado = null`: el lugar no tiene datos curados.
 - Paradas: las de Metro vienen de Croma (`wheelchair_boarding` real); las de bus, de OSM (`highway=bus_stop`; casi todas `unknown`).
 - `google_place_id`: sale de la tabla `google_place_ids` (por `clave`); `null` mientras el Worker no haya buscado ese lugar. Ver "Google Places".
 
-Ejemplo real: `capas(-33.43, -70.62, -33.41, -70.60)` → 439 features en 0,6 s.
+Ejemplo real: `capas(-33.43, -70.62, -33.41, -70.60)` → 1.658 features (con los comercios).
 
 Error: excepción `bbox_muy_grande` si el recuadro mide más de 0,1° en alto o ancho, más o menos zoom 12. El front debe pedir "acerca el mapa".
 
@@ -96,12 +99,22 @@ Ejemplo real: el mismo recuadro → 2420 features en 0,54 s. Mismo error `bbox_m
 
 ## `safepoint_cercano(lat, lon) → jsonb`
 
-Para el SOS (spec §8.1). De los 10 safepoints más cercanos en línea recta (≤ 2 km), elige el de **menor costo `neuro`**, es decir, la ruta más tranquila y no necesariamente la más corta.
+Para el SOS (spec §8.1). De los 10 safepoints más cercanos en línea recta (≤ 2 km), elige el de **menor costo `neuro`**, es decir, la ruta más tranquila y no necesariamente la más corta. Entre los que cuestan hasta 1,2 × el mínimo, **prefiere uno con protocolo** (sala de calma, personal capacitado u hora silenciosa).
 
 ```json
-{"safepoint": {"id": 1128, "nombre": "Bibliometro", "tipo": "biblioteca", "lat": -33.4181528, "lon": -70.6017944},
+{"safepoint": {"id": 1128, "nombre": "Bibliometro", "tipo": "biblioteca", "lat": -33.4181528, "lon": -70.6017944,
+               "protocolo": null, "fuente_url": null},
  "ruta": { ...misma forma que ruta(..., 'neuro')... }}
 ```
+
+`protocolo` (también en cada elemento de `ruta(...).safepoints`), o `null` si no hay dato:
+
+```json
+{"sala_calma": true, "personal_capacitado": true,
+ "hora_silenciosa": {"dias": "miércoles", "desde": "10:30", "hasta": "11:30"}}
+```
+
+Cada clave aparece solo si la fuente la da; dentro de `hora_silenciosa`, `dias`/`desde`/`hasta` pueden ser `null` (la fuente no dio el horario: no se inventa). Muéstralo con su fuente: "Hora silenciosa miércoles 10:30–11:30 · según mallplaza.com" (`fuente_url`). Hoy los safepoints con protocolo son los Unimarc y Sodimac del área (regla por marca) y Mallplaza Los Dominicos, todos `fuente_publica`.
 
 Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"}` si no hay ninguno a ≤ 2 km con ruta.
 
@@ -140,7 +153,11 @@ El Worker del MVP (`GET /api/lugar/:clave`, no implementado aquí):
 | Nodos / tramos | 23.366 / 30.445 |
 | Tramos `accesible_silla` | desconocido 96,5 % · no 2,8 % · sí 0,6 % |
 | Motivos de `'no'` | sin_rebaje 586 · escalera 238 · wheelchair_no 35 |
-| Lugares | paradas 728 · bancas 681 · parques 362 · templos 86 · baños 57 · bibliotecas 19 |
+| Lugares | comercios 4.053 · paradas 728 · bancas 681 · parques 362 · templos 86 · baños 57 · ascensores de Metro 42 · bibliotecas 19 · municipales 6 |
+| Comercios con `wheelchair` | 141 de 4.053 (3,5 %) |
+| Curados | 15 (0 verificados): 5 Unimarc + 3 Sodimac (regla por marca), Mallplaza Los Dominicos, 6 dependencias municipales de Providencia |
+| Safepoints | 476 (9 con protocolo) |
+| Estado de Metro | 33 estaciones, 123 ascensores en las fichas (3 fuera de servicio al 2026-12-06) |
 | Paradas accesibles | 34 de 728 (4,7 %): las 33 estaciones de Metro y una parada de bus |
 | Pendiente | 42,6 % de los tramos con dato (DEM en tramos ≥ 30 m, si no `incline`); p95 11,8 % |
 
@@ -151,5 +168,6 @@ El Worker del MVP (`GET /api/lugar/:clave`, no implementado aquí):
 - Las migraciones están en `migrations/` y se aplican con `apply_migration` (MCP). La versión remota es la hora en que se aplicó, no el prefijo del archivo.
 - Jobs periódicos (`clave_y_jobs`): `pg_cron` + `pg_net` llaman a Edge Functions con el header `x-cron-token` (secreto de Vault `cron_token`, generado en SQL; nadie lo ve). Para programar uno, en una migración: `select programar_job('<nombre>', '<cron>', '<funcion>')`. La Edge Function valida el header con `cron_token_valido(token)` usando la service role. Ninguna de las dos es llamable con `anon`/`authenticated`.
 - `esquema_grants` se aplicó aparte; su SQL está al final de `20261205000001_esquema.sql`.
+- Carga curada: `etl/data/lugares_curados.json` (formato en `etl/rovalia_etl/curados.py`). Para marcar un dato como verificado, cambia `estado` a `"verificado"` con `verificado_en` (`YYYY-MM-DD`) y recarga.
 - Recargar los datos: `cd etl && .venv/Scripts/python -m rovalia_etl.main`, o con `--sin-red` para usar solo `etl/cache/`. La escritura va en una sola transacción: si falla, queda la carga anterior.
 - Tests: `cd etl && .venv/Scripts/python -m pytest`. Corren contra la base real: los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`.
