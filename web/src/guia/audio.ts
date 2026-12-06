@@ -2,7 +2,7 @@
 import type { Mensaje } from "./tipos";
 
 export type Voz = {
-  /** `urgente`: corta la frase en curso (obstáculos y avisos); si no, la encola. */
+  /** `urgente`: corta la frase en curso (obstáculos y avisos); si no, se descarta si ya se está hablando. */
   decir(frase: string, urgente?: boolean): void;
   /** Nombre de la voz elegida. */
   readonly voz: string;
@@ -42,7 +42,12 @@ export function crearVoz(): Voz {
   return {
     decir(frase, urgente = false) {
       if (!sintesis) return;
-      if (urgente) sintesis.cancel();
+      if (urgente) {
+        sintesis.cancel();
+      } else if (sintesis.speaking || sintesis.pending) {
+        // No se encola: una frase vieja describiría algo que ya pasó. La guía la repite luego si sigue vigente.
+        return;
+      }
       const u = new SpeechSynthesisUtterance(frase);
       if (elegida) u.voice = elegida;
       u.lang = elegida?.lang ?? "es-CL";

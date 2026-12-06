@@ -4,6 +4,7 @@ import { OBJETIVOS, OBSTACULOS, type Deteccion, type Mensaje, type Objetivo } fr
 export const CONF_MINIMA = 0.35;
 export const NO_REPETIR_MS = 3000;
 export const NO_VEO_CADA_MS = 5000;
+export const HUECO_MINIMO_MS = 1500;
 
 export type Direccion = "a la izquierda" | "al frente" | "a la derecha";
 export type Cercania = "cerca" | "a unos pasos" | "lejos";
@@ -55,6 +56,8 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
   let ultimaFrase: string | null = null;
   let ultimaVez = -Infinity;
   let ultimoNoVeo = -Infinity;
+  const dir = conHisteresis<Direccion>();
+  const cerc = conHisteresis<Cercania>();
 
   return {
     decidir(dets, ahoraMs) {
@@ -66,31 +69,75 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
       const peligros = confiables.filter(
         (d) => esObstaculo(d.clase, objetivo) && cercania(d.caja) === "cerca" && direccion(d.caja) === "al frente",
       );
+      const urgente = peligros.length > 0;
+
+      let dirObjetivo: Direccion | null = null;
+      let cercObjetivo: Cercania | null = null;
+      if (objetivoVisto) {
+        dirObjetivo = dir.ver(direccion(objetivoVisto.caja));
+        cercObjetivo = cerc.ver(cercania(objetivoVisto.caja));
+      } else {
+        dir.olvidar();
+        cerc.olvidar();
+      }
 
       let frase: string | null = null;
-      if (peligros.length > 0) {
+      let esNoVeo = false;
+      if (urgente) {
         frase = fraseObjeto(mejor(peligros).clase, "al frente", "cerca");
-      } else if (objetivoVisto) {
-        frase = fraseObjeto(objetivo, direccion(objetivoVisto.caja), cercania(objetivoVisto.caja));
-      } else if (ahoraMs - ultimoNoVeo >= NO_VEO_CADA_MS) {
+      } else if (dirObjetivo && cercObjetivo) {
+        frase = fraseObjeto(objetivo, dirObjetivo, cercObjetivo);
+      } else if (!objetivoVisto && ahoraMs - ultimoNoVeo >= NO_VEO_CADA_MS) {
         frase = fraseNoVeo(objetivo);
-        ultimoNoVeo = ahoraMs;
+        esNoVeo = true;
       }
 
       if (frase !== null && frase === ultimaFrase && ahoraMs - ultimaVez < NO_REPETIR_MS) {
         frase = null;
       }
+      // Hueco mínimo entre dos frases cualesquiera; las de obstáculo no esperan.
+      if (frase !== null && !urgente && ahoraMs - ultimaVez < HUECO_MINIMO_MS) {
+        frase = null;
+      }
       if (frase !== null) {
         ultimaFrase = frase;
         ultimaVez = ahoraMs;
+        if (esNoVeo) ultimoNoVeo = ahoraMs;
       }
 
       let tono: Mensaje["tono"] = null;
-      if (objetivoVisto) {
+      if (objetivoVisto && cercObjetivo) {
         const pan = Math.max(-1, Math.min(1, (centroX(objetivoVisto.caja) - 0.5) * 2));
-        tono = { pan, intervaloMs: INTERVALO[cercania(objetivoVisto.caja)] };
+        tono = { pan, intervaloMs: INTERVALO[cercObjetivo] };
       }
-      return { frase, tono, urgente: peligros.length > 0 };
+      return { frase, tono, urgente };
+    },
+  };
+}
+
+/**
+ * Categoría estable: la primera vez se acepta tal cual; después solo cambia
+ * cuando 2 cuadros seguidos coinciden en la nueva categoría.
+ */
+function conHisteresis<T>() {
+  let estable: T | null = null;
+  let candidata: T | null = null;
+  return {
+    ver(valor: T): T {
+      if (estable === null || valor === estable) {
+        estable = valor;
+        candidata = null;
+      } else if (candidata === valor) {
+        estable = valor;
+        candidata = null;
+      } else {
+        candidata = valor;
+      }
+      return estable;
+    },
+    olvidar() {
+      estable = null;
+      candidata = null;
     },
   };
 }

@@ -144,6 +144,11 @@ test("voz que no es en español: lo avisa", async () => {
   await vi.waitFor(() =>
     expect(region().textContent).toContain("No encontré una voz en español; usaré Samantha."),
   );
+  // Va en la misma frase que el texto de inicio: una segunda frase se descartaría mientras se habla.
+  const llamadas = (deps.voz.decir as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0] as string);
+  expect(llamadas.filter((f) => f.includes("No reemplaza tu bastón"))).toEqual([
+    expect.stringContaining("No encontré una voz en español; usaré Samantha."),
+  ]);
 });
 
 test("avisos del detector (modo sin conexión) llegan a la voz y a la región", () => {

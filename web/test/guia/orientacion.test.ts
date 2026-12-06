@@ -109,6 +109,42 @@ test("pan limitado a [-1, 1]", () => {
   expect(m.tono!.intervaloMs).toBe(1000);
 });
 
+const puerta = (cx: number, alto = 0.3): Deteccion[] => [{ clase: "puerta", conf: 0.8, caja: caja(cx, alto) }];
+
+test("al menos 1500 ms entre dos frases", () => {
+  const g = crearGuia("puerta");
+  expect(g.decidir(puerta(0.5), 0).frase).toBe("Puerta al frente, a unos pasos.");
+  expect(g.decidir(puerta(0.8), 500).frase).toBeNull();
+  expect(g.decidir(puerta(0.8), 700).frase).toBeNull(); // ya cambió de lado, pero es muy pronto
+  expect(g.decidir(puerta(0.8), 1600).frase).toBe("Puerta a la derecha, a unos pasos.");
+});
+
+test("las frases urgentes no esperan los 1500 ms", () => {
+  const g = crearGuia("puerta");
+  expect(g.decidir(puerta(0.5), 0).frase).toBe("Puerta al frente, a unos pasos.");
+  const m = g.decidir([...puerta(0.5), { clase: "persona", conf: 0.9, caja: caja(0.5, 0.8) }], 200);
+  expect(m.frase).toBe("Persona al frente, cerca.");
+  expect(m.urgente).toBe(true);
+});
+
+test("histéresis: un solo cuadro no cambia la dirección; dos seguidos sí", () => {
+  const g = crearGuia("puerta");
+  expect(g.decidir(puerta(0.5), 0).frase).toBe("Puerta al frente, a unos pasos.");
+  expect(g.decidir(puerta(0.8), 2000).frase).toBeNull();
+  expect(g.decidir(puerta(0.5), 2200).frase).toBeNull();
+  // Un cuadro suelto a la derecha: sigue "al frente" (y ya pasaron 3 s, así que se repite).
+  expect(g.decidir(puerta(0.8), 4000).frase).toBe("Puerta al frente, a unos pasos.");
+  // Segundo cuadro seguido a la derecha: ahora sí cambia.
+  expect(g.decidir(puerta(0.8), 5600).frase).toBe("Puerta a la derecha, a unos pasos.");
+});
+
+test("histéresis también en la cercanía", () => {
+  const g = crearGuia("puerta");
+  expect(g.decidir(puerta(0.5, 0.3), 0).frase).toBe("Puerta al frente, a unos pasos.");
+  expect(g.decidir(puerta(0.5, 0.6), 3100).frase).toBe("Puerta al frente, a unos pasos.");
+  expect(g.decidir(puerta(0.5, 0.6), 4700).frase).toBe("Puerta al frente, cerca.");
+});
+
 test("nunca da órdenes de movimiento", () => {
   const frases = todasLasFrasesPosibles();
   expect(frases.length).toBeGreaterThan(50);

@@ -136,12 +136,12 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     activo = true;
     const miTurno = ++turno;
     ponerBoton();
-    voz.decir(TEXTO_INICIO, false);
-    mostrar(TEXTO_INICIO);
-    if (!voz.lang.toLowerCase().startsWith("es")) {
-      voz.decir(`No encontré una voz en español; usaré ${voz.voz}.`, false);
-      mostrar(`No encontré una voz en español; usaré ${voz.voz}.`);
-    }
+    // Una sola frase: con la voz ocupada, una segunda frase no urgente se descartaría.
+    const avisoVoz = voz.lang.toLowerCase().startsWith("es")
+      ? ""
+      : ` No encontré una voz en español; usaré ${voz.voz}.`;
+    voz.decir(TEXTO_INICIO + avisoVoz, false);
+    mostrar(TEXTO_INICIO + avisoVoz);
     try {
       await camara.abrir(video);
     } catch (e) {
