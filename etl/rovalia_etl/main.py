@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 from .carga import cargar
 from .config import CACHE_DIR, COMUNAS, DATA_DIR
 from .fuentes import SinCache, dem, features_osm, red_osm
+from .metro import andenes_croma
 from .lugares import TAGS_OSM, lugares_osm, marcar_banca_cerca, paradas_croma, unir_lugares
 from .red import agregar_pendiente, calcular_atributos, red_a_gdfs
 from .relaciones import cerca_de
@@ -101,7 +102,8 @@ def main(argv=None) -> int:
         print("ERROR: falta DATABASE_URL en etl/.env", file=sys.stderr)
         return 1
     with psycopg.connect(url, autocommit=False) as conn:
-        n = cargar(conn, nodos, tramos, lugares, relaciones)
+        n = cargar(conn, nodos, tramos, lugares, relaciones,
+                   andenes=andenes_croma(DATA_DIR / "metro_andenes.json"))
     print("Cargado:", n)
     print(cobertura(nodos, tramos, lugares, relaciones, descartados))
     return 0
