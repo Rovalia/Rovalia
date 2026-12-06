@@ -35,7 +35,8 @@ Decisiones del equipo (2026-12-06):
   - un tercer toque no arma otro toque doble con el segundo: después de un toque doble se empieza de cero.
 - **Con TalkBack o VoiceOver:**
   - el toque doble del lector activa el elemento enfocado, que es el botón grande;
-  - el `click` que llega **sin un `pointerdown` en los 500 ms anteriores** (lo manda el lector o el teclado) cuenta al tiro como pedido de escuchar.
+  - el `click` que llega **sin un `pointerdown` en los 500 ms anteriores** (lo manda el lector o el teclado) cuenta al tiro como pedido de escuchar;
+  - también cuenta al tiro un `click` con **`detail === 0`** (activación por teclado o tecnología de asistencia), aunque haya un `pointerdown` reciente: VoiceOver en iOS puede sintetizar eventos de puntero. Un click de dedo trae `detail` ≥ 1.
   - **Riesgo a probar en el celular:** no está garantizado que TalkBack entregue su toque doble como un click sin dedo. Si no es así, se ajusta tras la prueba.
 - **Dónde funciona:** en cualquier estado de la guía (sin trayecto, con trayecto, en pausa).
 
@@ -208,7 +209,7 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
   - lentos (> 350 ms) o lejos (> 40 px), no;
   - un tercer toque no arma otro doble;
   - un click sin `pointerdown` reciente cuenta;
-  - un click con `pointerdown` reciente, no.
+  - un click con `pointerdown` reciente, no, salvo que traiga `detail === 0`.
 - **`escucha.ts`:** con un reconocedor falso:
   - un texto llega como `textos`;
   - `no-speech`, `not-allowed`, `network` y `aborted` se traducen;

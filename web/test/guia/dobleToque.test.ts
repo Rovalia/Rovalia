@@ -51,3 +51,15 @@ test("el click que sigue a un toque con el dedo no cuenta", () => {
   d.arriba(50, 100, 100);
   expect(d.click(60)).toBe(false);
 });
+
+test("un click con detail 0 (teclado o tecnología de asistencia) cuenta aunque haya un pointerdown reciente", () => {
+  const d = crearDobleToque();
+  d.abajo(0); // VoiceOver en iOS puede sintetizar eventos de puntero antes del click
+  expect(d.click(60, 0)).toBe(true);
+});
+
+test("un click de dedo (detail 1) tras un pointerdown reciente no cuenta solo", () => {
+  const d = crearDobleToque();
+  d.abajo(0);
+  expect(d.click(60, 1)).toBe(false);
+});

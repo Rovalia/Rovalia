@@ -342,6 +342,18 @@ test("toque doble: un click sin pointerdown escucha; calla la voz, detiene el to
   expect(deps.vibrar).toHaveBeenCalledWith(60);
 });
 
+test("un click con detail 0 escucha aunque llegue tras un pointerdown (VoiceOver); uno de dedo, no", async () => {
+  const escucha = escuchaFalsa({ textos: ["repite"] });
+  pantalla = pantallaGuia(raiz, depsFalsas({ escucha }));
+  hablar().dispatchEvent(new Event("pointerdown"));
+  hablar().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(escucha.escuchar).not.toHaveBeenCalled();
+  hablar().dispatchEvent(new Event("pointerdown"));
+  hablar().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalledTimes(1));
+});
+
 test("con trayecto, '¿cuánto falta?' dice los metros hasta el destino", async () => {
   const deps = depsFalsas({
     trayecto: trayectoDePrueba,

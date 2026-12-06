@@ -570,7 +570,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     if (toques.arriba(e.timeStamp, e.clientX, e.clientY)) void escuchar();
   });
   hablar.addEventListener("click", (e) => {
-    if (toques.click(e.timeStamp)) void escuchar();
+    if (toques.click(e.timeStamp, e.detail)) void escuchar();
   });
 
   principal.addEventListener("click", () => {

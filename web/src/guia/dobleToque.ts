@@ -3,7 +3,7 @@
 // Un toque simple no hace nada: un roce contra la ropa no lo activa. Spec: …-guia-voz-design.md §2.2
 export const DOBLE_TOQUE_MS = 350;
 export const DOBLE_TOQUE_PX = 40;
-/** Un click sin `pointerdown` en este tiempo no vino de un dedo: lo mandó TalkBack, VoiceOver o el teclado. */
+/** Un click sin `pointerdown` en este tiempo (o con `detail` 0) no vino de un dedo: lo mandó TalkBack, VoiceOver o el teclado. */
 export const SIN_DEDO_MS = 500;
 
 export function crearDobleToque() {
@@ -22,9 +22,12 @@ export function crearDobleToque() {
       previo = { t, x, y };
       return false;
     },
-    /** Devuelve true si el click no vino de un dedo (y por eso cuenta solo). */
-    click(t: number): boolean {
-      return t - ultimoAbajo > SIN_DEDO_MS;
+    /**
+     * Devuelve true si el click no vino de un dedo (y por eso cuenta solo): sin `pointerdown` reciente, o con
+     * `detail === 0` (teclado o tecnología de asistencia; VoiceOver en iOS puede sintetizar eventos de puntero).
+     */
+    click(t: number, detail?: number): boolean {
+      return detail === 0 || t - ultimoAbajo > SIN_DEDO_MS;
     },
   };
 }
