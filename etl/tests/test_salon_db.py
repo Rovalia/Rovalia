@@ -25,7 +25,7 @@ def salon(db):
     if not db.execute("select prosrc like '%%baliza_previa%%' from pg_proc where proname = 'ruta_recinto'").fetchone()[0]:
         db.execute((MIGRACIONES / "20261206000018_recinto_avisos_por_puesto.sql").read_text(encoding="utf-8"))
     if db.execute("select to_regprocedure('public.normalizar_recinto(text)')").fetchone()[0] is None:
-        db.execute((MIGRACIONES / "20261206000021_recinto_lugares.sql").read_text(encoding="utf-8"))
+        db.execute((MIGRACIONES / "20261206000024_recinto_lugares.sql").read_text(encoding="utf-8"))
     seed = "\n".join(l for l in sql(construir(Medidas())).splitlines() if l not in ("begin;", "commit;"))
     db.execute(seed)
     return db
