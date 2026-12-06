@@ -105,6 +105,23 @@ Para el SOS (spec §8.1). De los 10 safepoints más cercanos en línea recta (�
 
 Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"}` si no hay ninguno a ≤ 2 km con ruta.
 
+## `estado_metro_estacion(estacion) → jsonb`
+
+Estado de una estación de Metro del área y de sus ascensores, leído de metro.cl cada 5 minutos por la Edge Function `estado-metro` (job de `pg_cron`). `estacion` es el `stop_id` de Croma, el mismo de `capas` (`clave = 'metro:TB-TOB'` → `estacion = 'TB-TOB'`; en los ascensores, `atributos.estacion`).
+
+```json
+{"estacion": "TB-TOB", "abierta": true, "ascensores_fuera": 1, "ascensores_total": 7,
+ "ascensores": [{"descripcion": "Ascensor de acceso ubicado en Av. Tobalaba con Av. Providencia (vereda sur) ...", "disponible": false},
+                {"descripcion": "Ascensor Hall de combinación Línea 1 dirección San Pablo hacia Andén Línea 4 dirección Tobalaba", "disponible": true}],
+ "actualizado_en": "2026-12-06T03:54:28.594+00:00", "ascensores_actualizado_en": "2026-12-06T03:54:28.594+00:00"}
+```
+
+- El estado es **por estación**: la lista textual de metro.cl no se puede emparejar con certeza con los puntos `tipo = 'ascensor'` de `capas`. Muestra "1 de 7 ascensores fuera de servicio" + la lista.
+- `abierta`: todas sus líneas operativas (en combinaciones, `false` si alguna está cerrada). `null` si metro.cl no la informó nunca.
+- Si una lectura falla, se conserva el último dato: muestra su hora. `actualizado_en` es la de `abierta`; `ascensores_actualizado_en` la de la lista. `ascensores`, `ascensores_fuera` y `ascensores_total` son `null` si la ficha nunca se pudo leer.
+- Error: `{"error":"sin_dato"}` si la estación no está en la tabla.
+- Tabla `estado_metro` (lectura pública): la escribe solo la Edge Function con la service role; la recarga del ETL no la toca.
+
 ## Google Places (contrato para el Worker)
 
 Tabla `google_place_ids(clave text primary key, place_id text not null, buscado_en timestamptz)`. La recarga del ETL **no** la toca. `anon`/`authenticated` solo leen; escribe el Worker con la service role (secreto de Cloudflare). De Google **solo se guarda `place_id`** (términos de Google): nada de nombres, reseñas ni accesibilidad.

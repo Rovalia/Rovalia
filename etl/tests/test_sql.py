@@ -245,3 +245,35 @@ def test_google_place_ids_anon_no_escribe(db, rol):
     db.execute(f"set local role {rol}")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         db.execute("insert into google_place_ids(clave,place_id) values ('test:x','x')")
+
+
+# --- A4: estado de Metro ------------------------------------------------------------
+def test_estado_metro_estacion(db):
+    db.execute("insert into estado_metro(estacion,abierta,ascensores,actualizado_en,ascensores_actualizado_en) values "
+               "('ZZ',true,'[{\"descripcion\":\"A\",\"disponible\":true},{\"descripcion\":\"B\",\"disponible\":false},"
+               "{\"descripcion\":\"C\",\"disponible\":true}]','2026-12-06T12:00:00Z','2026-12-06T11:55:00Z')")
+    db.execute("set local role anon")
+    r = rpc(db, "estado_metro_estacion", "ZZ")
+    assert r["estacion"] == "ZZ" and r["abierta"] is True
+    assert r["ascensores_fuera"] == 1 and r["ascensores_total"] == 3
+    assert [a["descripcion"] for a in r["ascensores"]] == ["A", "B", "C"]
+    assert r["actualizado_en"].startswith("2026-12-06T12:00:00") and r["ascensores_actualizado_en"].startswith("2026-12-06T11:55")
+
+
+def test_estado_metro_sin_ficha(db):
+    db.execute("insert into estado_metro(estacion,abierta) values ('ZY',false)")
+    r = rpc(db, "estado_metro_estacion", "ZY")
+    assert r["abierta"] is False and r["ascensores"] is None
+    assert r["ascensores_fuera"] is None and r["ascensores_total"] is None
+
+
+def test_estado_metro_desconocida(db):
+    assert rpc(db, "estado_metro_estacion", "NOEXISTE") == {"error": "sin_dato"}
+
+
+@pytest.mark.parametrize("rol", ["anon", "authenticated"])
+def test_estado_metro_api_no_escribe(db, rol):
+    db.execute(f"set local role {rol}")
+    db.execute("select count(*) from estado_metro")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        db.execute("insert into estado_metro(estacion) values ('ZX')")

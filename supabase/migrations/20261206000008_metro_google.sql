@@ -38,3 +38,45 @@ begin
     where l.geom && caja);
 end;
 $$;
+
+-- 2. estado_metro (A4). La escribe la Edge Function estado-metro (service role) cada 5 min.
+--    (Aplicado en Supabase como migración aparte, `estado_metro`.)
+--    estacion = stop_id de Croma (p. ej. 'TB-TOB'). ascensores = [{descripcion, disponible}] o null si nunca
+--    se pudo leer la ficha. Cada parte lleva su hora: si una lectura falla, se conserva el dato anterior.
+create table public.estado_metro (
+  estacion text primary key,
+  abierta boolean,
+  ascensores jsonb check (ascensores is null or jsonb_typeof(ascensores) = 'array'),
+  actualizado_en timestamptz not null default now(),
+  ascensores_actualizado_en timestamptz
+);
+alter table public.estado_metro enable row level security;
+create policy estado_metro_lectura on public.estado_metro for select to anon, authenticated using (true);
+revoke all on public.estado_metro from anon, authenticated;
+grant select on public.estado_metro to anon, authenticated;
+grant select, insert, update, delete on public.estado_metro to service_role;
+
+create or replace function public.estado_metro_estacion(estacion text)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public, extensions
+as $$
+  select coalesce((
+    select jsonb_build_object(
+      'estacion', e.estacion,
+      'abierta', e.abierta,
+      'ascensores_fuera', case when e.ascensores is not null then
+                            (select count(*) from jsonb_array_elements(e.ascensores) a(v)
+                             where (v ->> 'disponible')::boolean is false) end,
+      'ascensores_total', jsonb_array_length(e.ascensores),
+      'ascensores', e.ascensores,
+      'actualizado_en', e.actualizado_en,
+      'ascensores_actualizado_en', e.ascensores_actualizado_en)
+    from estado_metro e
+    where e.estacion = estado_metro_estacion.estacion), '{"error": "sin_dato"}'::jsonb)
+$$;
+grant execute on function public.estado_metro_estacion(text) to anon, authenticated;
+
+select programar_job('estado-metro', '*/5 * * * *', 'estado-metro');
