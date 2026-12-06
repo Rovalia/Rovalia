@@ -28,7 +28,7 @@ def test_esquema_de_test_existe(db):
 
 
 # --- Task 6: ruta por perfil -------------------------------------------------
-from conftest import A, B  # noqa: E402
+from conftest import A, B, ZONA_TEST as ZONA  # noqa: E402
 
 par = lambda **kw: pytest.mark.parametrize("grafo_dos_caminos", [kw], indirect=True)  # noqa: E731
 
@@ -102,3 +102,76 @@ def test_perfil_invalido(db, grafo_dos_caminos):
 def test_anon_puede_llamar_ruta(db, grafo_dos_caminos):
     db.execute("set local role anon")
     assert ruta(db, "normal")["largo_m"] == pytest.approx(100, rel=0.05)
+
+
+# --- Task 7: capas, puntos de falla, safepoint más cercano -------------------
+from conftest import LAT0, LON0, M_LAT, M_LON, _ln, _pt, insertar_tramo  # noqa: E402
+
+CAJA = (LAT0 - 0.005, LON0 - 0.005, LAT0 + 0.005, LON0 + 0.005)
+
+
+def rpc(db, fn, *args):
+    marcas = ",".join(["%s"] * len(args))
+    return db.execute(f"select {fn}({marcas})", args).fetchone()[0]
+
+
+def test_ruta_devuelve_costo(db, grafo_dos_caminos):
+    assert ruta(db, "silla")["costo"] == pytest.approx(100, rel=0.05)
+
+
+def test_capas_filtra_por_bbox(db):
+    db.execute("insert into lugares(id,tipo,nombre,geom,es_safepoint,atributos,fuente) values "
+               "(-201,'parada','Dentro',%s,false,'{\"wheelchair_boarding\":\"accessible\"}','test'),"
+               "(-202,'banca','Fuera',%s,false,'{}','test')",
+               (_pt((LAT0, LON0)), _pt((LAT0 + 0.02, LON0))))
+    fc = rpc(db, "capas", *CAJA)
+    assert fc["type"] == "FeatureCollection"
+    props = [f["properties"] for f in fc["features"]]
+    assert [p["nombre"] for p in props] == ["Dentro"]
+    assert props[0]["wheelchair_boarding"] == "accessible" and props[0]["id"] == -201
+
+
+def test_puntos_falla_excluye_si(db):
+    pts = {-301: (LAT0, LON0), -302: (LAT0, LON0 + 50 * M_LON), -303: (LAT0, LON0 + 100 * M_LON), -304: (LAT0, LON0 + 150 * M_LON)}
+    for i, p in pts.items():
+        db.execute("insert into nodos(id,geom,kerb) values (%s,%s,%s)", (i, _pt(p), "raised" if i == -304 else None))
+    for i, (s, t), acc in [(-301, (-301, -302), "si"), (-302, (-302, -303), "no"), (-303, (-303, -304), "desconocido")]:
+        insertar_tramo(db, i, s, t, pts[s], pts[t], 50, {"accesible_silla": acc})
+    fc = rpc(db, "puntos_falla", *CAJA)
+    tramos = [f["properties"] for f in fc["features"] if f["properties"]["capa"] == "tramo"]
+    nodos = [f["properties"] for f in fc["features"] if f["properties"]["capa"] == "nodo"]
+    assert sorted(t["accesible_silla"] for t in tramos) == ["desconocido", "no"]
+    assert nodos == [{"capa": "nodo", "id": -304, "motivo": "sin_rebaje"}]
+
+
+def test_bbox_muy_grande(db):
+    for fn in ("capas", "puntos_falla"):
+        with pytest.raises(psycopg.errors.RaiseException, match="bbox_muy_grande"):
+            rpc(db, fn, -33.5, -70.7, -33.3, -70.5)
+        db.rollback()
+
+
+def test_safepoint_cercano_elige_por_ruta(db):
+    # O en el centro. Al este, a 100 m, N1 por un tramo ruidoso; junto a N1 un parque.
+    # Al oeste, a 200 m, N2 por una calle tranquila; junto a N2 una biblioteca.
+    O, N1, N2 = (LAT0, LON0), (LAT0, LON0 + 100 * M_LON), (LAT0, LON0 - 200 * M_LON)
+    db.execute("insert into nodos(id,geom) values (-401,%s),(-402,%s),(-403,%s)", (_pt(O), _pt(N1), _pt(N2)))
+    insertar_tramo(db, -401, -401, -402, O, N1, 100, {"ruido": 1.0, "aglomeracion": 1.0})
+    insertar_tramo(db, -402, -401, -403, O, N2, 200, {"ruido": 0.0})
+    db.execute("insert into lugares(id,tipo,nombre,geom,es_safepoint,fuente) values "
+               "(-401,'parque','Ruidoso',%s,true,'test'),(-402,'biblioteca','Tranquila',%s,true,'test')",
+               (_pt((N1[0] + 20 * M_LAT, N1[1])), _pt((N2[0] + 20 * M_LAT, N2[1]))))
+    r = rpc(db, "safepoint_cercano", *O)
+    assert r["safepoint"]["nombre"] == "Tranquila" and r["safepoint"]["tipo"] == "biblioteca"
+    assert set(r["safepoint"]) == {"id", "nombre", "tipo", "lat", "lon"}
+    assert r["ruta"]["largo_m"] == pytest.approx(200, rel=0.05)
+
+
+def test_safepoint_lejano(db):
+    assert rpc(db, "safepoint_cercano", *ZONA) == {"error": "sin_safepoint"}
+
+
+def test_authenticated_puede_llamar(db, grafo_dos_caminos):
+    db.execute("set local role authenticated")
+    assert "error" not in rpc(db, "safepoint_cercano", *A)
+    assert rpc(db, "capas", *CAJA)["type"] == "FeatureCollection"
