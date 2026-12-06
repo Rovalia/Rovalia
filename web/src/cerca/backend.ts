@@ -6,9 +6,7 @@ import {
   filaAFicha, type FilaFicha, leerNominatim, type Protocolo, type Resumen, type RutaRovalia, type Safepoint, validarRuta,
   ZONA_ROVALIA,
 } from "./textos";
-
-const URL_SUPABASE = import.meta.env.VITE_SUPABASE_URL ?? "https://kfysmokfvcqryupexher.supabase.co";
-const CLAVE_PUBLICABLE = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_o6QiWer6IxVhgxqA6NgLEQ_TzC8iZ3E";
+import { CLAVE_PUBLICABLE, URL_SUPABASE } from "./config";
 
 let cliente: SupabaseClient | undefined;
 function supabase(): SupabaseClient {
