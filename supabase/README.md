@@ -188,7 +188,15 @@ where recinto_id = 'auditorio-demo' and codigo = 'accidente-a10';
 
 Con las medidas por defecto, de R1 (escenario) a R6 (fondo): sin el accidente, `normal` va derecho por el pasillo central (28,2 m) y `neuro` sube para esquivar la congestión de A31 (32,4 m). Con el accidente, `normal` rodea por abajo cruzando esa congestión (32,4 m) y `neuro` rodea por arriba pasando por la peluquería (40,8 m).
 
-**Seed.** `cd etl && .venv/Scripts/python -m rovalia_etl.salon [--puesto-ancho 1.8 --puesto-fondo 0.9 --pasillo-v 1.2 --pasillo-h 1.2 --escenario 1.6]` escribe `supabase/seeds/salon_auditorio.sql`, que borra y vuelve a crear el recinto. Las medidas por defecto son una estimación: hay que medir el salón y volver a generarlo.
+**Georreferencia (opcional).** `recintos.origen` es la lat/lon del punto (0, 0) del plano (la esquina de arriba del escenario) y `recintos.giro_grados` el rumbo, desde el norte y en sentido horario, de la línea que va del escenario al fondo; el eje y del plano queda 90° a su derecha. Con eso:
+
+- `ruta_recinto` agrega `lat` y `lon` a cada punto (vienen `null` si el recinto no tiene `origen`).
+- `capa_recinto(recinto)` devuelve el salón como FeatureCollection en lat/lon para MapLibre: `properties.capa` es `'puesto'`, `'zona'` (con `tipo`, `activa`, `severidad`) o `'baliza'`. Sin `origen`: `{"error":"sin_georreferencia"}`.
+- `recinto_a_wgs84(recinto, geom)` pasa cualquier geometría del plano a lat/lon (rota y traslada en UTM 19S y corrige la convergencia, así que el giro es respecto del norte verdadero).
+
+La ruta se sigue calculando en metros: adentro el celular se ubica por las balizas, no por GPS.
+
+**Seed.** `cd etl && .venv/Scripts/python -m rovalia_etl.salon [--puesto-ancho 1.8 --puesto-fondo 0.9 --pasillo-v 1.2 --pasillo-h 1.2 --escenario 1.6] [--origen LAT LON --giro GRADOS]` escribe `supabase/seeds/salon_auditorio.sql`, que borra y vuelve a crear el recinto. Las medidas por defecto son una estimación: hay que medir el salón y volver a generarlo.
 
 ## Cobertura de la carga actual
 

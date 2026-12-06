@@ -42,3 +42,10 @@ def test_sql_es_una_transaccion():
     texto = sql(construir(Medidas()))
     assert texto.splitlines()[1] == "begin;" and texto.rstrip().endswith("commit;")
     assert "'auditorio-demo'" in texto
+
+
+def test_georreferencia_opcional():
+    s = construir(Medidas())
+    assert "'auditorio-demo', 'Auditorio de la hackathon', 31.0, 13.8, 0.7, " in sql(s)
+    assert ", null, 0.0);" in sql(s)
+    assert "'SRID=4326;POINT(-70.6 -33.42)', 90.0);" in sql(s, (-33.42, -70.6), 90.0)

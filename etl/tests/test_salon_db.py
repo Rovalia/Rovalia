@@ -13,13 +13,15 @@ import pytest
 from rovalia_etl.salon import Medidas, construir, sql
 
 RAIZ = Path(__file__).parents[2]
-MIGRACION = RAIZ / "supabase" / "migrations" / "20261206000016_recinto.sql"
+MIGRACIONES = RAIZ / "supabase" / "migrations"
 
 
 @pytest.fixture
 def salon(db):
-    if db.execute("select to_regprocedure('public.ruta_recinto(text,text,text,text)')").fetchone()[0] is None:
-        db.execute(MIGRACION.read_text(encoding="utf-8"))
+    for funcion, archivo in (("public.ruta_recinto(text,text,text,text)", "20261206000016_recinto.sql"),
+                             ("public.capa_recinto(text)", "20261206000017_recinto_georef.sql")):
+        if db.execute("select to_regprocedure(%s)", (funcion,)).fetchone()[0] is None:
+            db.execute((MIGRACIONES / archivo).read_text(encoding="utf-8"))
     seed = "\n".join(l for l in sql(construir(Medidas())).splitlines() if l not in ("begin;", "commit;"))
     db.execute(seed)
     return db
@@ -98,3 +100,27 @@ def test_sin_salida_da_sin_ruta(salon):
                   "where recinto_id = 'auditorio-demo' and codigo = 'accidente-a10'")
     assert ruta(salon, "R1", "R6", "normal") == {"error": "sin_ruta"}
 
+
+
+def test_sin_georreferencia(salon):
+    assert salon.execute("select capa_recinto('auditorio-demo')").fetchone()[0] == {"error": "sin_georreferencia"}
+    assert ruta(salon, "R1", "R2", "normal")["puntos"][0]["lat"] is None
+
+
+def test_georreferencia_rota_y_traslada(salon):
+    # El fondo del salón hacia el este (giro 90): x crece al este y y ("hacia abajo") al sur.
+    salon.execute("update recintos set origen = 'SRID=4326;POINT(-70.6 -33.42)', giro_grados = 90 "
+                  "where id = 'auditorio-demo'")
+    p = ruta(salon, "R1", "R2", "normal")["puntos"][0]  # R1 = (2,2 ; 6,9)
+    assert p["lon"] > -70.6 and p["lat"] < -33.42
+    este, sur, total = salon.execute(
+        "select ST_Distance('SRID=4326;POINT(-70.6 -33.42)'::geography, ST_SetSRID(ST_MakePoint(%(lon)s, -33.42), 4326)::geography),"
+        "       ST_Distance('SRID=4326;POINT(-70.6 -33.42)'::geography, ST_SetSRID(ST_MakePoint(-70.6, %(lat)s), 4326)::geography),"
+        "       ST_Distance('SRID=4326;POINT(-70.6 -33.42)'::geography, ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography)",
+        p).fetchone()
+    assert este == pytest.approx(2.2, abs=0.05) and sur == pytest.approx(6.9, abs=0.05)
+    assert total == pytest.approx((2.2**2 + 6.9**2) ** 0.5, abs=0.05)
+
+    capa = salon.execute("select capa_recinto('auditorio-demo')").fetchone()[0]
+    capas = [f["properties"]["capa"] for f in capa["features"]]
+    assert (capas.count("puesto"), capas.count("zona"), capas.count("baliza")) == (63, 7, 13)

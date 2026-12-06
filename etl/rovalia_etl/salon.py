@@ -1,7 +1,7 @@
 """Seed del salón de la demo: el auditorio de la hackathon como recinto interior.
 
 python -m rovalia_etl.salon [--puesto-ancho M] [--puesto-fondo M] [--pasillo-v M] [--pasillo-h M]
-                            [--escenario M] [--salida ARCHIVO]
+                            [--escenario M] [--origen LAT LON] [--giro GRADOS] [--salida ARCHIVO]
 
 Escribe un SQL que borra y vuelve a crear el recinto `auditorio-demo` (nodos, tramos, puestos,
 zonas). Por defecto lo deja en supabase/seeds/salon_auditorio.sql.
@@ -14,6 +14,9 @@ mesa de staff), fila 2 A9–A19 de derecha a izquierda, fila 3 A20–A30, y así
 Coordenadas en metros, origen en la esquina de arriba del escenario: x hacia el fondo, y hacia
 abajo. Los cruces de pasillos son los nodos del grafo (8 pasillos verticales × 7 horizontales).
 Con las medidas reales del salón, vuelve a correrlo con los argumentos.
+
+Georreferencia (opcional): --origen es la lat/lon de la esquina de arriba del escenario (el punto 0, 0)
+y --giro el rumbo, desde el norte y en sentido horario, de la línea que va del escenario al fondo.
 """
 from __future__ import annotations
 
@@ -157,17 +160,18 @@ def _poly(r) -> str:
     return f"'POLYGON(({x0} {y0},{x1} {y0},{x1} {y1},{x0} {y1},{x0} {y0}))'"
 
 
-def sql(s: dict) -> str:
+def sql(s: dict, origen: tuple[float, float] | None = None, giro: float = 0.0) -> str:
     m = s["medidas"]
+    geo = f"'SRID=4326;POINT({origen[1]} {origen[0]})'" if origen else "null"
     attrs = ('{"medidas": {' + ", ".join(f'"{k}": {v}' for k, v in m.__dict__.items())
              + '}, "escala": "provisoria hasta medir el salón"}')
     out = [
         f"-- Generado por: python -m rovalia_etl.salon (medidas: {m}). No editar a mano.",
         "begin;",
         f"delete from public.recintos where id = {_q(RECINTO)};",
-        "insert into public.recintos (id, nombre, largo_m, ancho_m, margen_zona_m, atributos) values "
+        "insert into public.recintos (id, nombre, largo_m, ancho_m, margen_zona_m, atributos, origen, giro_grados) values "
         f"({_q(RECINTO)}, {_q(NOMBRE)}, {_q(round(s['largo'], 2))}, {_q(round(s['ancho'], 2))}, "
-        f"{_q(s['margen'])}, '{attrs}');",
+        f"{_q(s['margen'])}, '{attrs}', {geo}, {_q(float(giro))});",
         "insert into public.recinto_nodos (id, recinto_id, geom, baliza) values",
         ",\n".join(f"  ({n['id']}, {_q(RECINTO)}, 'POINT({round(n['x'], 3)} {round(n['y'], 3)})', {_q(n['baliza'])})"
                    for n in s["nodos"]) + ";",
@@ -198,12 +202,18 @@ def main(argv=None) -> None:
     ap.add_argument("--pasillo-v", type=float, default=d.pasillo_v)
     ap.add_argument("--pasillo-h", type=float, default=d.pasillo_h)
     ap.add_argument("--escenario", type=float, default=d.escenario)
+    ap.add_argument("--origen", type=float, nargs=2, metavar=("LAT", "LON"),
+                    help="lat/lon de la esquina de arriba del escenario")
+    ap.add_argument("--giro", type=float, default=0.0,
+                    help="rumbo del eje escenario→fondo, grados desde el norte en sentido horario")
     ap.add_argument("--salida", type=Path,
                     default=Path(__file__).parents[2] / "supabase" / "seeds" / "salon_auditorio.sql")
     a = ap.parse_args(argv)
     s = construir(Medidas(a.puesto_ancho, a.puesto_fondo, a.pasillo_v, a.pasillo_h, a.escenario))
     a.salida.parent.mkdir(parents=True, exist_ok=True)
-    a.salida.write_text(sql(s), encoding="utf-8")
+    if not 0 <= a.giro < 360:
+        ap.error("--giro va de 0 a menos de 360")
+    a.salida.write_text(sql(s, tuple(a.origen) if a.origen else None, a.giro), encoding="utf-8")
     print(f"{a.salida}: {len(s['nodos'])} nodos, {len(s['tramos'])} tramos, {len(s['puestos'])} puestos, "
           f"{len(s['zonas'])} zonas; salón de {s['largo']:.1f} × {s['ancho']:.1f} m, margen de zona {s['margen']} m")
 
