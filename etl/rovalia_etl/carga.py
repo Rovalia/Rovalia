@@ -11,7 +11,7 @@ COLUMNAS = {
     "nodos": ["id", "geom", "kerb", "semaforo_sonoro", "tactil"],
     "tramos": ["id", "source", "target", "geom", "largo_m", "pendiente_pct", "ruido", "ruido_fuente",
                "aglomeracion", "accesible_silla", "motivo_no_accesible", "banca_cerca", "osm_id"],
-    "lugares": ["id", "tipo", "nombre", "geom", "es_safepoint", "atributos", "fuente", "google_place_id"],
+    "lugares": ["id", "clave", "tipo", "nombre", "geom", "es_safepoint", "atributos", "fuente", "google_place_id"],
     "relaciones": ["origen_id", "destino_tipo", "destino_id", "tipo", "atributos"],
 }
 ENTEROS = {"id", "source", "target", "osm_id", "origen_id", "destino_id"}

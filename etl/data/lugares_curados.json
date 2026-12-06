@@ -1,0 +1,145 @@
+[
+  {
+    "regla": "brand",
+    "brand": "Unimarc",
+    "protocolo": {"hora_silenciosa": {"dias": "todos los días", "desde": "15:00", "hasta": "16:00"}},
+    "fuente_url": "https://supermercadoaldia.cl/noticias/todos-los-locales-unimarc-ya-cuentan-con-la-hora-silenciosa",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "regla": "brand",
+    "brand": "Sodimac",
+    "protocolo": {"hora_silenciosa": {"dias": "miércoles", "desde": "13:00", "hasta": "14:00"}},
+    "fuente_url": "https://www.sodimac.cl/sodimac-cl/content/noticia-hora-silenciosa-2026",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "osm:way/207738085",
+    "nombre": "Mallplaza Los Dominicos",
+    "protocolo": {"hora_silenciosa": {"dias": "miércoles", "desde": "10:30", "hasta": "11:30"}},
+    "fuente_url": "https://www.mallplaza.com/cl/losdominicos/hora-silenciosa",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-pedro-de-valdivia-963",
+    "nombre": "Dependencias municipales de Providencia (Av. Pedro de Valdivia 963)",
+    "lat": -33.4324467,
+    "lon": -70.6103355,
+    "tipo": "municipal",
+    "accesibilidad": {"detalle": "Dependencias municipales por Av. Pedro de Valdivia 963."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-oficina-atencion-vecino",
+    "nombre": "Oficina de Atención al Vecino e Informaciones",
+    "lat": -33.4324467,
+    "lon": -70.6103355,
+    "tipo": "municipal",
+    "accesibilidad": {"detalle": "Oficina de Atención al Vecino e Informaciones, Pedro de Valdivia 963."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-marchant-pereira-887",
+    "nombre": "Centro de Atención Legal y Depto. de Organizaciones Comunitarias",
+    "lat": -33.4326636,
+    "lon": -70.6115747,
+    "tipo": "municipal",
+    "accesibilidad": {"rampa": true,
+                      "detalle": "Centro de Atención Legal y Depto. De Organizaciones Comunitarias, Marchant Pereira 887, acceso mediante rampa a 1° piso."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-casona-diversidad-inclusion",
+    "nombre": "Casona de la Diversidad e Inclusión",
+    "lat": -33.4344639,
+    "lon": -70.6198334,
+    "tipo": "municipal",
+    "accesibilidad": {"bano_accesible": true,
+                      "detalle": "Casona de la Diversidad e Inclusión, Miguel Claro 543 acceso a primera planta y salas multiuso, y cuenta con baño accesible universal."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-desarrollo-social",
+    "nombre": "Departamento de Desarrollo Social de Providencia",
+    "lat": -33.4319816,
+    "lon": -70.6106644,
+    "tipo": "municipal",
+    "accesibilidad": {"rampa": true,
+                      "detalle": "Departamento de Desarrollo Social, Eliodoro Yáñez 1947, acceso mediante rampa 1° piso."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-intermediacion-laboral",
+    "nombre": "Oficina de Intermediación Laboral de Providencia",
+    "lat": -33.4440939,
+    "lon": -70.6199943,
+    "tipo": "municipal",
+    "accesibilidad": {"detalle": "Oficina Intermediación Laboral, Infante 1411, acceso a 1er piso."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "osm:way/624169011",
+    "nombre": "Biblioteca Municipal de Providencia",
+    "accesibilidad": {"detalle": "El municipio informa que el edificio cuenta con salas de lectura y estudio, sofás y baños para usuarios."},
+    "contacto": {"telefono": "226543162", "direccion": "Manuel Montt 101"},
+    "pendiente": "Ruido, disponibilidad de sala tranquila y acceso entre pisos por confirmar.",
+    "fuente_url": "https://providencia.cl/provi/explora/noticias/montecarmelo/biblioteca-municipal-abre-en-manuel-montt-101-con-edificio-completamente",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "osm:way/296558777",
+    "nombre": "Café Literario Parque Balmaceda",
+    "accesibilidad": {"detalle": "Sede de la red municipal de bibliotecas en Parque Balmaceda."},
+    "contacto": {"telefono": "226543860", "direccion": "Av. Providencia 410"},
+    "pendiente": "Ruido, aforo y acceso a baños por confirmar.",
+    "fuente_url": "https://biblioteca.providencia.cl/provi/site/edic/base/port/sedes_biblioteca.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "osm:way/23395423",
+    "nombre": "Biblioteca al Aire Libro · Plaza Uruguay",
+    "accesibilidad": {"detalle": "Punto de lectura de las bibliotecas municipales. El marcador referencia el centro de la plaza."},
+    "contacto": {"telefono": "+56939142256", "direccion": "Guillermo Acuña esquina Av. El Bosque"},
+    "pendiente": "Ruido, sombra y acceso al punto de atención por confirmar.",
+    "fuente_url": "https://biblioteca.providencia.cl/provi/site/edic/base/port/sedes_biblioteca.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "osm:way/22371383",
+    "nombre": "Parque Araucano",
+    "accesibilidad": {"detalle": "La ficha municipal identifica áreas verdes, senderos y una rosaleda. El parque también recibe eventos y actividades deportivas. Hay obras anunciadas: consulta los accesos disponibles."},
+    "contacto": {"direccion": "Av. Presidente Riesco 5877"},
+    "pendiente": "Accesos durante las obras, ruido y condiciones de accesibilidad por sector por confirmar.",
+    "fuente_url": "https://www.lascondes.cl/vive-las-condes/turismo-atractivos-turisticos-parques-urbanos/",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "osm:way/23678057",
+    "nombre": "Parque Juan Pablo II",
+    "accesibilidad": {"detalle": "El municipio informa áreas de pasto y senderos pavimentados. También hay juegos, deportes y un sector para perros."},
+    "contacto": {"direccion": "Cerro Colorado 6130"},
+    "pendiente": "Ruido, pendientes y continuidad del recorrido accesible por confirmar.",
+    "fuente_url": "https://www.lascondes.cl/vive-las-condes/turismo-atractivos-turisticos-parques-urbanos/",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  }
+]

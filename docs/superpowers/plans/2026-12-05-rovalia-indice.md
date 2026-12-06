@@ -10,7 +10,7 @@ Un solo lugar para ver qué plan cubre qué, en qué orden van, de qué depende 
 |---|---|---|---|---|---|
 | [Grafo](2026-12-05-rovalia-grafo.md) | Ingesta OSM/DEM/Croma, carga en Supabase, RPC `ruta`, `capas`, `puntos_falla`, `safepoint_cercano` | §7.2–7.4 | Sí | sesión `rovalia-43` | **Terminado**: datos reales cargados; contrato con respuestas reales en `supabase/README.md`. 96,5 % de los tramos con accesibilidad `desconocido` (dato para el pitch) |
 | [Mapa (MVP), Tasks 6–8](2026-12-05-rovalia-mvp.md) | API en Pages Functions, mapa web por perfil, vista planificador, despliegue en Cloudflare | §7.5–7.6 | Sí (rutas `silla`/`normal`) | **sin asignar** | Sin empezar. Sus Tasks 1–5 están reemplazadas por el plan del grafo |
-| [Guía por cámara](2026-12-05-rovalia-guia-camara.md) | Servidor YOLOE-26 en el notebook, página `guia.html` con voz y tono, respaldo ONNX en el celular | §13 | Sí | agente dedicado, rama `guia-camara` | En curso (Tasks 1–5; las pruebas con personas quedan para el equipo) |
+| [Guía por cámara](2026-12-05-rovalia-guia-camara.md) | Servidor YOLOE-26 en el notebook, página `guia.html` con voz y tono, respaldo ONNX en el celular | §13 | Sí | agente dedicado | **Software hecho y en `Romain`** (Tasks 1–5, revisión con 10 correcciones; 67 + 9 tests). Faltan las pruebas con personas: celular, UDD, ensayo con ojos vendados. Ojo: el `.wasm` de onnxruntime-web pesa 29,5 MB y Pages acepta 25 MiB por archivo |
 | [Red de ayuda](2026-12-05-rovalia-red-ayuda.md) | Pedidos y SOS, avisos en vivo, escalamiento, central SOSAFE simulada | §8 | No | **sin asignar** | Sin empezar |
 
 ## Dependencias

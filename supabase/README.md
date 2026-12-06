@@ -10,7 +10,7 @@ const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon,
 
 **Reglas para el front**
 
-- Los `id` de tramos y lugares **cambian en cada carga** del ETL: no los guardes entre sesiones; sirven solo dentro de una respuesta.
+- Los `id` de tramos y lugares **cambian en cada carga** del ETL: no los guardes entre sesiones; sirven solo dentro de una respuesta. Para referirte a un lugar entre sesiones usa su `clave` (ver `capas`).
 - Los errores "de negocio" vuelven como `200` con `{"error": "..."}`. Los de validación (`perfil_invalido`, `bbox_muy_grande`) vuelven como error de PostgREST (HTTP 400, `error.message` con ese texto).
 - Ruido y aglomeración son **estimados** (`ruido_fuente = 'estimado_tipo_via'`): rotúlalos así.
 - `accesible_silla = 'desconocido'` **no** significa accesible. Hoy es el 96,5 % de los tramos (ver Cobertura).
@@ -50,7 +50,7 @@ Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a u
 
 - `geojson.features` viene en el orden del recorrido.
 - `ruido_medio` está ponderado por largo; `costo` es la suma del costo del perfil.
-- `safepoints`: hasta 5 lugares tranquilos (parques, bibliotecas, templos) a ≤ 75 m de algún nodo de la ruta, del más cercano al más lejano. `nombre` puede ser `null` (plazas sin nombre en OSM).
+- `safepoints`: hasta 5 lugares tranquilos (parques, bibliotecas, templos y lugares con protocolo) a ≤ 75 m de algún nodo de la ruta, del más cercano al más lejano. `nombre` puede ser `null` (plazas sin nombre en OSM). Cada uno trae `protocolo` y `fuente_url` (ver `safepoint_cercano`).
 - Mismo nodo de origen y destino: `largo_m = 0` y `features = []`.
 
 El mismo viaje en los 4 perfiles (medido como `anon`, 0,2–0,45 s):
@@ -73,13 +73,18 @@ Errores:
 
 ## `capas(min_lat, min_lon, max_lat, max_lon) → jsonb`
 
-FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id`.
+FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, clave, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id, categoria, wheelchair, toilets_wheelchair, estacion, estado, fuente_url` (las que no aplican al tipo vienen `null`).
 
-- `tipo ∈ parada | banca | bano | parque | biblioteca | templo`.
+- `clave`: identificador **estable entre cargas** (no cambia si el lugar cambia de nombre o de tipo en OSM). Es lo que guardan calificaciones y etiquetas. Formato: `osm:<node|way|relation>/<id>` para lugares de OSM; `metro:<stop_id>` para estaciones de Metro (código de Croma tal cual, p. ej. `metro:TB-TOB`); `metro:<stop_id>:asc:<lat>,<lon>` para ascensores (coordenadas a 5 decimales); `curado:<slug>` para lugares de la carga curada.
+
+- `tipo ∈ parada | banca | bano | parque | biblioteca | templo | comercio | ascensor | municipal | safepoint`.
+- `comercio` (OSM `shop=*` y `amenity` restaurant, cafe, fast_food, bank, pharmacy, bar): `categoria` es el valor de `amenity` o `shop:<valor>` (p. ej. `cafe`, `shop:supermarket`); `wheelchair` y `toilets_wheelchair` son el tag de OSM tal cual (`yes | limited | no | designated`…) o `null`. **`null` es "sin información", no accesible**: hoy solo 141 de 4.053 comercios traen `wheelchair`.
+- `ascensor`: accesos de tipo ascensor de metro.cl. `estacion` es el `stop_id`; su estado (por estación) está en `estado_metro_estacion(estacion)`.
+- `municipal` y `safepoint`: lugares de la carga curada (`etl/data/lugares_curados.json`). Los lugares curados (también los OSM a los que la carga les agregó datos) traen `estado` y `fuente_url`: con `estado = 'fuente_publica'` muestra "según fuente pública" con el enlace; solo `'verificado'` se muestra como verificado. `estado = null`: el lugar no tiene datos curados.
 - Paradas: las de Metro vienen de Croma (`wheelchair_boarding` real); las de bus, de OSM (`highway=bus_stop`; casi todas `unknown`).
-- `google_place_id` hoy siempre es `null`.
+- `google_place_id`: sale de la tabla `google_place_ids` (por `clave`); `null` mientras el Worker no haya buscado ese lugar. Ver "Google Places".
 
-Ejemplo real: `capas(-33.43, -70.62, -33.41, -70.60)` → 439 features en 0,6 s.
+Ejemplo real: `capas(-33.43, -70.62, -33.41, -70.60)` → 1.658 features (con los comercios).
 
 Error: excepción `bbox_muy_grande` si el recuadro mide más de 0,1° en alto o ancho, más o menos zoom 12. El front debe pedir "acerca el mapa".
 
@@ -94,14 +99,52 @@ Ejemplo real: el mismo recuadro → 2420 features en 0,54 s. Mismo error `bbox_m
 
 ## `safepoint_cercano(lat, lon) → jsonb`
 
-Para el SOS (spec §8.1). De los 10 safepoints más cercanos en línea recta (≤ 2 km), elige el de **menor costo `neuro`**, es decir, la ruta más tranquila y no necesariamente la más corta.
+Para el SOS (spec §8.1). De los 10 safepoints más cercanos en línea recta (≤ 2 km), elige el de **menor costo `neuro`**, es decir, la ruta más tranquila y no necesariamente la más corta. Entre los que cuestan hasta 1,2 × el mínimo, **prefiere uno con protocolo** (sala de calma, personal capacitado u hora silenciosa).
 
 ```json
-{"safepoint": {"id": 1128, "nombre": "Bibliometro", "tipo": "biblioteca", "lat": -33.4181528, "lon": -70.6017944},
+{"safepoint": {"id": 1128, "nombre": "Bibliometro", "tipo": "biblioteca", "lat": -33.4181528, "lon": -70.6017944,
+               "protocolo": null, "fuente_url": null},
  "ruta": { ...misma forma que ruta(..., 'neuro')... }}
 ```
 
+`protocolo` (también en cada elemento de `ruta(...).safepoints`), o `null` si no hay dato:
+
+```json
+{"sala_calma": true, "personal_capacitado": true,
+ "hora_silenciosa": {"dias": "miércoles", "desde": "10:30", "hasta": "11:30"}}
+```
+
+Cada clave aparece solo si la fuente la da; dentro de `hora_silenciosa`, `dias`/`desde`/`hasta` pueden ser `null` (la fuente no dio el horario: no se inventa). Muéstralo con su fuente: "Hora silenciosa miércoles 10:30–11:30 · según mallplaza.com" (`fuente_url`). Hoy los safepoints con protocolo son los Unimarc y Sodimac del área (regla por marca) y Mallplaza Los Dominicos, todos `fuente_publica`.
+
 Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"}` si no hay ninguno a ≤ 2 km con ruta.
+
+## `estado_metro_estacion(estacion) → jsonb`
+
+Estado de una estación de Metro del área y de sus ascensores, leído de metro.cl cada 5 minutos por la Edge Function `estado-metro` (job de `pg_cron`). `estacion` es el `stop_id` de Croma, el mismo de `capas` (`clave = 'metro:TB-TOB'` → `estacion = 'TB-TOB'`; en los ascensores, `atributos.estacion`).
+
+```json
+{"estacion": "TB-TOB", "abierta": true, "ascensores_fuera": 1, "ascensores_total": 7,
+ "ascensores": [{"descripcion": "Ascensor de acceso ubicado en Av. Tobalaba con Av. Providencia (vereda sur) ...", "disponible": false},
+                {"descripcion": "Ascensor Hall de combinación Línea 1 dirección San Pablo hacia Andén Línea 4 dirección Tobalaba", "disponible": true}],
+ "actualizado_en": "2026-12-06T03:54:28.594+00:00", "ascensores_actualizado_en": "2026-12-06T03:54:28.594+00:00"}
+```
+
+- El estado es **por estación**: la lista textual de metro.cl no se puede emparejar con certeza con los puntos `tipo = 'ascensor'` de `capas`. Muestra "1 de 7 ascensores fuera de servicio" + la lista.
+- `abierta`: todas sus líneas operativas (en combinaciones, `false` si alguna está cerrada). `null` si metro.cl no la informó nunca.
+- Si una lectura falla, se conserva el último dato: muestra su hora. `actualizado_en` es la de `abierta`; `ascensores_actualizado_en` la de la lista. `ascensores`, `ascensores_fuera` y `ascensores_total` son `null` si la ficha nunca se pudo leer.
+- Error: `{"error":"sin_dato"}` si la estación no está en la tabla.
+- Tabla `estado_metro` (lectura pública): la escribe solo la Edge Function con la service role; la recarga del ETL no la toca.
+
+## Google Places (contrato para el Worker)
+
+Tabla `google_place_ids(clave text primary key, place_id text not null, buscado_en timestamptz)`. La recarga del ETL **no** la toca. `anon`/`authenticated` solo leen; escribe el Worker con la service role (secreto de Cloudflare). De Google **solo se guarda `place_id`** (términos de Google): nada de nombres, reseñas ni accesibilidad.
+
+El Worker del MVP (`GET /api/lugar/:clave`, no implementado aquí):
+
+1. Si la `clave` no está en `google_place_ids`: Places Text Search (New) con `textQuery = nombre` y `locationBias` círculo de 50 m en las coordenadas del lugar; si hay resultado, `upsert` de `(clave, place_id, buscado_en = now())` con la service role.
+2. Place Details con field mask `displayName,accessibilityOptions,googleMapsUri`; se muestra tal cual, con la atribución de Google, sin guardarlo.
+3. `reviews` solo si la persona toca "ver reseñas de Google" (tarifa más cara); no se guardan ni alimentan el clasificador.
+4. Límite: 30 búsquedas por minuto por IP.
 
 ## Cobertura de la carga actual
 
@@ -110,7 +153,11 @@ Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"
 | Nodos / tramos | 23.366 / 30.445 |
 | Tramos `accesible_silla` | desconocido 96,5 % · no 2,8 % · sí 0,6 % |
 | Motivos de `'no'` | sin_rebaje 586 · escalera 238 · wheelchair_no 35 |
-| Lugares | paradas 728 · bancas 681 · parques 362 · templos 86 · baños 57 · bibliotecas 19 |
+| Lugares | comercios 4.053 · paradas 728 · bancas 681 · parques 362 · templos 86 · baños 57 · ascensores de Metro 42 · bibliotecas 19 · municipales 6 |
+| Comercios con `wheelchair` | 141 de 4.053 (3,5 %) |
+| Curados | 15 (0 verificados): 5 Unimarc + 3 Sodimac (regla por marca), Mallplaza Los Dominicos, 6 dependencias municipales de Providencia |
+| Safepoints | 476 (9 con protocolo) |
+| Estado de Metro | 33 estaciones, 123 ascensores en las fichas (3 fuera de servicio al 2026-12-06) |
 | Paradas accesibles | 34 de 728 (4,7 %): las 33 estaciones de Metro y una parada de bus |
 | Pendiente | 42,6 % de los tramos con dato (DEM en tramos ≥ 30 m, si no `incline`); p95 11,8 % |
 
@@ -119,6 +166,62 @@ Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"
 ## Migraciones y carga
 
 - Las migraciones están en `migrations/` y se aplican con `apply_migration` (MCP). La versión remota es la hora en que se aplicó, no el prefijo del archivo.
+- Jobs periódicos (`clave_y_jobs`): `pg_cron` + `pg_net` llaman a Edge Functions con el header `x-cron-token` (secreto de Vault `cron_token`, generado en SQL; nadie lo ve). Para programar uno, en una migración: `select programar_job('<nombre>', '<cron>', '<funcion>')`. La Edge Function valida el header con `cron_token_valido(token)` usando la service role. Ninguna de las dos es llamable con `anon`/`authenticated`.
 - `esquema_grants` se aplicó aparte; su SQL está al final de `20261205000001_esquema.sql`.
+- Carga curada: `etl/data/lugares_curados.json` (formato en `etl/rovalia_etl/curados.py`). Para marcar un dato como verificado, cambia `estado` a `"verificado"` con `verificado_en` (`YYYY-MM-DD`) y recarga.
 - Recargar los datos: `cd etl && .venv/Scripts/python -m rovalia_etl.main`, o con `--sin-red` para usar solo `etl/cache/`. La escritura va en una sola transacción: si falla, queda la carga anterior.
 - Tests: `cd etl && .venv/Scripts/python -m pytest`. Corren contra la base real: los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`.
+
+## Calificaciones
+
+Lo que la gente cuenta de un lugar (spec §6.3). Se guardan por `clave` de lugar (no por `id`), en `calificaciones`, y la recarga del ETL no las toca. Si un lugar desaparece de la carga, sus calificaciones quedan pero no se muestran.
+
+Para calificar o reportar hay que iniciar sesión con Supabase Auth (la misma cuenta de la red de ayuda): el cliente de Supabase manda el JWT y `auth.uid()` identifica a la persona. Leer el resumen es público. `anon` no lee la tabla; cada persona autenticada solo ve, edita y borra sus propias filas (RLS) y no puede escribir `reportes`, `oculta`, `usuario_id` ni `creado_en`.
+
+### `calificar(clave, entrada_silla, bano_accesible, protocolo_crisis, ruido, comentario) → jsonb`
+
+Guarda la calificación propia: una por persona y lugar, la nueva reemplaza a la anterior. Respuestas `si | no | no_se` (o `null`), `ruido` 1–3 (o `null`), `comentario` opcional, máx. 500 caracteres. Se califican comercios, safepoints y curados; ascensores, paradas y bancas no.
+
+```js
+await supabase.rpc('calificar', {clave: 'osm:node/123', entrada_silla: 'si', bano_accesible: 'no_se',
+                                 protocolo_crisis: 'no', ruido: 2, comentario: 'Rampa por el costado'})
+// → {"id": 7, "clave": "osm:node/123", "entrada_silla": "si", ..., "creado_en": "...", "oculta": false}
+```
+
+Errores: `no_autenticado` (sin sesión), `clave_desconocida` (la clave no está en `lugares` o es ascensor/parada/banca); un valor fuera de rango da error de `check`.
+
+### `reportar_calificacion(id) → void`
+
+Reporta una calificación: el botón "reportar" de cada comentario usa el `id` que trae `resumen_calificaciones`. Reportar dos veces la misma no suma. Con 3 reportes la calificación queda `oculta`: su comentario deja de mostrarse hasta revisión manual (`update calificaciones set oculta = false` con service role). Errores: `no_autenticado`, `calificacion_desconocida`.
+
+### `resumen_calificaciones(clave) → jsonb`
+
+Público (`anon`). Nunca dice quién calificó.
+
+```json
+{"n": 5,
+ "entrada_silla": {"si": 4, "no": 1, "no_se": 0},
+ "bano_accesible": {"si": 1, "no": 2, "no_se": 2},
+ "protocolo_crisis": {"si": 0, "no": 0, "no_se": 5},
+ "ruido_medio": 1.8,
+ "comentarios": [{"id": 7, "texto": "Rampa por el costado", "creado_en": "2026-12-06T12:00:00+00:00"}]}
+```
+
+`n` y los conteos incluyen todas las calificaciones vigentes; `comentarios` son los 20 más recientes no ocultos; su `id` es el de la calificación, no el de la persona. Para mostrar: "4 de 5 personas pudieron entrar en silla". Sin calificaciones: `n = 0`, `ruido_medio = null`, `comentarios = []`.
+
+## Etiquetas (clasificador)
+
+### `etiquetas_de_lugar(clave) → jsonb`
+
+Etiquetas inferidas por un modelo (Claude, `claude-haiku-5-5`) a partir de comentarios de Rovalia, `description`/`wheelchair:description` de OSM y, de los lugares curados, su frase propia (`accesibilidad.detalle`) o, si no tienen, la página de su `fuente_url`. El modelo recibe el nombre del lugar e ignora frases sobre otros lugares; una hora silenciosa no lo hace "tranquilo". Solo las de `confianza >= 0.6`. Lista vacía si no hay.
+
+```json
+[{"etiqueta": "rampa", "valor": "si", "evidencia": "Acceso por rampa lateral", "fuente": "osm",
+  "confianza": 0.9, "generado_en": "2026-12-06T04:00:12Z"}]
+```
+
+- `etiqueta ∈ entrada_con_escalon, rampa, bano_accesible, ascensor, ruidoso, tranquilo, sala_calma, personal_capacitado, hora_silenciosa`; `valor ∈ si | no`; `fuente ∈ calificacion | osm | curado`. Una por `(etiqueta, fuente)`.
+- `evidencia` es una frase citada literalmente de un texto de entrada (lo que no se encuentra tal cual se descarta).
+- **Rótulo obligatorio:** muéstralas **aparte** de los datos verificados, rotuladas **"según comentarios"** y con la frase de evidencia. No cambian `accesible_silla` ni los costos de ruta.
+
+**Job.** Edge Function `clasificar` (`verify_jwt = false`, valida `x-cron-token`), jobs `clasificar` (cada 15 min, lugares con comentarios nuevos desde la última pasada) y `clasificar-completo` (04:00 UTC, todos los lugares con texto; body `{"completo": true}` con la sobrecarga `programar_job(nombre, cron, funcion, cuerpo jsonb)`). Sin el secreto `ANTHROPIC_API_KEY` (Supabase → Edge Functions → Secrets) responde `{"omitido": "sin_clave"}` y no hace nada. Funciones internas, solo `service_role`: `textos_a_clasificar(completo)`, `guardar_etiquetas(clave, fuentes, etiquetas, modelo)`, `clasificador_marcar_pasada(hasta)`. La marca de la última pasada vive en `privado.clasificador_estado` (no expuesta).
