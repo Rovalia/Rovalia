@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { crearVoz, elegirVoz } from "../../src/guia/audio";
+import { crearTono, crearVoz, elegirVoz, type Sonido } from "../../src/guia/audio";
 
 class UtteranceFalsa {
   voice: unknown = null;
@@ -33,7 +33,10 @@ beforeEach(() => {
   vi.stubGlobal("speechSynthesis", sintesis);
   vi.stubGlobal("SpeechSynthesisUtterance", UtteranceFalsa);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 const dichas = () => sintesis.speak.mock.calls.map((c) => (c[0] as UtteranceFalsa).text);
 
@@ -87,4 +90,83 @@ test("una frase urgente corta la que se está diciendo", () => {
   voz.decir("Persona al frente, cerca.", true);
   expect(sintesis.cancel).toHaveBeenCalledTimes(1);
   expect(dichas()).toEqual(["Persona al frente, cerca."]);
+});
+
+function sonidoFalso() {
+  return { pulso: vi.fn(), continuo: vi.fn(), silencio: vi.fn(), preparar: vi.fn() } satisfies Sonido;
+}
+
+/** Tono con reloj falso: `Date.now()` avanza con `vi.advanceTimersByTime`. */
+function tonoFalso() {
+  vi.useFakeTimers();
+  const s = sonidoFalso();
+  return { s, tono: crearTono(s, () => Date.now()) };
+}
+
+test("pitido: suena al tiro y luego cada intervalo", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0.2, intervaloMs: 500 });
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+  expect(s.pulso).toHaveBeenLastCalledWith(0.2);
+  vi.advanceTimersByTime(499);
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  expect(s.pulso).toHaveBeenCalledTimes(2);
+});
+
+test("pitido: actualizarlo en cada cuadro no agrega pitidos; el ritmo lo da el intervalo", () => {
+  const { s, tono } = tonoFalso();
+  for (let t = 0; t < 2000; t += 250) {
+    tono.actualizar({ pan: 0, intervaloMs: 900 });
+    vi.advanceTimersByTime(250);
+  }
+  expect(s.pulso).toHaveBeenCalledTimes(3); // 0, 900 y 1800 ms
+});
+
+test("pitido: si se acerca, el próximo pitido se adelanta", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0, intervaloMs: 900 });
+  vi.advanceTimersByTime(250);
+  tono.actualizar({ pan: 0, intervaloMs: 100 }); // ya pasaron más de 100 ms desde el último
+  expect(s.pulso).toHaveBeenCalledTimes(2);
+  vi.advanceTimersByTime(100);
+  expect(s.pulso).toHaveBeenCalledTimes(3);
+});
+
+test("pitido: usa el paneo más reciente", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0.1, intervaloMs: 500 });
+  vi.advanceTimersByTime(250);
+  tono.actualizar({ pan: -0.4, intervaloMs: 500 });
+  vi.advanceTimersByTime(250);
+  expect(s.pulso).toHaveBeenLastCalledWith(-0.4);
+});
+
+test("pitido: intervalo 0 es un tono continuo; al volver a pitidos se corta", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: -0.3, intervaloMs: 0 });
+  expect(s.continuo).toHaveBeenLastCalledWith(-0.3);
+  vi.advanceTimersByTime(1000);
+  expect(s.pulso).not.toHaveBeenCalled();
+  tono.actualizar({ pan: 0, intervaloMs: 300 });
+  expect(s.silencio).toHaveBeenCalledTimes(1);
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+});
+
+test("pitido: null y detener lo callan", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0, intervaloMs: 300 });
+  tono.actualizar(null);
+  vi.advanceTimersByTime(1000);
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+  expect(s.silencio).toHaveBeenCalledTimes(1);
+  tono.actualizar({ pan: 0, intervaloMs: 0 });
+  tono.detener();
+  expect(s.silencio).toHaveBeenCalledTimes(2);
+});
+
+test("pitido: preparar habilita el audio", () => {
+  const { s, tono } = tonoFalso();
+  tono.preparar();
+  expect(s.preparar).toHaveBeenCalledTimes(1);
 });

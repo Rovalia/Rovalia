@@ -1,4 +1,5 @@
-// Voz (síntesis del navegador).
+// Voz (síntesis del navegador) y pitido de proximidad (Web Audio).
+import type { Tono } from "./tipos";
 
 export type Voz = {
   /** `urgente`: corta la frase en curso (obstáculos y avisos); si no, se descarta si ya se está hablando. */
@@ -66,5 +67,140 @@ export function crearVoz(): Voz {
       // Sin lista de voces (todavía) el navegador usa u.lang = es-CL.
       return elegida?.lang ?? "es-CL";
     },
+  };
+}
+
+/** Reproduce el pitido de proximidad. */
+export type ReproductorTono = {
+  /** El tono de este cuadro; null lo calla. Llamarlo en cada cuadro no agrega pitidos: el ritmo lo da `intervaloMs`. */
+  actualizar(t: Tono | null): void;
+  detener(): void;
+  /** Llamar dentro de un gesto del usuario: algunos navegadores solo permiten audio desde ahí. */
+  preparar(): void;
+};
+
+/** Lo que suena, aparte del ritmo (así el ritmo se prueba sin Web Audio). */
+export type Sonido = {
+  pulso(pan: number): void;
+  /** Tono continuo; si ya suena, solo cambia el paneo. */
+  continuo(pan: number): void;
+  /** Corta el tono continuo. */
+  silencio(): void;
+  preparar(): void;
+};
+
+const FRECUENCIA = 880;
+const PULSO_MS = 80;
+const VOLUMEN = 0.3;
+const VOLUMEN_CONTINUO = 0.2;
+
+export function sonidoWebAudio(): Sonido {
+  let ctx: AudioContext | null = null;
+  let continuo: { osc: OscillatorNode; paneo: StereoPannerNode } | null = null;
+
+  const contexto = () => {
+    if (!ctx && typeof AudioContext !== "undefined") ctx = new AudioContext();
+    return ctx;
+  };
+
+  return {
+    preparar() {
+      void contexto()?.resume();
+    },
+    pulso(pan) {
+      const c = contexto();
+      if (!c) return;
+      const osc = c.createOscillator();
+      const gan = c.createGain();
+      const paneo = c.createStereoPanner();
+      osc.frequency.value = FRECUENCIA;
+      paneo.pan.value = pan;
+      const t = c.currentTime;
+      gan.gain.setValueAtTime(0, t);
+      gan.gain.linearRampToValueAtTime(VOLUMEN, t + 0.005);
+      gan.gain.setValueAtTime(VOLUMEN, t + PULSO_MS / 1000 - 0.01);
+      gan.gain.linearRampToValueAtTime(0, t + PULSO_MS / 1000);
+      osc.connect(gan).connect(paneo).connect(c.destination);
+      osc.start(t);
+      osc.stop(t + PULSO_MS / 1000);
+    },
+    continuo(pan) {
+      const c = contexto();
+      if (!c) return;
+      if (continuo) {
+        continuo.paneo.pan.value = pan;
+        return;
+      }
+      const osc = c.createOscillator();
+      const gan = c.createGain();
+      const paneo = c.createStereoPanner();
+      osc.frequency.value = FRECUENCIA;
+      gan.gain.value = VOLUMEN_CONTINUO;
+      paneo.pan.value = pan;
+      osc.connect(gan).connect(paneo).connect(c.destination);
+      osc.start();
+      continuo = { osc, paneo };
+    },
+    silencio() {
+      continuo?.osc.stop();
+      continuo = null;
+    },
+  };
+}
+
+/**
+ * Pitido de proximidad. El próximo pitido se programa desde el último (`ultimoPulso + intervaloMs`):
+ * si el objeto se acerca, se adelanta; si el tono se actualiza en cada cuadro, no se agregan pitidos.
+ */
+export function crearTono(
+  sonido: Sonido = sonidoWebAudio(),
+  ahora: () => number = () => performance.now(),
+): ReproductorTono {
+  let actual: Tono | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let ultimoPulso = -Infinity;
+
+  const cancelar = () => {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  };
+
+  const programar = () => {
+    cancelar();
+    if (!actual || actual.intervaloMs === 0) return;
+    const espera = ultimoPulso + actual.intervaloMs - ahora();
+    if (espera <= 0) pulsar();
+    else timer = setTimeout(pulsar, espera);
+  };
+
+  function pulsar() {
+    timer = null;
+    if (!actual || actual.intervaloMs === 0) return;
+    sonido.pulso(actual.pan);
+    ultimoPulso = ahora();
+    programar();
+  }
+
+  const detener = () => {
+    cancelar();
+    actual = null;
+    sonido.silencio();
+  };
+
+  return {
+    preparar: () => sonido.preparar(),
+    actualizar(t) {
+      if (!t) return detener();
+      const eraContinuo = actual?.intervaloMs === 0;
+      actual = t;
+      if (t.intervaloMs === 0) {
+        cancelar();
+        sonido.continuo(t.pan);
+        return;
+      }
+      if (eraContinuo) sonido.silencio();
+      programar();
+    },
+    detener,
   };
 }
