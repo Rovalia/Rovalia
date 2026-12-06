@@ -412,7 +412,7 @@ Nombre: **"guía por cámara"**, no "lazarillo", porque ya existe una app chilen
 - **Voz: un solo canal (decidido en la revisión).** Si la frase sale por la síntesis del navegador y también por la región `aria-live`, con TalkBack o VoiceOver encendido se oye dos veces y las voces se pisan. El navegador no avisa si hay un lector de pantalla activo, así que lo elige la persona una vez y la app lo recuerda:
   - interruptor **"Usar mi lector de pantalla para los avisos"**, activado por defecto: las frases de guía van solo por una región `aria-live` (con la voz y velocidad que la persona ya usa); el tono sigue por Web Audio;
   - desactivado: las frases van solo por `speechSynthesis` (en español), y la región `aria-live` lleva solo estado y errores;
-  - en los dos modos, los errores y estados van por `aria-live="polite"`; `assertive` queda solo para "Modo sin conexión";
+  - en los dos modos, los errores y estados van por `aria-live="polite"`; `assertive` queda para los avisos de conexión ("Modo sin conexión", "Conexión recuperada") y, con lector, para los obstáculos urgentes, que no pueden esperar su turno (van solo ahí, no también en la región de frases);
   - un test verifica que una frase de guía nunca sale por los dos canales a la vez.
 - **Pantalla:** usa el bloqueo de suspensión (Wake Lock) para que la pantalla no se apague, y un botón grande de pausa. Todo funciona con lector de pantalla.
 
