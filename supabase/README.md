@@ -31,10 +31,10 @@ Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a u
 ```json
 {
   "perfil": "silla",
-  "largo_m": 3324.3,
-  "costo": 9476.5,
-  "ruido_medio": 0.584,
-  "tramos_desconocidos": 94,
+  "largo_m": 3299.7,
+  "costo": 9402.8,
+  "ruido_medio": 0.587,
+  "tramos_desconocidos": 93,
   "geojson": {
     "type": "FeatureCollection",
     "features": [{
