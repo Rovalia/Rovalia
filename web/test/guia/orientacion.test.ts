@@ -239,3 +239,26 @@ test("solo buscando la puerta", () => {
 test("'Pasaste la puerta.' está entre las frases posibles", () => {
   expect(todasLasFrasesPosibles()).toContain("Pasaste la puerta.");
 });
+
+test("si vuelve a ver la puerta mientras 'Pasaste' está pendiente, lo cancela", () => {
+  const g = crearGuia("puerta");
+  const cuadros = [puertaCercaFrente, nada, nada, nada, nada, puertaCercaFrente, puertaCercaFrente, puertaCercaFrente, nada];
+  const dichas = correr(g, cuadros);
+  expect(dichas.map((x) => x.frase)).not.toContain("Pasaste la puerta.");
+});
+
+test("un obstáculo urgente no pierde el 'Pasaste' pendiente: se dice después, dentro de 3 s", () => {
+  const g = crearGuia("puerta");
+  const silla: Deteccion[] = [{ clase: "silla", conf: 0.8, caja: caja(0.5, 0.7) }];
+  const dichas = correr(g, [puertaCercaFrente, nada, nada, nada, silla, silla, ...Array(8).fill(nada)]);
+  expect(dichas).toContainEqual({ t: 1000, frase: "Silla al frente, cerca." });
+  expect(dichas).toContainEqual({ t: 2500, frase: "Pasaste la puerta." });
+});
+
+test("'Pasaste' pendiente vence a los 3 s si no se pudo decir", () => {
+  const g = crearGuia("puerta");
+  const silla: Deteccion[] = [{ clase: "silla", conf: 0.8, caja: caja(0.5, 0.7) }];
+  // pendiente desde t=1000; la silla sigue al frente más de 3 s, así que "Pasaste" vence.
+  const dichas = correr(g, [puertaCercaFrente, nada, nada, nada, ...Array(18).fill(silla), ...Array(8).fill(nada)]);
+  expect(dichas.map((x) => x.frase)).not.toContain("Pasaste la puerta.");
+});

@@ -16,11 +16,15 @@ export const CONFIRMAR_EN = 2;
 export const NO_REPETIR_MS = 3000;
 export const NO_VEO_CADA_MS = 5000;
 export const HUECO_MINIMO_MS = 1500;
-/** "Pasaste la puerta.": cuadros seguidos sin verla, plazo desde la última vez cerca y al frente, etc. */
+/** Frase al cruzar la puerta. */
 export const FRASE_PASASTE = "Pasaste la puerta.";
+/** Cuadros seguidos sin ver la puerta para considerar que se dejó de verla. */
 export const CUADROS_SIN_PUERTA = 4;
+/** Máximo entre la última vez cerca y al frente y el primer cuadro sin verla. */
 export const PASO_PLAZO_MS = 2000;
+/** Cuánto puede quedar pendiente la frase si el hueco mínimo u otra frase la bloquea. */
 export const PASO_PENDIENTE_MS = 3000;
+/** Tras decir "Pasaste", no se dice "No veo la puerta." durante este tiempo. */
 export const SILENCIO_NO_VEO_TRAS_PASO_MS = 5000;
 
 export type Direccion = "a la izquierda" | "al frente" | "a la derecha";
@@ -116,6 +120,7 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
       if (objetivo === "puerta") {
         if (objetivoVisto) {
           sinPuerta = 0;
+          pasoPendienteDesde = null; // la volvió a ver: no la pasó
           if (cercania(objetivoVisto.caja) === "cerca" && direccion(objetivoVisto.caja) === "al frente") {
             puertaCercaEn = ahoraMs;
             armado = true;
