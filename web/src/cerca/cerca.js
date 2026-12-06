@@ -14,7 +14,6 @@ import * as rovalia from "./backend";
 import { agregarMascaraUdd, CENTRO_UDD, direccionesEnCampus, MODO_UDD, opcionesMapaUdd, soloCampus } from "./udd";
 // La clave de la guía anterior (src/guia/viaje.ts), que la guía nueva ya no usa.
 const CLAVE_VIAJE = "cerca.viaje";
-import { guardarTrayecto, guardarUltimoPerfil, trayectoDesdeRuta } from "../trayecto/almacen";
 import {
   cajaParaCapas, describirEstadoMetro, describirPeligro, describirProtocolo, describirResumen, distanciaARuta,
   describirEtapa, distanciaMetros, ErrorRovalia, mensajeDeApoyo, mensajeDeError, PERFILES_RUTA, textoEtiqueta, validarContactos
@@ -941,20 +940,12 @@ function saveTripForGuide() {
   }
 }
 
-// Demo UDD: la guía es la página de demo-salon (doble toque para hablar), tal como la abre su Cerca.
-async function openCameraGuide() {
+// Demo UDD: el visor es campus.html (el del salón, con GPS): lleva el destino que eligió la persona.
+function openCameraGuide() {
   if (!trip) return;
-  try {
-    const trayecto = trayectoDesdeRuta(trip, {
-      origen: trip.origin, origenNombre: trip.originName || "Tu ubicación",
-      destino: trip.destination, destinoNombre: trip.destinationName
-    });
-    guardarUltimoPerfil(trip.perfil);
-    await guardarTrayecto(trayecto);
-    location.href = "guia.html?trayecto=" + encodeURIComponent(trayecto.id);
-  } catch {
-    byId("guide-summary").textContent = "No pude guardar el trayecto en este celular.";
-  }
+  const [lon, lat] = trip.destination;
+  const q = new URLSearchParams({ destino: trip.destinationName, dlat: String(lat), dlon: String(lon), perfil: trip.perfil || "normal" });
+  location.href = "campus.html?" + q;
 }
 
 /** La guía va a pantalla completa; minimizada sigue funcionando (voz, cámara y GPS) mientras se ve el mapa. */

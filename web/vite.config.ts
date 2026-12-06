@@ -23,6 +23,8 @@ export default defineConfig({
         "captura-golpes": resolve(import.meta.dirname, "captura-golpes.html"),
         // Demo del salón de la hackathon (una sola vez): no es parte de la app.
         salon: resolve(import.meta.dirname, "salon.html"),
+        // Demo exterior en el campus UDD: el visor del salón con GPS.
+        campus: resolve(import.meta.dirname, "campus.html"),
       },
       output: {
         // Las librerías grandes van en archivos aparte: cambian poco, así el navegador (y el
