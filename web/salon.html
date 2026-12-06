@@ -48,13 +48,13 @@
         color: #aaa;
         margin: 0;
       }
-      /* La cámara no se ve, pero sigue en la página: con display: none, Safari podría no entregar cuadros. */
+      /* La cámara se ve chica: el presentador confirma que funciona, y Safari entrega cuadros de un video visible. */
       #video {
-        position: fixed;
-        width: 1px;
-        height: 1px;
-        opacity: 0;
-        pointer-events: none;
+        width: 100%;
+        height: 18vh;
+        object-fit: cover;
+        border-radius: 0.5rem;
+        background: #000;
       }
     </style>
   </head>
