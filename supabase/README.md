@@ -13,7 +13,7 @@ const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon,
 - Los `id` de tramos y lugares **cambian en cada carga** del ETL: no los guardes entre sesiones; sirven solo dentro de una respuesta.
 - Los errores "de negocio" vuelven como `200` con `{"error": "..."}`. Los de validación (`perfil_invalido`, `bbox_muy_grande`) vuelven como error de PostgREST (HTTP 400, `error.message` con ese texto).
 - Ruido y aglomeración son **estimados** (`ruido_fuente = 'estimado_tipo_via'`): rotúlalos así.
-- `accesible_silla = 'desconocido'` **no** significa accesible. Hoy es el 96,5 % de los tramos (ver Cobertura).
+- `accesible_silla = 'desconocido'` **no** significa accesible, y `'probable'` tampoco: muéstralos siempre como "sin confirmar", con su conteo (ver Cobertura).
 
 ## `ruta(o_lat, o_lon, d_lat, d_lon, perfil) → jsonb`
 
@@ -21,10 +21,24 @@ const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon,
 
 | Perfil | Costo por tramo |
 |---|---|
-| `silla` | `largo_m` si `'si'`; `largo_m × 3` si `'desconocido'`; excluido si `'no'` |
+| `silla` | `largo_m` si `'si'`; `× 1,2` si `'probable'`; `× 3` si `'desconocido'`; excluido si `'no'`. Además `× 5` si `eje_con_vereda_aparte` |
 | `neuro` | `largo_m × (1 + 2·ruido + 2·aglomeración)` (ruido nulo cuenta 0,2) |
 | `mayor` | `largo_m × (1 + 0,1·pendiente)`, × 1,3 si no hay banca a ≤ 75 m |
 | `normal` | `largo_m` |
+
+**Regla de `accesible_silla`** (spec §7.4.1; la calcula el ETL, en este orden):
+
+| Tramo | Valor |
+|---|---|
+| `highway=steps` | `'no'` (`escalera`) |
+| `wheelchair=no` | `'no'` (`wheelchair_no`) |
+| cruce (`footway=crossing`, o eje con un nodo `highway=crossing`/`crossing=*` en un extremo) con algún rebaje `raised` | `'no'` (`sin_rebaje`) |
+| `wheelchair=yes/limited` | `'si'` |
+| cruce con rebaje `lowered`/`flush` en ambos extremos | `'si'` |
+| vereda (`footway=sidewalk`) que no cae en lo anterior | `'probable'` |
+| todo lo demás | `'desconocido'` |
+
+El rebaje está en un nodo y solo afecta a los tramos que **cruzan**: una vereda que pasa por una esquina con rebaje `raised` sigue siendo transitable. `eje_con_vereda_aparte` marca los ejes de calle con `sidewalk`, `sidewalk:both`, `sidewalk:left` o `sidewalk:right` = `separate`: su vereda ya está dibujada aparte y `silla` la prefiere.
 
 Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a un tramo y un safepoint):
 
@@ -34,6 +48,7 @@ Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a u
   "largo_m": 3299.7,
   "costo": 9402.8,
   "ruido_medio": 0.587,
+  "tramos_probables": 0,
   "tramos_desconocidos": 93,
   "geojson": {
     "type": "FeatureCollection",
@@ -50,6 +65,8 @@ Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a u
 
 - `geojson.features` viene en el orden del recorrido.
 - `ruido_medio` está ponderado por largo; `costo` es la suma del costo del perfil.
+- `tramos_probables` y `tramos_desconocidos`: cuántos tramos de la ruta son `'probable'` y `'desconocido'`, por separado. La tarjeta muestra los dos y nunca los presenta como accesibles.
+- `properties` de cada tramo incluye también `eje_con_vereda_aparte`.
 - `safepoints`: hasta 5 lugares tranquilos (parques, bibliotecas, templos) a ≤ 75 m de algún nodo de la ruta, del más cercano al más lejano. `nombre` puede ser `null` (plazas sin nombre en OSM).
 - Mismo nodo de origen y destino: `largo_m = 0` y `features = []`.
 
@@ -87,7 +104,7 @@ Error: excepción `bbox_muy_grande` si el recuadro mide más de 0,1° en alto o 
 
 Para la vista de quien planifica. FeatureCollection con dos capas, distinguidas por `properties.capa`:
 
-- `capa = 'tramo'` (LineString): tramos con `accesible_silla ∈ ('no','desconocido')`. `properties`: `id, accesible_silla, motivo_no_accesible` (`escalera | sin_rebaje | wheelchair_no | null`).
+- `capa = 'tramo'` (LineString): tramos con `accesible_silla ∈ ('no','desconocido')` (los `'probable'` no aparecen). `properties`: `id, accesible_silla, motivo_no_accesible` (`escalera | sin_rebaje | wheelchair_no | null`).
 - `capa = 'nodo'` (Point): cruces con `kerb = 'raised'`. `properties`: `id, motivo = 'sin_rebaje'`.
 
 Ejemplo real: el mismo recuadro → 2420 features en 0,54 s. Mismo error `bbox_muy_grande`.
@@ -121,4 +138,5 @@ Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"
 - Las migraciones están en `migrations/` y se aplican con `apply_migration` (MCP). La versión remota es la hora en que se aplicó, no el prefijo del archivo.
 - `esquema_grants` se aplicó aparte; su SQL está al final de `20261205000001_esquema.sql`.
 - Recargar los datos: `cd etl && .venv/Scripts/python -m rovalia_etl.main`, o con `--sin-red` para usar solo `etl/cache/`. La escritura va en una sola transacción: si falla, queda la carga anterior.
-- Tests: `cd etl && .venv/Scripts/python -m pytest`. Corren contra la base real: los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`.
+- Base local para los tests (sin tocar el proyecto compartido): `supabase/local/aplicar.sh` recrea la base `rovalia` en un Postgres con PostGIS y pgRouting y aplica `bootstrap.sql` (roles `anon`/`authenticated` y esquema `extensions`, como en Supabase) y todas las migraciones. Variables: `PSQL`, `PGHOST`, `PGPORT`, `PGUSER`. Luego `DATABASE_URL=postgresql://postgres@localhost:<puerto>/rovalia` en el entorno (tiene prioridad sobre `etl/.env`).
+- Tests: `cd etl && .venv/Scripts/python -m pytest`. Corren contra la base de `DATABASE_URL`: los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`.

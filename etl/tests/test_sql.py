@@ -206,3 +206,29 @@ def test_fuera_de_area_gana_a_muy_lejos(db):
     # Un extremo fuera del área y el otro a > 10 km: al usuario le sirve más "fuera del área".
     db.execute("insert into nodos(id,geom) values (-701,%s)", (_pt((LAT0, LON0)),))
     assert ruta_entre(db, (LAT0, LON0), (LAT0, LON0 + 20_000 * M_LON), "normal") == {"error": "fuera_de_area"}
+
+
+# --- Ticket 01: la ruta silla va por las veredas -------------------------------
+# Eje corto (100 m) 'desconocido' con la vereda dibujada aparte; vereda 'probable' de 400 m.
+# Sin el castigo ×5, silla tomaría el eje (300 < 480); con él, la vereda (480 < 1500).
+@par(corto={"accesible_silla": "desconocido", "eje_con_vereda_aparte": True},
+     largo={"accesible_silla": "probable", "largo_m": 400})
+def test_silla_toma_la_vereda_y_normal_el_eje(db, grafo_dos_caminos):
+    silla, normal = ruta(db, "silla"), ruta(db, "normal")
+    assert silla["largo_m"] == pytest.approx(400, rel=0.05)
+    assert silla["tramos_probables"] == 2 and silla["tramos_desconocidos"] == 0
+    assert normal["largo_m"] == pytest.approx(100, rel=0.05)
+    assert normal["tramos_probables"] == 0 and normal["tramos_desconocidos"] == 1
+
+
+def test_rebaje_alto_en_la_esquina_no_corta_la_vereda(db):
+    # Vereda O—E—F (probable) que pasa por la esquina E con rebaje raised; el cruce E—X es 'no'.
+    O, E, F, X = (LAT0, LON0), (LAT0, LON0 + 60 * M_LON), (LAT0, LON0 + 120 * M_LON), (LAT0 - 15 * M_LAT, LON0 + 60 * M_LON)
+    db.execute("insert into nodos(id,geom,kerb) values (-801,%s,null),(-802,%s,'raised'),(-803,%s,null),(-804,%s,'raised')",
+               (_pt(O), _pt(E), _pt(F), _pt(X)))
+    insertar_tramo(db, -801, -801, -802, O, E, 60, {"accesible_silla": "probable"})
+    insertar_tramo(db, -802, -802, -803, E, F, 60, {"accesible_silla": "probable"})
+    insertar_tramo(db, -803, -802, -804, E, X, 15, {"accesible_silla": "no", "motivo_no_accesible": "sin_rebaje"})
+    r = ruta_entre(db, O, F, "silla")
+    assert r["largo_m"] == pytest.approx(120, rel=0.05) and r["tramos_probables"] == 2
+    assert ruta_entre(db, O, X, "silla") == {"error": "sin_ruta"}

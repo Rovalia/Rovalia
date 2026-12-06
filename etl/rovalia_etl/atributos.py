@@ -29,20 +29,40 @@ def _base(highway: str) -> str:
     return highway[:-5] if isinstance(highway, str) and highway.endswith("_link") else highway
 
 
-def accesibilidad_silla(tags: dict, kerb_extremos: list[str | None]) -> tuple[str, str | None]:
-    """Un tramo sin información nunca es accesible: sin datos ⇒ 'desconocido'."""
+CLAVES_SIDEWALK = ("sidewalk", "sidewalk:both", "sidewalk:left", "sidewalk:right")
+
+
+def eje_con_vereda_aparte(tags: dict) -> bool:
+    """Eje de calle cuya vereda ya está dibujada aparte (sidewalk[:both|left|right]=separate)."""
+    if not es_vehicular(tags.get("highway")):
+        return False
+    return any("separate" in como_lista(tags.get(c)) for c in CLAVES_SIDEWALK)
+
+
+def es_cruce(tags: dict, cruce_extremos=()) -> bool:
+    """Cruce: footway=crossing, o eje de calle con un nodo highway=crossing en un extremo."""
+    return "crossing" in como_lista(tags.get("footway")) or (es_vehicular(tags.get("highway")) and any(cruce_extremos))
+
+
+def accesibilidad_silla(tags: dict, kerb_extremos: list[str | None],
+                        cruce_extremos: list[bool] = ()) -> tuple[str, str | None]:
+    """Regla de spec §7.4.1, en orden. El rebaje está en un nodo y solo afecta a los tramos que cruzan.
+    Un tramo sin información nunca es accesible: sin datos ⇒ 'desconocido' (o 'probable' si es vereda)."""
     highway = como_lista(tags.get("highway"))
     wheelchair = como_lista(tags.get("wheelchair"))
+    cruce = es_cruce(tags, cruce_extremos)
     if "steps" in highway:
         return "no", "escalera"
     if "no" in wheelchair:
         return "no", "wheelchair_no"
-    if "raised" in kerb_extremos:
+    if cruce and "raised" in kerb_extremos:
         return "no", "sin_rebaje"
     if any(w in ("yes", "limited") for w in wheelchair):
         return "si", None
-    if len(kerb_extremos) == 2 and all(k in ("lowered", "flush") for k in kerb_extremos):
+    if cruce and len(kerb_extremos) == 2 and all(k in ("lowered", "flush") for k in kerb_extremos):
         return "si", None
+    if "sidewalk" in como_lista(tags.get("footway")):
+        return "probable", None
     return "desconocido", None
 
 

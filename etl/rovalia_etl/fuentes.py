@@ -14,8 +14,10 @@ from .config import BBOX
 log = logging.getLogger(__name__)
 
 # Deben estar puestas antes de cualquier descarga.
-ETIQUETAS_NODO = ["kerb", "crossing", "traffic_signals:sound", "tactile_paving"]
-for _t in ["footway", "wheelchair", "incline", "surface", "sidewalk"]:
+ETIQUETAS_NODO = ["kerb", "crossing", "traffic_signals", "traffic_signals:sound",
+                  "traffic_signals:vibration", "button_operated", "tactile_paving"]
+for _t in ["footway", "wheelchair", "incline", "surface",
+           "sidewalk", "sidewalk:both", "sidewalk:left", "sidewalk:right", "handrail"]:
     if _t not in ox.settings.useful_tags_way:
         ox.settings.useful_tags_way = list(ox.settings.useful_tags_way) + [_t]
 for _t in ETIQUETAS_NODO:

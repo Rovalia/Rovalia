@@ -34,11 +34,29 @@ def test_escalera_y_sin_nulos(mini_red):
     assert len(t) == len(tramos)
 
 
-def test_kerb_de_los_extremos(mini_red):
+def test_rebaje_alto_en_la_esquina_solo_bloquea_el_cruce(mini_red):
     nodos, tramos = mini_red
-    nodos.loc[nodos.id == 5, "kerb"] = "raised"
+    nodos.loc[nodos.id == 3, "kerb"] = "raised"   # nodo 3: une la vereda 2 con el cruce 3
     t = calcular_atributos(nodos, tramos, VACIO, VACIO)
-    assert tuple(por_id(t, 4)[["accesible_silla", "motivo_no_accesible"]]) == ("no", "sin_rebaje")
+    assert tuple(por_id(t, 3)[["accesible_silla", "motivo_no_accesible"]]) == ("no", "sin_rebaje")
+    assert por_id(t, 2)["accesible_silla"] == "probable"
+
+
+def test_eje_con_nodo_de_cruce(mini_red):
+    nodos, tramos = mini_red
+    nodos["cruce"] = nodos["id"] == 1
+    nodos.loc[nodos.id == 1, "kerb"] = "raised"
+    t = calcular_atributos(nodos, tramos, VACIO, VACIO)
+    assert tuple(por_id(t, 1)[["accesible_silla", "motivo_no_accesible"]]) == ("no", "sin_rebaje")
+
+
+def test_eje_con_vereda_aparte(mini_red):
+    nodos, tramos = mini_red
+    tramos["sidewalk:both"] = [None] * len(tramos)
+    tramos.loc[tramos.id == 1, "sidewalk:both"] = "separate"
+    t = calcular_atributos(nodos, tramos, VACIO, VACIO)
+    assert bool(por_id(t, 1)["eje_con_vereda_aparte"]) is True
+    assert not t.set_index("id").drop(index=1)["eje_con_vereda_aparte"].any()
 
 
 def test_aglomeracion(mini_red):
@@ -101,3 +119,16 @@ def test_pendiente_con_dem_solo_en_tramos_largos_y_con_tope(tmp_path):
     g = agregar_pendiente(g, ruta)
     assert g.edges[1, 2, 0]["pendiente_pct"] == 25          # 54 % real → tope 25
     assert g.edges[1, 3, 0]["pendiente_pct"] == 5.0         # corto: incline, no el DEM
+
+
+def test_red_a_gdfs_conserva_sidewalk_y_cruce():
+    x1, y1 = a_lonlat(0, 0)
+    x2, y2 = a_lonlat(100, 0)
+    g = grafo([(10, 20, dict(length=100.0, osmid=1, highway="residential", **{"sidewalk:left": "separate"}))],
+              {10: (x1, y1, {"highway": "crossing"}), 20: (x2, y2, {"crossing": "uncontrolled"})})
+    nodos, tramos = red_a_gdfs(g)
+    n = nodos.set_index("id")
+    assert bool(n.loc[10, "cruce"]) and bool(n.loc[20, "cruce"])
+    assert tramos.iloc[0]["sidewalk:left"] == "separate"
+    t = calcular_atributos(nodos, tramos, VACIO, VACIO)
+    assert bool(t.iloc[0]["eje_con_vereda_aparte"])

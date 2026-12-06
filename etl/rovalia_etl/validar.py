@@ -8,7 +8,7 @@ import pandas as pd
 from .config import BBOX
 
 MARGEN_BBOX = 0.01
-DOMINIO_SILLA = {"si", "no", "desconocido"}
+DOMINIO_SILLA = {"si", "probable", "no", "desconocido"}
 
 
 def componente_principal(nodos: gpd.GeoDataFrame, tramos: gpd.GeoDataFrame) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:

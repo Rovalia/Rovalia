@@ -53,9 +53,10 @@ def insertar_tramo(db, id_, s, t, ps, pt, largo_m, attrs):
     a = {**BASE_TRAMO, **attrs}
     db.execute(
         "insert into tramos(id,source,target,geom,largo_m,pendiente_pct,ruido,ruido_fuente,aglomeracion,"
-        "accesible_silla,motivo_no_accesible,banca_cerca) values (%s,%s,%s,%s,%s,%s,%s,'estimado_tipo_via',%s,%s,%s,%s)",
+        "accesible_silla,motivo_no_accesible,banca_cerca,eje_con_vereda_aparte) "
+        "values (%s,%s,%s,%s,%s,%s,%s,'estimado_tipo_via',%s,%s,%s,%s,%s)",
         (id_, s, t, _ln(ps, pt), largo_m, a["pendiente_pct"], a["ruido"], a["aglomeracion"],
-         a["accesible_silla"], a.get("motivo_no_accesible"), a["banca_cerca"]),
+         a["accesible_silla"], a.get("motivo_no_accesible"), a["banca_cerca"], a.get("eje_con_vereda_aparte", False)),
     )
 
 

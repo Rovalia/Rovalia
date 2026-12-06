@@ -41,6 +41,7 @@ def datos_chicos():
         "ruido_fuente": ["estimado_tipo_via"] * 3, "aglomeracion": [0.0, 0.5, 1.0],
         "accesible_silla": ["si", "desconocido", "no"], "motivo_no_accesible": [None, None, "escalera"],
         "banca_cerca": [True, False, False], "osm_id": [10, None, 12],
+        "eje_con_vereda_aparte": [False, True, False],
         "highway": ["footway", ["primary", "secondary"], "steps"],  # columnas extra: no se cargan
     }, geometry=[LineString([a_lonlat(*pos[s]), a_lonlat(*pos[t])]) for s, t in pares], crs="EPSG:4326").rename_geometry("geom")
     lugares = gpd.GeoDataFrame({
@@ -69,6 +70,7 @@ def test_cargar_escribe_y_cuenta(conn_test, datos_chicos):
     assert contar(conn_test, "tramos") == 3
     fila = conn_test.execute("select pendiente_pct, osm_id, ST_AsText(geom) from rovalia_test.tramos where id = 2").fetchone()
     assert fila[0] == 3.5 and fila[1] is None and fila[2].startswith("LINESTRING")
+    assert conn_test.execute("select eje_con_vereda_aparte from rovalia_test.tramos where id = 2").fetchone()[0] is True
     assert conn_test.execute("select atributos from rovalia_test.lugares where id = 2").fetchone()[0] == {"x": [1, 2]}
 
 

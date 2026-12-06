@@ -1,4 +1,4 @@
-from rovalia_etl.atributos import accesibilidad_silla, parse_incline, ruido_por_via
+from rovalia_etl.atributos import accesibilidad_silla, eje_con_vereda_aparte, parse_incline, ruido_por_via
 
 
 def test_escalera():
@@ -13,12 +13,13 @@ def test_wheelchair_no():
     assert accesibilidad_silla({"highway": "footway", "wheelchair": "no"}, [None, None]) == ("no", "wheelchair_no")
 
 
-def test_kerb_raised():
-    assert accesibilidad_silla({"highway": "footway"}, ["raised", "lowered"]) == ("no", "sin_rebaje")
+def test_kerb_raised_en_un_footway_que_no_cruza_no_lo_bloquea():
+    assert accesibilidad_silla({"highway": "footway"}, ["raised", "lowered"]) == ("desconocido", None)
 
 
-def test_rebajes_ambos():
-    assert accesibilidad_silla({"highway": "footway"}, ["lowered", "flush"]) == ("si", None)
+def test_cruce_con_rebajes_en_ambos_extremos():
+    assert accesibilidad_silla({"highway": "footway", "footway": "crossing"}, ["lowered", "flush"]) == ("si", None)
+    assert accesibilidad_silla({"highway": "footway"}, ["lowered", "flush"]) == ("desconocido", None)
 
 
 def test_wheelchair_yes():
@@ -38,3 +39,31 @@ def test_ruido():
 def test_incline():
     assert (parse_incline("8%"), parse_incline("-5%"), parse_incline("up"), parse_incline(None)) == (8.0, 5.0, None, None)
     assert parse_incline("4.5 %") == 4.5
+
+
+# --- Ticket 01: vereda probable; el rebaje solo afecta a los cruces ----------
+def test_vereda_sin_datos_es_probable():
+    assert accesibilidad_silla({"highway": "footway", "footway": "sidewalk"}, [None, None]) == ("probable", None)
+
+
+def test_rebaje_alto_no_bloquea_la_vereda():
+    assert accesibilidad_silla({"highway": "footway", "footway": "sidewalk"}, ["raised", None]) == ("probable", None)
+
+
+def test_cruce_con_rebaje_alto_es_no():
+    assert accesibilidad_silla({"highway": "footway", "footway": "crossing"}, ["raised", "lowered"]) == ("no", "sin_rebaje")
+
+
+def test_eje_con_nodo_de_cruce_y_rebaje_alto_es_no():
+    tags = {"highway": "residential"}
+    assert accesibilidad_silla(tags, ["raised", None], cruce_extremos=[True, False]) == ("no", "sin_rebaje")
+    assert accesibilidad_silla(tags, ["raised", None], cruce_extremos=[False, False]) == ("desconocido", None)
+
+
+def test_eje_con_vereda_aparte_reconoce_las_variantes():
+    for clave in ("sidewalk", "sidewalk:both", "sidewalk:left", "sidewalk:right"):
+        assert eje_con_vereda_aparte({"highway": "residential", clave: "separate"}), clave
+    assert eje_con_vereda_aparte({"highway": "primary", "sidewalk": ["both", "separate"]})
+    assert not eje_con_vereda_aparte({"highway": "residential", "sidewalk": "both"})
+    assert not eje_con_vereda_aparte({"highway": "residential"})
+    assert not eje_con_vereda_aparte({"highway": "footway", "sidewalk": "separate"})  # no es eje
