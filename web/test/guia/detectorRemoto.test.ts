@@ -164,11 +164,19 @@ function almacenFalso(): Storage {
   };
 }
 
-test("urlServidor lee ?servidor=, lo guarda y luego usa el guardado", () => {
+test("urlServidor usa ?servidor= solo en esa visita y no lo guarda", () => {
   const almacen = almacenFalso();
   const conParam = { search: "?servidor=wss://x.trycloudflare.com/ws" } as Location;
   expect(urlServidor(conParam, almacen)).toBe("wss://x.trycloudflare.com/ws");
-  expect(urlServidor({ search: "" } as Location, almacen)).toBe("wss://x.trycloudflare.com/ws");
+  expect(almacen.getItem("rovalia.servidor")).toBeNull();
+  expect(urlServidor({ search: "" } as Location, almacen)).toBeNull();
+});
+
+test("urlServidor ignora y borra un servidor guardado por versiones anteriores", () => {
+  const almacen = almacenFalso();
+  almacen.setItem("rovalia.servidor", "wss://viejo.trycloudflare.com/ws");
+  expect(urlServidor({ search: "" } as Location, almacen)).toBeNull();
+  expect(almacen.getItem("rovalia.servidor")).toBeNull();
 });
 
 test("urlServidor rechaza servidores que no son de confianza y no los guarda", () => {
@@ -188,14 +196,6 @@ test("urlServidor rechaza servidores que no son de confianza y no los guarda", (
   expect(almacen.length).toBe(0);
 });
 
-test("urlServidor con una mala en la URL usa la guardada (buena)", () => {
-  const almacen = almacenFalso();
-  urlServidor({ search: "?servidor=wss://bueno.trycloudflare.com/ws" } as Location, almacen);
-  expect(urlServidor({ search: "?servidor=wss://atacante.example.com/ws" } as Location, almacen)).toBe(
-    "wss://bueno.trycloudflare.com/ws",
-  );
-});
-
 test("urlServidor acepta localhost (desarrollo)", () => {
   expect(urlServidor({ search: "?servidor=ws://localhost:8000/ws" } as Location, almacenFalso())).toBe(
     "ws://localhost:8000/ws",
@@ -203,12 +203,6 @@ test("urlServidor acepta localhost (desarrollo)", () => {
   expect(urlServidor({ search: "?servidor=wss://127.0.0.1:8000/ws" } as Location, almacenFalso())).toBe(
     "wss://127.0.0.1:8000/ws",
   );
-});
-
-test("urlServidor ignora un valor guardado que no es de confianza", () => {
-  const almacen = almacenFalso();
-  almacen.setItem("rovalia.servidor", "wss://atacante.example.com/ws");
-  expect(urlServidor({ search: "" } as Location, almacen)).toBeNull();
 });
 
 test("servidorPermitido", () => {
