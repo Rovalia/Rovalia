@@ -79,21 +79,21 @@ type Pedido =
   | { tipo: "no_entendi" };
 ```
 
-**Normalización:** minúsculas, sin tildes, sin signos ni "por favor". Las palabras se buscan enteras.
+**Normalización:** minúsculas, sin tildes, sin signos ni "por favor" / "porfa", y sin un "Rovalia" al comienzo ("Rovalia, pausa"). Las palabras se buscan enteras.
 
-**Orden de las reglas.** Los lugares se revisan antes que "pausa", para que "lugar de pausa" no se tome como "pausa".
+**Orden de las reglas.** "Cuánto falta" y "repite" van primero, para que "¿cuánto falta para la parada?" no se tome como ir a la parada ni "repite lo del baño" como ir al baño. Después, los lugares, antes que "pausa", para que "lugar de pausa" no se tome como "pausa".
 
-1. **Lugar de pausa:** "punto de silencio", "lugar de pausa", "lugar tranquilo", "lugar de calma", "sala de calma", "silencio", "safepoint".
-2. **Baño:** "baño", "bano", "baños".
-3. **Ascensor:** "ascensor", "elevador".
-4. **Banca:** "banca", "asiento", "sentarme".
-5. **Parada:** "parada", "paradero", "micro", "bus".
+1. **Cuánto falta:** "cuanto falta", "cuanto me falta", "cuanto queda", "cuanto me queda", "cuantos metros", "falta mucho".
+2. **Repite:** "repite", "repitelo", "repetir", "que dijiste", "otra vez".
+3. **Lugar de pausa:** "punto de silencio", "lugar de silencio", "zona de silencio", "lugar de pausa", "lugar tranquilo", "lugar de calma", "sala de calma", "safepoint". "Silencio" a secas no es un lugar: es la pausa de la guía (regla 8).
+4. **Baño:** "baño", "bano", "baños".
+5. **Ascensor:** "ascensor", "elevador".
+6. **Banca:** "banca", "asiento", "sentarme".
+7. **Parada:** "parada", "paradero", "micro", "bus".
 
-Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde hay", o solo "un baño").
+Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde hay", o solo "un baño").
 
-6. **Cuánto falta:** "cuanto falta", "cuanto queda", "cuantos metros", "falta mucho".
-7. **Repite:** "repite", "repetir", "que dijiste", "otra vez".
-8. **Pausa:** el texto es solo "pausa", "pausar", "detente", "para" o "alto", con o sin "la guia".
+8. **Pausa:** el texto es solo "pausa", "pausar", "detente", "detén", "detenla", "para", "alto" o "silencio", con o sin "la guia".
 9. **Sigue:** el texto es solo "sigue", "seguir", "continua", "continuar" o "reanuda", con o sin "la guia".
 10. **Si no:** `no_entendi`.
 
@@ -192,6 +192,9 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
   - "lugar de pausa" es `ir/pausa`;
   - "pausa" es `pausa`;
   - "pausa la guía" es `pausa`;
+  - "silencio" y "detén la guía" son `pausa`; "punto de silencio" es `ir/pausa`;
+  - "¿cuánto falta para la parada?" es `cuanto_falta` y "repite lo del baño" es `repite`;
+  - "porfa" y un "Rovalia" al comienzo no cambian el pedido;
   - "quiero sentarme" es `ir/banca`;
   - con alternativas, gana la primera entendida;
   - lo desconocido da `no_entendi`.

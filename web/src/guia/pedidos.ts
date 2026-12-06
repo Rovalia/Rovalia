@@ -7,21 +7,28 @@ export type Pedido =
   | { tipo: "cuanto_falta" | "repite" | "pausa" | "sigue" }
   | { tipo: "no_entendi" };
 
-/** Minúsculas, sin tildes (la ñ queda "n"), sin signos ni "por favor", con un espacio entre palabras. */
+/**
+ * Minúsculas, sin tildes (la ñ queda "n"), sin signos ni "por favor" / "porfa", sin un "Rovalia" al comienzo, con un
+ * espacio entre palabras.
+ */
 export function normalizar(texto: string): string {
   return texto
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\bpor favor\b/g, " ")
+    .replace(/\b(por favor|porfa)\b/g, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(/^rovalia\b\s*/, "");
 }
 
-/** Los lugares van antes que "pausa": "lugar de pausa" es un lugar, no la pausa de la guía. */
+/**
+ * Los lugares van antes que "pausa": "lugar de pausa" es un lugar, no la pausa de la guía. "Silencio" a secas es la
+ * pausa de la guía; "punto de silencio" es un lugar.
+ */
 const LUGARES: [LugarPedido, string[]][] = [
-  ["pausa", ["punto de silencio", "lugar de pausa", "lugar tranquilo", "lugar de calma", "sala de calma", "silencio", "safepoint", "safe point"]],
+  ["pausa", ["punto de silencio", "lugar de silencio", "zona de silencio", "lugar de pausa", "lugar tranquilo", "lugar de calma", "sala de calma", "safepoint", "safe point"]],
   ["bano", ["bano", "banos"]],
   ["ascensor", ["ascensor", "ascensores", "elevador", "elevadores"]],
   ["banca", ["banca", "bancas", "asiento", "asientos", "sentarme"]],
@@ -29,7 +36,7 @@ const LUGARES: [LugarPedido, string[]][] = [
 ];
 const CUANTO = ["cuanto falta", "cuanto me falta", "cuanto queda", "cuanto me queda", "cuantos metros", "falta mucho"];
 const REPITE = ["repite", "repitelo", "repetir", "que dijiste", "otra vez"];
-const PAUSA = ["pausa", "pausar", "detente", "para", "alto"];
+const PAUSA = ["pausa", "pausar", "detente", "deten", "detenla", "para", "alto", "silencio"];
 const SIGUE = ["sigue", "seguir", "continua", "continuar", "reanuda"];
 
 /** La frase aparece con palabras enteras. */
@@ -38,11 +45,12 @@ const tiene = (texto: string, frase: string) => ` ${texto} `.includes(` ${frase}
 function entenderUno(texto: string): Pedido {
   const t = normalizar(texto);
   if (!t) return { tipo: "no_entendi" };
+  // "Cuánto falta" y "repite" antes que los lugares: "¿cuánto falta para la parada?", "repite lo del baño".
+  if (CUANTO.some((f) => tiene(t, f))) return { tipo: "cuanto_falta" };
+  if (REPITE.some((f) => tiene(t, f))) return { tipo: "repite" };
   for (const [lugar, frases] of LUGARES) {
     if (frases.some((f) => tiene(t, f))) return { tipo: "ir", lugar };
   }
-  if (CUANTO.some((f) => tiene(t, f))) return { tipo: "cuanto_falta" };
-  if (REPITE.some((f) => tiene(t, f))) return { tipo: "repite" };
   // "Pausa" y "sigue" solo si es todo lo que se dijo, con o sin "la guía".
   const solo = t.replace(/\b(la )?guia\b/g, " ").replace(/\s+/g, " ").trim();
   if (PAUSA.includes(solo)) return { tipo: "pausa" };

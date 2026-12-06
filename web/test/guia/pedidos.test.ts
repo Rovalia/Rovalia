@@ -14,6 +14,12 @@ test("normalizar: minúsculas, sin tildes, sin signos ni 'por favor'", () => {
   expect(normalizar("  Llévame   al punto de silencio. ")).toBe("llevame al punto de silencio");
 });
 
+test("normalizar: sin 'porfa' y sin un 'Rovalia' al comienzo", () => {
+  expect(normalizar("Pausa, porfa")).toBe("pausa");
+  expect(normalizar("Rovalia, ¿cuánto falta?")).toBe("cuanto falta");
+  expect(normalizar("llévame a Rovalia")).toBe("llevame a rovalia");
+});
+
 test.each<[string, Pedido]>([
   ["Llévame al punto de silencio más cercano", ir("pausa")],
   ["llevame al punto de silencio mas cercano", ir("pausa")],
@@ -21,7 +27,7 @@ test.each<[string, Pedido]>([
   ["lugar de pausa", ir("pausa")],
   ["necesito un lugar tranquilo", ir("pausa")],
   ["¿Dónde hay una sala de calma?", ir("pausa")],
-  ["silencio", ir("pausa")],
+  ["llévame a un lugar de silencio", ir("pausa")],
   ["llévame a un safepoint", ir("pausa")],
   ["¿Dónde hay un baño?", ir("bano")],
   ["BAÑO", ir("bano")],
@@ -49,6 +55,18 @@ test.each<[string, Pedido]>([
   ["sigue", sigue],
   ["continúa la guía", sigue],
   ["reanuda", sigue],
+  ["¿Cuánto falta para la parada?", cuanto],
+  ["¿falta mucho para el baño?", cuanto],
+  ["repite lo del baño", repite],
+  ["Silencio", pausa],
+  ["silencio la guía", pausa],
+  ["detén la guía", pausa],
+  ["detenla", pausa],
+  ["pausa porfa", pausa],
+  ["un baño porfa", ir("bano")],
+  ["Rovalia, pausa", pausa],
+  ["Rovalia llévame al baño", ir("bano")],
+  ["quiero silencio", nada],
   ["hola cómo estás", nada],
   ["", nada],
 ])("%s", (texto, esperado) => {
