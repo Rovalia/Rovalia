@@ -8,7 +8,7 @@ import { crearLinea, diferencia, distanciaM, girosDe, proyectar, rumboEntre, uni
 
 /** Lecturas con precisión peor que esto se ignoran. */
 export const PRECISION_MAX_M = 25;
-/** Sin una lectura buena por este tiempo: "Perdí la señal de ubicación.". */
+/** Sin una lectura buena por este tiempo: "Perdí la señal de ubicación." (o "Buscando tu ubicación." si nunca hubo una). */
 export const SIN_SENAL_MS = 15_000;
 /** Faltando esto o menos para un giro (y más que EN_GIRO_M): "En 30 metros, la ruta dobla…". */
 export const AVISO_GIRO_M = 30;
@@ -52,6 +52,7 @@ export function redondearMetros(m: number): number {
 export const FRASE_VOLVISTE = "Volviste a la ruta.";
 export const FRASE_SIN_SENAL = "Perdí la señal de ubicación.";
 export const FRASE_CON_SENAL = "Ubicación de nuevo.";
+export const FRASE_BUSCANDO = "Buscando tu ubicación.";
 
 /** Dónde queda `rumboHacia` visto desde quien mira hacia `rumboPersona`. */
 export function ladoRelativo(rumboPersona: number, rumboHacia: number): string {
@@ -84,6 +85,7 @@ export function todasLasFrasesNav(): string[] {
     FRASE_VOLVISTE,
     FRASE_SIN_SENAL,
     FRASE_CON_SENAL,
+    FRASE_BUSCANDO,
   ];
 }
 
@@ -97,7 +99,7 @@ type Pendiente =
   | { r: "ruta"; que: "alejada" | "volviste" }
   | { r: "giro"; k: number }
   | { r: "aviso"; k: number }
-  | { r: "senal"; que: "sin" | "con" };
+  | { r: "senal"; que: "sin" | "con" | "buscando" };
 
 export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean } = {}) {
   const linea = crearLinea(unirTramos(t.tramos, t.origen));
@@ -112,6 +114,8 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
   let iniciado = false;
   let llego = false;
   let ultimaBuenaEn = -Infinity;
+  let empezoEn: number | null = null;
+  let buscandoDicho = false;
   let senalPerdida = false;
   let lejosSeguidas = 0;
   let alejadaDesde: number | null = null;
@@ -143,6 +147,7 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
         return alejadaDesde === null && !dichoEnGiro[x.k] && falta > EN_GIRO_M ? fraseAviso(falta, giros[x.k].lado) : null;
       }
       case "senal":
+        if (x.que === "buscando") return Number.isFinite(ultimaBuenaEn) ? null : FRASE_BUSCANDO;
         return x.que === "sin" ? (senalPerdida ? FRASE_SIN_SENAL : null) : senalPerdida ? null : FRASE_CON_SENAL;
     }
   }
@@ -181,7 +186,12 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
      */
     decidir(lectura: Lectura | null, ahoraMs: number, puedeHablar = true): MensajeNav {
       if (llego) return responder(ahoraMs, puedeHablar);
+      empezoEn ??= ahoraMs;
       if (!lectura || lectura.precisionM > PRECISION_MAX_M) {
+        if (!Number.isFinite(ultimaBuenaEn) && !buscandoDicho && ahoraMs - empezoEn >= SIN_SENAL_MS) {
+          buscandoDicho = true;
+          cola.set("senal", { r: "senal", que: "buscando" });
+        }
         if (Number.isFinite(ultimaBuenaEn) && !senalPerdida && ahoraMs - ultimaBuenaEn >= SIN_SENAL_MS) {
           senalPerdida = true;
           cola.set("senal", { r: "senal", que: "sin" });

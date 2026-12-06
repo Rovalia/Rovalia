@@ -288,3 +288,23 @@ test("estado: alejada desde, llegada y señal perdida", () => {
   nav.decidir(lectura(p(84, 103)), 20000);
   expect(nav.estado()).toEqual({ alejadaDesde: null, llegada: true, senalPerdida: false });
 });
+
+// Hallazgo 7: si nunca llega una lectura buena, no se queda callada.
+test("buscando tu ubicación: una vez, si a los 15 s de empezar no llegó ninguna lectura buena", () => {
+  const nav = crearNavegacion(L);
+  const dichas: { t: number; frase: string }[] = [];
+  for (const t of rango(0, 40000, 250)) {
+    const l = t % 1000 === 0 ? lectura(p(0, 0), { precisionM: 60 }) : null; // solo lecturas imprecisas
+    const frase = nav.decidir(l, t).frase;
+    if (frase) dichas.push({ t, frase });
+  }
+  expect(dichas).toEqual([{ t: 15000, frase: "Buscando tu ubicación." }]);
+  expect(nav.decidir(lectura(p(0, 0)), 41000).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
+});
+
+test("buscando tu ubicación no se dice si la primera lectura buena llega a tiempo", () => {
+  const nav = crearNavegacion(L);
+  nav.decidir(null, 0);
+  expect(nav.decidir(lectura(p(0, 0)), 14000).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
+  for (const t of rango(14250, 20000, 250)) expect(nav.decidir(null, t).frase).toBeNull();
+});

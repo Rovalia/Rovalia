@@ -92,6 +92,7 @@ Igual que `orientacion.ts`, describe y nunca ordena.
 
 - **Lecturas imprecisas:** se ignoran las de precisión peor que **25 m** (`PRECISION_MAX_M`). No mueven la posición ni cuentan para nada.
 - **Sin buenas lecturas:**
+  - **Nunca llegó una buena:** si a los **15 s** de empezar no llegó ninguna lectura buena, se dice una vez "Buscando tu ubicación.". La primera buena dice el inicio, como siempre.
   - **Señal perdida:** si pasan **15 s** sin una lectura buena después de haber tenido alguna, se dice una vez "Perdí la señal de ubicación.".
   - **Señal recuperada:** con la siguiente lectura buena se dice "Ubicación de nuevo.".
 - **Posición:** el avance sobre la ruta nunca retrocede más de 10 m entre lecturas (§4).
@@ -101,6 +102,7 @@ Igual que `orientacion.ts`, describe y nunca ordena.
 | Cuándo | Frase |
 |---|---|
 | Primera lectura buena | "Ruta de 850 metros hasta Biblioteca de Providencia." |
+| **15 s** sin ninguna lectura buena desde que empezó (`SIN_SENAL_MS`) | "Buscando tu ubicación." (una vez) |
 | Faltan entre **30 y 12 m** para un giro (`AVISO_GIRO_M`) | "En 30 metros, la ruta dobla a la derecha." (la distancia se redondea a 5 m) |
 | Faltan **12 m o menos** para el giro (`EN_GIRO_M`) | "La ruta dobla a la derecha." |
 | A **15 m** o menos del destino (`LLEGADA_M`), medido sobre la ruta o en línea recta | "Llegaste a Biblioteca de Providencia." Después no se dice nada más. |
