@@ -113,19 +113,19 @@ test("sin el plano del salón (o un destino sin puesto), la llegada no dice el l
   expect(dichas.at(-1)).toBe("Llegaste a la peluquería.");
 });
 
-test("guía del giro con la brújula: espera, corrige cada 2,5 s y dice «Ahí» al quedar en el rumbo", () => {
+test("guía del giro con la brújula: espera, corrige cada 4 s y dice «Ahí» al quedar en el rumbo", () => {
   const r = peluqueria();
   r.inicio(0);
   expect(r.girando).toBe(false);
   hastaElGiro(r, 0);
   expect(r.girando).toBe(true);
   expect(r.orientar(0, 1000)).toEqual([]); // recién pedido: le da tiempo
-  expect(r.orientar(0, 3400)).toEqual([]);
-  expect(r.orientar(0, 3500)).toEqual(["Gira a tu izquierda."]); // 90° de diferencia
-  expect(r.orientar(-40, 4000)).toEqual([]); // no insiste antes de 2,5 s
-  expect(r.orientar(-40, 6000)).toEqual(["Un poco más a tu izquierda."]);
-  expect(r.orientar(-130, 8500)).toEqual(["Un poco más a tu derecha."]); // se pasó
-  expect(r.orientar(-75, 8600)).toEqual(["Ahí. Sigue derecho."]);
+  expect(r.orientar(0, 4900)).toEqual([]);
+  expect(r.orientar(0, 5000)).toEqual(["Gira a tu izquierda."]); // 90° de diferencia
+  expect(r.orientar(-40, 6000)).toEqual([]); // no insiste antes de 4 s
+  expect(r.orientar(-40, 9000)).toEqual(["Un poco más a tu izquierda."]);
+  expect(r.orientar(-130, 13000)).toEqual(["Un poco más a tu derecha."]); // se pasó
+  expect(r.orientar(-75, 13100)).toEqual(["Ahí. Sigue derecho."]);
   expect(r.girando).toBe(false);
   expect(r.orientar(0, 20000)).toEqual([]);
 });
@@ -136,10 +136,10 @@ test("guía del giro: «Date vuelta» si mira al revés; sin brújula o rodeando
   hastaElGiro(r, 0);
   expect(r.orientar(null, 0)).toEqual([]);
   expect(r.orientar(90, 0)).toEqual([]);
-  expect(r.orientar(90, 2500)).toEqual(["Date vuelta."]);
+  expect(r.orientar(90, 4000)).toEqual(["Date vuelta."]);
   expect(r.orientar(90, 9000, true)).toEqual([]); // rodeando: ni corrige
   expect(r.orientar(90, 10000)).toEqual([]); // y el reloj vuelve a empezar al terminar el rodeo
-  expect(r.orientar(90, 11600)).toEqual(["Date vuelta."]);
+  expect(r.orientar(90, 13000)).toEqual(["Date vuelta."]);
 });
 
 test("el comienzo que pide girar también guía el giro; el que sale al frente, no", () => {
@@ -334,15 +334,15 @@ test("guía del giro: tras 3 pasos que avanzan en el tramo nuevo deja de corregi
   expect(r.orientar(-55, 10000)).toEqual([]);
 });
 
-test("guía del giro con la voz ocupada: «Ahí» sale igual; las correcciones esperan 2,5 s desde que la voz calla", () => {
+test("guía del giro con la voz ocupada: «Ahí» sale igual; las correcciones esperan 4 s desde que la voz calla", () => {
   const r = peluqueria();
   r.inicio(0);
   hastaElGiro(r, 0);
   expect(r.orientar(0, 0)).toEqual([]);
   expect(r.orientar(0, 3000, false, false)).toEqual([]); // ocupada: no corrige
   expect(r.orientar(0, 4000)).toEqual([]); // 1 s desde que calló
-  expect(r.orientar(0, 5600)).toEqual(["Gira a tu izquierda."]);
-  expect(r.orientar(-80, 5700, false, false)).toEqual(["Ahí. Sigue derecho."]);
+  expect(r.orientar(0, 7000)).toEqual(["Gira a tu izquierda."]);
+  expect(r.orientar(-80, 7100, false, false)).toEqual(["Ahí. Sigue derecho."]);
 });
 
 test("dos giros cerca: se avisa solo el próximo, en orden", () => {

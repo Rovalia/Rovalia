@@ -164,6 +164,15 @@ En R1 → peluquería (A13): 15,6 m al frente hasta R4, giro a la izquierda y 4,
 - **Otra ruta desde donde está.** A 2 m o más del camino (`FUERA_M`), con la fase libre: la posición real es la de la ruta más el vector; `desvio` calcula el camino desde ahí, entrando al plano por uno de los 3 nodos más cercanos, sin los tramos bloqueados por obstáculos. Se dice «Te saliste del camino. Vamos desde donde estás: quedan N metros. {plan}» y corta lo que quedaba de la ruta vieja. Sin plano o sin camino, sigue como antes («El camino sigue…»).
 - **Límites aceptados.** El error de la brújula y del largo del paso se acumula; el tramo desde donde está hasta el primer nodo es en línea recta (puede cruzar puestos: la cámara avisa); la ruta nueva no trae avisos «A la altura de…».
 
+## 5 undecies. Sillas que tapan el camino y cambios más pausados (cuarta prueba en el salón)
+
+"No toma en cuenta sillas que tapen el camino y hay que recalcular, y va muy rápido cambiando la seña."
+
+- **Por qué la silla no bloqueaba.** El bloqueo pedía el obstáculo «cerca» (caja de más de medio cuadro) 2,5 s. Con el celular en el pecho una silla nunca llega a eso: al acercarse se sale del cuadro por abajo. Esto corrige §5 nonies.
+- **Al frente basta.** Un obstáculo del camino con caja de 0,3 del cuadro o más (pitido de 755 ms o menos), visto 1,5 s seguidos (un hueco de hasta 1 s no corta) mirando hacia donde sigue la ruta, bloquea el camino. «Alto. … muy cerca.» sigue siendo solo para «cerca». Una persona solo bloquea si queda cerca: se mueve sola, y en un salón con gente la ruta cambiaría sin parar.
+- **Dónde está el bloqueo.** Lo que se ve al frente está a unos 2,5 m sobre la ruta (antes 1,5); se puede seguir hasta el próximo punto si está a 1,5 m o menos (antes 0,75).
+- **Cambios más pausados.** Tras cualquier cambio de ruta (obstáculo o salirse del camino) no hay otro hasta que termine la frase y pasen 8 s (antes 5, y salirse no esperaba). Las correcciones del giro van cada 4 s (antes 2,5).
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

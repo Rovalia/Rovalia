@@ -49,14 +49,16 @@ const RODEO_MS = 4000;
 /** Un pitido con pulsos a esto o menos (o continuo) es un obstáculo cerca: la persona lo está rodeando. */
 const PITIDO_CERCA_MS = 465; // caja de más de la mitad del cuadro: lo que la guía llama «cerca»
 /** Lo que la cámara ve cerca al frente está a esta distancia sobre la ruta: ese tramo es el bloqueado. */
-const ALCANCE_CAMARA_M = 1.5;
+const ALCANCE_CAMARA_M = 2.5;
+/** Un pitido con pulsos a esto o menos es un obstáculo al frente (caja de 0,3 del cuadro o más): puede bloquear el camino. */
+const PITIDO_FRENTE_MS = 755;
 /** Un tramo bloqueado por un obstáculo se recuerda esto: los desvíos siguientes tampoco pasan por ahí. */
 const BLOQUEO_RECUERDO_MS = 180_000;
 /** «{Cosa} en el camino.» dicho hace más que esto ya no nombra lo que ahora está cerca. */
 const COSA_VIGENTE_MS = 10_000;
 const EN_EL_CAMINO = " en el camino.";
 /** Tras decir el desvío, la persona tiene esto para empezar a moverse antes de que el mismo obstáculo cuente otra vez. */
-const TRAS_DESVIO_MS = 5000;
+const TRAS_DESVIO_MS = 8000;
 /** Sin otro camino, no se repite antes de esto. */
 const SIN_OTRO_CAMINO_MS = 30_000;
 /** Si la escucha no termina en esto (el reconocedor se colgó), se da por fallida: la persona no queda sin guía. */
@@ -252,7 +254,7 @@ function alMover(e: Event) {
       else if (t) extravio.avanzo(rumbo, rumboTramo(t.desde, t.hasta), LARGO_PASO);
     } else extravio.borrar();
     // Se fue para otro lado: lo que la ruta vieja tenía para decir ya no vale.
-    if (extravio.perdido && fase === "libre" && reubicar()) return;
+    if (extravio.perdido && fase === "libre" && performance.now() >= sinBloqueoHasta && reubicar()) return;
     for (const f of frases) {
       if (!esPrescindible(f)) {
         registrar(`ruta: ${f.slice(0, 30)}`);
@@ -349,7 +351,9 @@ function avisarObstaculo(m: Mensaje) {
   // Sin pitido, la cercanía se dice; y si sigue ahí con una ruta en curso, el camino está bloqueado (spec §5 nonies).
   const cosa = ultimaCosa && ahora - ultimaCosa.t <= COSA_VIGENTE_MS ? ultimaCosa.nombre : "Algo";
   const enRuta = Boolean(ahora >= sinBloqueoHasta && recorrido && !recorrido.llegado && recorrido.enRumbo(rumboActual()));
-  const evento = vigia.ver(pitaCerca, ahora, enRuta);
+  // Una persona al frente se mueve sola: solo bloquea si queda cerca (si no, en un salón con gente la ruta cambiaría sin parar).
+  const alFrente = Boolean(m.tono && m.tono.intervaloMs <= PITIDO_FRENTE_MS) && cosa !== "Persona";
+  const evento = vigia.ver(pitaCerca, ahora, enRuta, alFrente);
   if (evento) {
     obstaculoPendiente = null;
     if (evento === "bloqueado") return desviar(cosa);
@@ -403,7 +407,10 @@ function reubicar(): boolean {
   rutaActual = { ruta: nueva, destino };
   avanzados = desviados = 0;
   extravio.borrar();
-  decir(recorrido.reinicio(rumboActual(), "Te saliste del camino. Vamos desde donde estás"), { cortar: true });
+  const frase = recorrido.reinicio(rumboActual(), "Te saliste del camino. Vamos desde donde estás");
+  // Hasta que termine de oírla y empiece a moverse, la ruta no cambia otra vez (ni por obstáculo ni por salirse).
+  sinBloqueoHasta = ahora + duracionEstimada(frase) + TRAS_DESVIO_MS;
+  decir(frase, { cortar: true });
   mostrarEstado();
   return true;
 }

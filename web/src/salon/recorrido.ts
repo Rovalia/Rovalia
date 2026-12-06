@@ -11,7 +11,7 @@ export const ANUNCIO_GIRO_M = 3;
 /** Guía del giro: a esto o menos del rumbo pedido, «Ahí. Sigue derecho.». */
 export const GIRO_ALINEADO = 20;
 /** Guía del giro: si no llega al rumbo, se corrige cada tanto (la primera vez, pasado esto desde la primera lectura). */
-export const INSISTIR_GIRO_MS = 2500;
+export const INSISTIR_GIRO_MS = 4000;
 /** Guía del giro: tras tantos pasos que avanzan en el rumbo pedido (a 60° o menos), deja de corregir. */
 export const PASOS_GIRO_HECHO = 3;
 /** El plan no describe un primer tramo más corto que esto (un cambio de camino justo antes de un giro): empieza por el giro. */
