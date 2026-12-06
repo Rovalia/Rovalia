@@ -948,10 +948,29 @@ function saveTripForGuide() {
 
 function openCameraGuide() {
   saveTripForGuide();
-  const frame = byId("guide-frame");
-  frame.style.height = "";
-  frame.src = "guia.html?viaje=" + Date.now();
-  byId("camera-guide").hidden = false;
+  byId("guide-frame").src = "guia.html?viaje=" + Date.now();
+  showCameraGuide(true);
+}
+
+/** La guía va a pantalla completa; minimizada sigue funcionando (voz, cámara y GPS) mientras se ve el mapa. */
+function showCameraGuide(visible) {
+  byId("camera-guide").hidden = !visible;
+  byId("camera-return").hidden = visible || !trip;
+  document.body.classList.toggle("camera-open", visible);
+  if (visible) byId("guide-frame").focus();
+  else if (map) requestAnimationFrame(() => map.resize());
+}
+
+async function reportHazardFromGuide(type) {
+  const reply = (ok, mensaje) => byId("guide-frame").contentWindow?.postMessage({ tipo: "cerca-peligro-enviado", ok, mensaje }, location.origin);
+  try {
+    const position = lastPosition || await geolocate();
+    await rovalia.avisarPeligro(position, type, "");
+    reply(true, "Aviso de peligro enviado. Gracias.");
+    loadRouteHazards();
+  } catch (error) {
+    reply(false, "No se pudo enviar el aviso. " + errorText(error));
+  }
 }
 
 function closeCameraGuide() {
@@ -959,7 +978,8 @@ function closeCameraGuide() {
   // Descargar la página apaga la cámara, el GPS y la voz de la guía.
   frame.removeAttribute("src");
   frame.src = "about:blank";
-  byId("camera-guide").hidden = true;
+  showCameraGuide(false);
+  byId("camera-return").hidden = true;
   try {
     sessionStorage.removeItem(CLAVE_VIAJE);
   } catch {
@@ -973,12 +993,17 @@ function sendHazardsToGuide() {
 }
 
 function bindCameraGuide() {
+  byId("camera-return").addEventListener("click", () => showCameraGuide(true));
   window.addEventListener("message", event => {
     const frame = byId("guide-frame");
     if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
     const message = event.data;
-    if (message?.tipo === "cerca-guia-alto" && Number.isFinite(message.alto)) {
-      frame.style.height = Math.min(Math.max(message.alto, 320), 2400) + "px";
+    if (message?.tipo === "cerca-guia-mapa") {
+      showCameraGuide(false);
+      showView("guia");
+      byId("camera-return").focus();
+    } else if (message?.tipo === "cerca-guia-peligro" && typeof message.peligro === "string") {
+      reportHazardFromGuide(message.peligro);
     } else if (message?.tipo === "cerca-guia-llegada") {
       byId("guide-finish").textContent = "Terminar y valorar el camino";
     } else if (message?.tipo === "cerca-guia-terminar") {

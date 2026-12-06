@@ -190,10 +190,8 @@
               <div class="eyebrow">Guía en curso</div>
               <h2 id="guide-title">Tu trayecto</h2>
               <p id="guide-summary"></p>
-              <div class="camera-guide" id="camera-guide" hidden>
-                <iframe id="guide-frame" title="Guía por cámara con las indicaciones del trayecto" allow="camera; geolocation; screen-wake-lock; accelerometer; gyroscope; magnetometer"></iframe>
-              </div>
-              <p class="muted">La guía por cámara dice por dónde sigue el camino, los giros, los peligros avisados y la llegada, y describe lo que la cámara ve delante. Acompaña al bastón o al perro guía; no los reemplaza.</p>
+              <button type="button" class="primary camera-return" id="camera-return" hidden>Volver a la guía por cámara</button>
+              <p class="muted">La guía por cámara te lleva hasta el destino: dice por dónde sigue el camino, los giros, los peligros avisados y la llegada, y avisa los obstáculos que la cámara ve delante. Acompaña al bastón o al perro guía; no los reemplaza.</p>
               <div class="actions guide-actions">
                 <button type="button" class="alert-button" id="hazard-open" aria-expanded="false" aria-controls="hazard-form">Alertar un peligro</button>
                 <button type="button" id="nearest-pause">Buscar una pausa cercana</button>
@@ -482,6 +480,9 @@
         </div>
       </section>
     </main>
+    <div class="camera-guide" id="camera-guide" hidden>
+      <iframe id="guide-frame" title="Guía por cámara hacia el destino" allow="camera; geolocation; screen-wake-lock; accelerometer; gyroscope; magnetometer"></iframe>
+    </div>
     <footer>Lugares, trayectos y avisos de peligro por Rovalia · Direcciones © OpenStreetMap (Nominatim) · El seguimiento con tutor es una demostración: no envía avisos reales.</footer>
     <button type="button" class="help-trigger" id="help-trigger" aria-haspopup="dialog" aria-controls="help-dialog" hidden>
       <span class="help-icon" aria-hidden="true">+</span>

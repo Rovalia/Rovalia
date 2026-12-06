@@ -31,3 +31,17 @@ test("suavizar promedia por el camino corto del círculo", () => {
   expect(suavizar(350, 10, 0.5)).toBeCloseTo(0, 5);
   expect(suavizar(10, 350, 0.5)).toBeCloseTo(0, 5);
 });
+
+import { PENDIENTE_MS, turnoDePalabra } from "../../src/guia/viaje";
+
+test("turno de palabra: el obstáculo primero; lo urgente corta; lo demás espera la voz libre y caduca", () => {
+  const normal = { frase: "En unos 40 metros, el camino dobla a la derecha.", urgente: false, desde: 0 };
+  const urgente = { frase: "Aquí el camino dobla a la derecha.", urgente: true, desde: 0 };
+  expect(turnoDePalabra(null, false, false, 0)).toEqual({ decir: null, pendiente: null });
+  expect(turnoDePalabra(normal, true, false, 100)).toEqual({ decir: null, pendiente: normal });
+  expect(turnoDePalabra(urgente, true, true, 100)).toEqual({ decir: null, pendiente: urgente });
+  expect(turnoDePalabra(urgente, false, true, 100)).toEqual({ decir: urgente, pendiente: null });
+  expect(turnoDePalabra(normal, false, true, 100)).toEqual({ decir: null, pendiente: normal });
+  expect(turnoDePalabra(normal, false, false, 100)).toEqual({ decir: normal, pendiente: null });
+  expect(turnoDePalabra(normal, false, false, PENDIENTE_MS + 1)).toEqual({ decir: null, pendiente: null });
+});

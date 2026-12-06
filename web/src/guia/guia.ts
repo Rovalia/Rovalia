@@ -7,6 +7,7 @@ import { DetectorHibrido } from "./hibrido";
 import { crearGuia } from "./orientacion";
 import { prepararSinConexion } from "./sinConexion";
 import type { Cuadro, Detector } from "./tipos";
+import { CLAVE_VIAJE, crearAcompanante, leerViaje, TIPOS_PELIGRO_GUIA, type Acompanante, type MensajeViaje } from "./viaje";
 
 export type Camara = {
   abrir(video: HTMLVideoElement): Promise<void>;
@@ -16,7 +17,13 @@ export type Camara = {
   cerrar(video: HTMLVideoElement): void;
 };
 
-export type DepsGuia = { detector: Detector; voz: Voz; tono: ReproductorTono; camara: Camara };
+/**
+ * Recorrido de Cerca: la misma guía lleva hasta el destino. `incrustada`: abierta desde Cerca, que recibe
+ * los mensajes (avisar un peligro, ver el mapa, terminar).
+ */
+export type ViajeGuia = { acompanante: Acompanante; incrustada: boolean; enviar(m: MensajeViaje): void };
+
+export type DepsGuia = { detector: Detector; voz: Voz; tono: ReproductorTono; camara: Camara; viaje?: ViajeGuia };
 
 export const TEXTO_INICIO =
   "Rovalia describe lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
@@ -43,14 +50,43 @@ export function mensajeDeErrorDeCamara(e: unknown): string {
   return "No pude abrir la cámara. Vuelve a intentar.";
 }
 
+export const TEXTO_INICIO_VIAJE =
+  "Rovalia describe el camino y lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
+  "Lleva el celular al pecho con la cámara hacia adelante.";
+
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const escapar = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
 export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
-  const { detector, voz, tono, camara } = deps;
+  const { detector, voz, tono, camara, viaje } = deps;
+  const acompanante = viaje?.acompanante ?? null;
+  const textoInicio = acompanante ? TEXTO_INICIO_VIAJE : TEXTO_INICIO;
 
   // TODO(red de ayuda): agregar el enlace "Pedir ayuda a un voluntario" a red.html (spec §8) cuando
   // exista esa página; ver docs/superpowers/plans/2026-12-05-rovalia-red-ayuda.md.
-  raiz.innerHTML = `
+  raiz.innerHTML = acompanante
+    ? `
+    <main class="guia recorrido">
+      <h1>Hacia ${escapar(acompanante.destino)}</h1>
+      <p class="indicacion"></p>
+      <p class="detalle"></p>
+      <button type="button" class="principal">Empezar recorrido</button>
+      <video class="camara" aria-hidden="true" muted playsinline></video>
+      <p class="frase"></p>
+      <p class="estado" aria-live="assertive" aria-atomic="true"></p>
+      <div class="botones">
+        <button type="button" class="repetir">Repetir indicación</button>
+        ${viaje!.incrustada ? `<button type="button" class="avisar" aria-expanded="false" aria-controls="tipos-peligro">Avisar un peligro</button>
+        <button type="button" class="mapa">Ver el mapa</button>
+        <button type="button" class="terminar">Terminar recorrido</button>` : `<a class="boton" href="./">Volver a Cerca</a>`}
+      </div>
+      <div class="tipos-peligro" id="tipos-peligro" role="group" aria-label="Qué peligro hay" hidden>
+        ${TIPOS_PELIGRO_GUIA.map(([clave, nombre]) => `<button type="button" data-peligro="${clave}">${nombre}</button>`).join("")}
+      </div>
+      <p class="aviso">${textoInicio}</p>
+    </main>`
+    : `
     <main class="guia">
       <h1>Guía por cámara</h1>
       <p class="aviso">${TEXTO_INICIO}</p>
@@ -72,6 +108,9 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   let soltarPantalla: (() => void) | null = null;
   let fallosSeguidos = 0;
   let ultimoAvisoFalla = -Infinity;
+  /** En un recorrido, si la cámara no abre, las indicaciones del camino siguen igual. */
+  let conCamara = true;
+  acompanante?.montar(raiz.querySelector(".indicacion") as HTMLElement, raiz.querySelector(".detalle") as HTMLElement);
 
   /** Frases de guía: las dice la voz; aquí solo se ven (no es región viva, para no oírlas dos veces). */
   function mostrar(frase: string) {
@@ -90,12 +129,25 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   }
 
   function ponerBoton() {
-    principal.textContent = activo ? "Pausar guía" : "Empezar guía";
+    principal.textContent = acompanante
+      ? (activo ? "Pausar recorrido" : "Empezar recorrido")
+      : (activo ? "Pausar guía" : "Empezar guía");
+  }
+
+  /** El trayecto habla cuando le toca: después del obstáculo del camino, o antes si es urgente. */
+  function turnoDelTrayecto(camaraHablo: boolean) {
+    const f = acompanante?.tomarFrase(camaraHablo, voz.ocupada?.() ?? false, performance.now());
+    if (f) voz.decir(f.frase, f.urgente);
   }
 
   async function ciclo(miTurno: number) {
     while (activo && turno === miTurno) {
       const inicio = performance.now();
+      if (!conCamara) {
+        turnoDelTrayecto(false);
+        await esperar(CADENCIA_MS);
+        continue;
+      }
       try {
         const cuadro = await camara.capturar(video);
         const dets = await detector.detectar(cuadro);
@@ -106,12 +158,14 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
           voz.decir(m.frase, m.urgente);
           mostrar(m.frase);
         }
+        turnoDelTrayecto(Boolean(m.frase));
         fallosSeguidos = 0;
       } catch {
         // Un cuadro que falla (p. ej. el modelo local no cargó) no detiene la guía, pero no se calla.
         if (!activo || turno !== miTurno) break;
         guia?.silenciarTono();
         tono.actualizar(null); // sin detección no se sabe qué hay en el camino
+        turnoDelTrayecto(false);
         fallosSeguidos++;
         const ahora = performance.now();
         if (fallosSeguidos >= FALLOS_PARA_AVISAR && ahora - ultimoAvisoFalla >= AVISO_FALLA_CADA_MS) {
@@ -124,6 +178,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   }
 
   async function empezar() {
+    acompanante?.empezar(); // primero: la brújula de iOS pide permiso dentro del gesto
+    conCamara = true;
     tono.preparar(); // dentro del gesto del usuario: algunos navegadores solo dejan sonar desde ahí
     guia = crearGuia(); // estado limpio: al reanudar no arrastra un "Pasaste" viejo
     activo = true;
@@ -133,16 +189,22 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     const avisoVoz = voz.lang.toLowerCase().startsWith("es")
       ? ""
       : ` No encontré una voz en español; usaré ${voz.voz}.`;
-    voz.decir(TEXTO_INICIO + avisoVoz, false);
-    mostrar(TEXTO_INICIO);
+    voz.decir(textoInicio + avisoVoz, false);
+    mostrar(textoInicio);
     mostrarEstado(avisoVoz.trim());
     try {
       await camara.abrir(video);
     } catch (e) {
-      if (turno === miTurno) {
-        pausar();
-        anunciar(mensajeDeErrorDeCamara(e));
+      if (turno !== miTurno) return;
+      if (acompanante) {
+        // Sin cámara, el recorrido sigue con las indicaciones del camino.
+        conCamara = false;
+        anunciar(mensajeDeErrorDeCamara(e) + " Sigo con las indicaciones del camino, sin describir lo que hay delante.");
+        void ciclo(miTurno);
+        return;
       }
+      pausar();
+      anunciar(mensajeDeErrorDeCamara(e));
       return;
     }
     if (turno !== miTurno) return;
@@ -158,6 +220,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   function pausar() {
     activo = false;
     turno++;
+    acompanante?.pausar();
     voz.callar();
     tono.detener();
     camara.cerrar(video);
@@ -169,13 +232,43 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   principal.addEventListener("click", () => {
     if (activo) {
       pausar();
-      mostrarEstado("Guía en pausa.");
+      mostrarEstado(acompanante ? "Recorrido en pausa." : "Guía en pausa.");
     } else {
       void empezar();
     }
   });
 
-  return { anunciar, informar: mostrarEstado, pausar, empezar };
+  if (acompanante && viaje) {
+    raiz.querySelector(".repetir")?.addEventListener("click", () => voz.decir(acompanante.vigente(), true));
+    const avisarBoton = raiz.querySelector(".avisar") as HTMLButtonElement | null;
+    const tipos = raiz.querySelector(".tipos-peligro") as HTMLElement;
+    avisarBoton?.addEventListener("click", () => {
+      tipos.hidden = !tipos.hidden;
+      avisarBoton.setAttribute("aria-expanded", String(!tipos.hidden));
+      if (!tipos.hidden) (tipos.querySelector("button") as HTMLButtonElement).focus();
+    });
+    for (const b of tipos.querySelectorAll<HTMLButtonElement>("[data-peligro]")) {
+      b.addEventListener("click", () => {
+        tipos.hidden = true;
+        avisarBoton?.setAttribute("aria-expanded", "false");
+        mostrarEstado("Enviando el aviso de peligro.");
+        viaje.enviar({ tipo: "cerca-guia-peligro", peligro: b.dataset.peligro! });
+      });
+    }
+    raiz.querySelector(".mapa")?.addEventListener("click", () => viaje.enviar({ tipo: "cerca-guia-mapa" }));
+    raiz.querySelector(".terminar")?.addEventListener("click", () => {
+      pausar();
+      viaje.enviar({ tipo: "cerca-guia-terminar" });
+    });
+  }
+
+  /** Llegada: el botón de terminar invita a valorar el camino. */
+  function llegada() {
+    const terminar = raiz.querySelector(".terminar");
+    if (terminar) terminar.textContent = "Terminar y valorar el camino";
+  }
+
+  return { anunciar, informar: mostrarEstado, pausar, empezar, llegada };
 }
 
 /** Arranque de la página real: el modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo), voz, pitido y cámara. */
@@ -200,10 +293,41 @@ export function iniciar(raiz: HTMLElement): void {
     void prepararSinConexion(`${import.meta.env.BASE_URL}sw.js`, (texto) => pantalla?.informar(texto));
   }
 
+  // Recorrido de Cerca: el trayecto que dejó en sessionStorage antes de abrir la guía.
+  let guardado: string | null = null;
+  try {
+    guardado = sessionStorage.getItem(CLAVE_VIAJE);
+  } catch {
+    // Sin sessionStorage la guía funciona como siempre, sin trayecto.
+  }
+  const datos = new URLSearchParams(location.search).has("viaje") ? leerViaje(guardado) : null;
+  const padre = window.parent !== window ? window.parent : null;
+  const enviar = (m: MensajeViaje) => padre?.postMessage(m, location.origin);
+  const viaje = datos
+    ? {
+        acompanante: crearAcompanante(datos, {
+          alLlegar: () => {
+            pantalla?.llegada();
+            enviar({ tipo: "cerca-guia-llegada" });
+          },
+        }),
+        incrustada: Boolean(padre),
+        enviar,
+      }
+    : undefined;
+  if (viaje) {
+    window.addEventListener("message", (e: MessageEvent<MensajeViaje>) => {
+      if (e.origin !== location.origin || e.source !== padre) return;
+      if (e.data?.tipo === "cerca-peligros") viaje.acompanante.peligros(e.data.peligros);
+      if (e.data?.tipo === "cerca-peligro-enviado") pantalla?.anunciar(e.data.mensaje);
+    });
+  }
+
   pantalla = pantallaGuia(raiz, {
     detector,
     voz: crearVoz(),
     tono: crearTono(),
     camara: { abrir: abrirCamara, capturar, mantenerPantalla, cerrar: cerrarCamara },
+    viaje,
   });
 }

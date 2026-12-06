@@ -1634,21 +1634,34 @@ body.readable[data-proposal="2"] .intro .hero-art {
   }
 }
 
-/* Guía por cámara incrustada en la pantalla de la guía */
+/* Guía por cámara a pantalla completa durante el recorrido */
 .camera-guide {
-  margin: 10px 0;
-  border-radius: 14px;
-  overflow: hidden;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
   background: #111;
-  box-shadow: 0 0 0 2px #1d3c43;
 }
 
 .camera-guide iframe {
   display: block;
   width: 100%;
-  height: 720px;
+  height: 100%;
   border: 0;
   background: #111;
+}
+
+body.camera-open {
+  overflow: hidden;
+}
+
+body.camera-open .help-trigger {
+  display: none;
+}
+
+.camera-return {
+  width: 100%;
+  min-height: 52px;
+  margin: 8px 0;
 }
 
 /* En pantallas anchas el mapa acompaña el scroll y no se estira con la columna de la izquierda. */
