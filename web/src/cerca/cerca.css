@@ -1678,3 +1678,55 @@ body.camera-open .help-trigger {
     min-height: 0;
   }
 }
+
+/* ---------- Menos controles a la vista: lo secundario va plegado ---------- */
+
+.map-options, #trip-options, .profile-more, #camera-photo-panel, #voice-custom,
+.fields details, .hazard-form details {
+  width: 100%;
+  margin: 6px 0;
+}
+
+.map-options > summary, #trip-options > summary, .profile-more > summary, #camera-photo-panel > summary,
+#voice-custom > summary, .fields details > summary, .hazard-form details > summary {
+  width: fit-content;
+  min-height: 44px;
+  display: list-item;
+  padding-block: .6rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+details > summary:focus-visible {
+  outline: 3px solid #146b8b;
+  outline-offset: 2px;
+}
+
+.profile-more[open], #trip-options[open], #voice-custom[open] {
+  display: grid;
+  gap: 10px;
+}
+
+#trip-summary {
+  margin: 4px 0 0;
+}
+
+#trip-start {
+  min-width: 10rem;
+  font-size: 1.1rem;
+}
+
+/* Un toque por tipo de peligro: botones grandes en vez de radios + enviar. */
+.hazard-types button {
+  min-height: 52px;
+  text-align: left;
+  border-color: #d9a77c;
+  background: #fffdf8;
+  color: #4a2104;
+  font-weight: 650;
+}
+
+#camera-detect {
+  font-size: 1.15rem;
+  min-height: 52px;
+}

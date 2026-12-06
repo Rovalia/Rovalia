@@ -1,12 +1,13 @@
 import { detectObjects } from "./detector";
+import { precalentarVoz, sintetizarVoz } from "./voz";
 
 export const assistance = (() => {
   const get = id => document.getElementById(id);
   const language = "es-CL";
   const browserVoice = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
   // detectObjects({ image: Blob, language, signal }) devuelve una descripción (detector.ts, en el dispositivo).
-  // synthesizeSpeech({ text, language, signal }) es opcional: sin él, se usa la voz del navegador.
-  const api = () => ({ detectObjects, ...window.cercaAssistApi });
+  // synthesizeSpeech({ text, language, signal }) da la voz de ElevenLabs (voz.ts); si falla, se usa la del navegador.
+  const api = () => ({ detectObjects, synthesizeSpeech: sintetizarVoz, ...window.cercaAssistApi });
   let currentView;
   let camera;
   let detection;
@@ -18,21 +19,19 @@ export const assistance = (() => {
   let audioUrl;
   let speakingWithBrowser = false;
 
+  const detectorAvailable = () => typeof api()?.detectObjects === "function";
+  const canSpeak = () => browserVoice || typeof api()?.synthesizeSpeech === "function";
+
   function updateCameraControls() {
-    const video = get("assist-camera");
-    const available = typeof api()?.detectObjects === "function";
-    const canIdentify = Boolean(camera && video.videoWidth && available);
-    get("camera-start").disabled = Boolean(camera);
-    get("camera-stop").disabled = !camera;
-    get("camera-detect").disabled = !canIdentify || Boolean(detection) || continuous;
-    get("camera-photo").disabled = Boolean(detection) || !available || continuous;
+    const available = detectorAvailable();
+    get("camera-stop").hidden = !camera;
+    get("camera-detect").disabled = !available || Boolean(detection) || Boolean(continuous);
+    get("camera-photo").disabled = Boolean(detection) || !available || Boolean(continuous);
     const liveButton = get("camera-continuous");
-    liveButton.disabled = !continuous && (!canIdentify || Boolean(detection));
+    liveButton.disabled = !available || (!continuous && Boolean(detection));
     liveButton.setAttribute("aria-pressed", Boolean(continuous));
-    liveButton.textContent = continuous ? "Detener identificación en directo" : "Identificar en directo";
-    get("camera-live-voice-label").hidden = !canIdentify || !browserVoice;
-    get("camera-listen").disabled = !cameraDescription
-      || (!browserVoice && typeof api()?.synthesizeSpeech !== "function");
+    liveButton.textContent = continuous ? "Dejar de describir" : "Describir sin parar";
+    get("camera-live-voice-label").hidden = !canSpeak();
   }
 
   function stopCamera(message = "") {
@@ -51,7 +50,8 @@ export const assistance = (() => {
   async function startCamera() {
     if (camera) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      get("camera-result").textContent = "La cámara en directo no está disponible aquí. Usa «Tomar o elegir una foto».";
+      get("camera-result").textContent = "La cámara en directo no está disponible aquí. Usa una foto.";
+      get("camera-photo-panel").open = true;
       return;
     }
     const session = new AbortController();
@@ -78,11 +78,26 @@ export const assistance = (() => {
     } catch (error) {
       if (!session.signal.aborted) {
         const message = error.name === "NotAllowedError"
-          ? "La cámara necesita permiso. Puedes habilitarlo en el navegador y volver a intentar."
-          : "No se pudo encender la cámara. Comprueba que esté disponible.";
+          ? "La cámara necesita permiso. Puedes habilitarlo en el navegador o usar una foto."
+          : "No se pudo encender la cámara. Puedes usar una foto.";
         stopCamera(message);
+        get("camera-photo-panel").open = true;
       }
     }
+  }
+
+  /** Enciende la cámara si hace falta y espera el primer cuadro. Devuelve si se puede identificar. */
+  async function ensureCamera() {
+    const video = get("assist-camera");
+    if (!camera) await startCamera();
+    if (!camera) return false;
+    if (!video.videoWidth) {
+      await new Promise(resolve => {
+        video.addEventListener("loadeddata", resolve, { once: true });
+        setTimeout(resolve, 5000);
+      });
+    }
+    return Boolean(camera && video.videoWidth);
   }
 
   async function identifyImage(getImage, live = false) {
@@ -100,11 +115,12 @@ export const assistance = (() => {
       const result = await detector({ image, language, signal });
       if (signal.aborted) return;
       if (typeof result !== "string") throw new Error("Invalid detection result");
-      const description = result.trim() || "El servicio no identificó objetos en esta imagen.";
-      if (description !== cameraDescription) {
+      const description = result.trim() || "No identifiqué objetos en esta imagen.";
+      // En directo solo se anuncian los cambios; una identificación suelta se dice siempre.
+      if (!live || description !== cameraDescription) {
         cameraDescription = description;
         get("camera-result").textContent = description;
-        if (live && get("camera-live-voice").checked) say(description, "camera-voice-status");
+        if (get("camera-live-voice").checked && canSpeak()) say(description, "camera-voice-status");
       }
       return true;
     } catch {
@@ -167,8 +183,7 @@ export const assistance = (() => {
       audioUrl = undefined;
       activeAudio = undefined;
     }
-    get("voice-stop").disabled = true;
-    get("camera-voice-stop").disabled = true;
+    get("voice-stop").hidden = true;
   }
 
   async function say(text, statusId) {
@@ -182,11 +197,10 @@ export const assistance = (() => {
     const session = new AbortController();
     playback = session;
     const { signal } = session;
-    get("voice-stop").disabled = false;
-    get("camera-voice-stop").disabled = false;
+    get("voice-stop").hidden = statusId !== "voice-status";
     const synthesize = api()?.synthesizeSpeech;
     if (typeof synthesize === "function") {
-      status.textContent = "Preparando audio.";
+      if (statusId === "voice-status") status.textContent = "Preparando audio.";
       try {
         const blob = await synthesize({ text: message, language, signal });
         if (signal.aborted) return;
@@ -195,17 +209,19 @@ export const assistance = (() => {
         audioUrl = URL.createObjectURL(blob);
         activeAudio = audio;
         audio.src = audioUrl;
-        audio.hidden = false;
-        try {
-          await audio.play();
-          if (!signal.aborted) status.textContent = "Reproduciendo el mensaje.";
-          return;
-        } catch {
-          if (!signal.aborted) status.textContent = "Pulsa Reproducir en el control de audio.";
-          return;
-        }
+        audio.volume = 1;
+        audio.muted = false;
+        await audio.play();
+        if (!signal.aborted) status.textContent = statusId === "voice-status" ? "Hablando." : "";
+        return;
       } catch {
+        // Sin audio de ElevenLabs o el navegador no lo dejó sonar: sigue con la voz del navegador, sin pedir nada más.
         if (signal.aborted) return;
+        if (audioUrl) {
+          URL.revokeObjectURL(audioUrl);
+          audioUrl = undefined;
+          activeAudio = undefined;
+        }
       }
     }
     if (!browserVoice) {
@@ -227,7 +243,7 @@ export const assistance = (() => {
       stopVoice();
       status.textContent = "No se pudo reproducir la voz del navegador.";
     };
-    status.textContent = "";
+    status.textContent = statusId === "voice-status" ? "Hablando." : "";
     window.speechSynthesis.speak(utterance);
   }
 
@@ -235,26 +251,29 @@ export const assistance = (() => {
     if (currentView === "orientacion" && view !== currentView) stopCamera();
     if (view !== currentView && playback) stopVoice();
     currentView = view;
+    if (view === "orientacion" || view === "comunicar") precalentarVoz();
     if (view === "orientacion") {
-      const available = typeof api()?.detectObjects === "function";
-      get("camera-service").textContent = available
-        ? (window.isSecureContext ? "Detector local de Rovalia disponible." : "En esta conexión HTTP usa «Tomar o elegir una foto». El video en directo requiere HTTPS en el celular.")
-        : "El detector necesita la vista local para cargar el modelo. Puedes probar la cámara.";
+      get("camera-service").textContent = !detectorAvailable()
+        ? "El detector no está disponible en esta vista."
+        : window.isSecureContext ? "Las imágenes se procesan en este teléfono." : "En esta conexión usa «Usar una foto»: la cámara en directo necesita HTTPS.";
       updateCameraControls();
     }
   }
 
   function bind() {
-    get("camera-start").addEventListener("click", startCamera);
     get("camera-stop").addEventListener("click", () => stopCamera("Cámara apagada."));
-    get("camera-detect").addEventListener("click", () => detect());
-    get("camera-continuous").addEventListener("click", () => {
+    get("camera-detect").addEventListener("click", async () => {
+      if (detection || continuous) return;
+      if (await ensureCamera()) return detect();
+    });
+    get("camera-continuous").addEventListener("click", async () => {
       if (continuous) {
         stopContinuous();
         return;
       }
-      if (get("camera-continuous").disabled) return;
+      if (get("camera-continuous").disabled || !(await ensureCamera()) || continuous) return;
       continuous = Symbol();
+      updateCameraControls();
       return identifyNextFrame();
     });
     get("camera-photo").addEventListener("change", event => {
@@ -264,7 +283,9 @@ export const assistance = (() => {
       if (photo) return identifyImage(() => photo);
     });
     get("assist-camera").addEventListener("loadeddata", updateCameraControls);
-    get("camera-listen").addEventListener("click", () => say(cameraDescription, "camera-voice-status"));
+    get("camera-live-voice").addEventListener("change", event => {
+      if (!event.currentTarget.checked && playback) stopVoice();
+    });
     get("voice-read-card").addEventListener("click", () => say(get("communication-card").textContent, "voice-status"));
     get("voice-form").addEventListener("submit", event => {
       event.preventDefault();
@@ -276,7 +297,6 @@ export const assistance = (() => {
       get("camera-voice-status").textContent = "";
     };
     get("voice-stop").addEventListener("click", finishVoice);
-    get("camera-voice-stop").addEventListener("click", finishVoice);
     get("assist-audio").addEventListener("ended", finishVoice);
     get("camera-audio").addEventListener("ended", finishVoice);
     window.addEventListener("pagehide", () => {
