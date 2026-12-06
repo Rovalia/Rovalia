@@ -26,7 +26,7 @@ import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } fr
 
 const parametros = new URLSearchParams(location.search);
 /** Qué versión corre en el celular (se ve en la línea del presentador): se cambia a mano en cada despliegue con cambios. */
-const VERSION = "v12 locales";
+const VERSION = "v13";
 const PERFIL = parametros.get("perfil") ?? "normal";
 const LARGO_PASO = Number(parametros.get("paso")) || 0.65;
 const CON_BRUJULA = parametros.get("brujula") !== "no";
@@ -90,6 +90,8 @@ const frase = document.querySelector<HTMLElement>("#frase")!;
 const estado = document.querySelector<HTMLElement>("#estado")!;
 const video = document.querySelector<HTMLVideoElement>("#video")!;
 const bitacora = document.querySelector<HTMLElement>("#bitacora")!;
+// La línea de estado y la bitácora son para depurar: solo se ven con ?debug=si (la pantalla se graba en la demo).
+estado.hidden = bitacora.hidden = parametros.get("debug") !== "si";
 
 /** Bitácora en pantalla para el presentador: las últimas cosas que pasaron, con su hora (s desde que abrió la página). */
 const LINEAS_BITACORA = 10;
