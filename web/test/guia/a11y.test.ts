@@ -10,7 +10,7 @@ const ascensorDerecha: Deteccion = { clase: "ascensor", conf: 0.8, caja: [0.75, 
 function depsFalsas(cambios: Partial<DepsGuia> = {}): DepsGuia {
   return {
     detector: { detectar: vi.fn(async () => [ascensorDerecha]) },
-    voz: { decir: vi.fn(), voz: "Paulina", lang: "es-CL" },
+    voz: { decir: vi.fn(), callar: vi.fn(), voz: "Paulina", lang: "es-CL" },
     tono: { actualizar: vi.fn(), detener: vi.fn() },
     camara: {
       abrir: vi.fn(async () => {}),
@@ -152,11 +152,13 @@ test("pausar detiene el tono y vuelve a 'Empezar guía'", async () => {
   expect(boton("Empezar guía")).toBeTruthy();
   expect(deps.tono.detener).toHaveBeenCalled();
   expect(deps.camara.cerrar).toHaveBeenCalled();
+  expect(deps.voz.callar).toHaveBeenCalled();
+  expect(region().textContent).toBe("Guía en pausa.");
 });
 
 test("voz que no es en español: lo avisa", async () => {
   const deps = depsFalsas({
-    voz: { decir: vi.fn(), voz: "Samantha", lang: "en-US" },
+    voz: { decir: vi.fn(), callar: vi.fn(), voz: "Samantha", lang: "en-US" },
     detector: { detectar: () => new Promise<Deteccion[]>(() => {}) },
   });
   pantalla = pantallaGuia(raiz, deps);

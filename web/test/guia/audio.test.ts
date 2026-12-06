@@ -56,6 +56,12 @@ test("una frase normal no se encola si ya se está hablando: se descarta", () =>
   expect(sintesis.cancel).not.toHaveBeenCalled();
 });
 
+test("callar cancela lo que se esté diciendo", () => {
+  const voz = crearVoz();
+  voz.callar();
+  expect(sintesis.cancel).toHaveBeenCalledTimes(1);
+});
+
 test("una frase urgente corta la que se está diciendo", () => {
   const voz = crearVoz();
   sintesis.speaking = true;

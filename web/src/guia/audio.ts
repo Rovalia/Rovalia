@@ -4,6 +4,8 @@ import type { Mensaje } from "./tipos";
 export type Voz = {
   /** `urgente`: corta la frase en curso (obstáculos y avisos); si no, se descarta si ya se está hablando. */
   decir(frase: string, urgente?: boolean): void;
+  /** Corta lo que se esté diciendo. */
+  callar(): void;
   /** Nombre de la voz elegida. */
   readonly voz: string;
   /** Idioma de la voz elegida (p. ej. "es-CL"). */
@@ -53,6 +55,9 @@ export function crearVoz(): Voz {
       u.lang = elegida?.lang ?? "es-CL";
       u.rate = 1.1;
       sintesis.speak(u);
+    },
+    callar() {
+      sintesis?.cancel();
     },
     get voz() {
       return elegida?.name ?? "la voz del sistema";

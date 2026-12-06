@@ -187,6 +187,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     activo = false;
     turno++;
     tono.detener();
+    voz.callar();
     camara.cerrar(video);
     soltarPantalla?.();
     soltarPantalla = null;
