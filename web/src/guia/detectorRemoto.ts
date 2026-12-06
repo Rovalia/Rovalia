@@ -126,10 +126,31 @@ export class DetectorRemoto implements Detector {
 
 const CLAVE = "rovalia.servidor";
 
-/** URL del servidor: `?servidor=wss://...` (y se guarda), o la guardada antes. */
+/** Servidores propios fuera de trycloudflare.com (p. ej. un túnel con nombre). Vacío por ahora. */
+const SERVIDORES_PERMITIDOS: readonly string[] = [];
+
+/**
+ * Privacidad: la página manda imágenes de la cámara al servidor, así que un enlace preparado
+ * no puede llevarlas a cualquier parte. Solo wss:// a *.trycloudflare.com o a la lista,
+ * o localhost (desarrollo, ws o wss).
+ */
+export function servidorPermitido(valor: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(valor);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1") return url.protocol === "wss:" || url.protocol === "ws:";
+  if (url.protocol !== "wss:") return false;
+  return host.endsWith(".trycloudflare.com") || SERVIDORES_PERMITIDOS.includes(host);
+}
+
+/** URL del servidor: `?servidor=wss://...` (y se guarda) si es de confianza, o la guardada antes. */
 export function urlServidor(location: Pick<Location, "search">, storage: Storage): string | null {
   const desdeUrl = new URLSearchParams(location.search).get("servidor");
-  if (desdeUrl) {
+  if (desdeUrl && servidorPermitido(desdeUrl)) {
     try {
       storage.setItem(CLAVE, desdeUrl);
     } catch {
@@ -138,7 +159,8 @@ export function urlServidor(location: Pick<Location, "search">, storage: Storage
     return desdeUrl;
   }
   try {
-    return storage.getItem(CLAVE);
+    const guardada = storage.getItem(CLAVE);
+    return guardada && servidorPermitido(guardada) ? guardada : null;
   } catch {
     return null;
   }

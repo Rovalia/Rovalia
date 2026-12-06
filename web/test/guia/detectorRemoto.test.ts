@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { DetectorRemoto, urlServidor } from "../../src/guia/detectorRemoto";
+import { DetectorRemoto, servidorPermitido, urlServidor } from "../../src/guia/detectorRemoto";
 import type { Cuadro } from "../../src/guia/tipos";
 
 class SocketFalso {
@@ -169,6 +169,51 @@ test("urlServidor lee ?servidor=, lo guarda y luego usa el guardado", () => {
   const conParam = { search: "?servidor=wss://x.trycloudflare.com/ws" } as Location;
   expect(urlServidor(conParam, almacen)).toBe("wss://x.trycloudflare.com/ws");
   expect(urlServidor({ search: "" } as Location, almacen)).toBe("wss://x.trycloudflare.com/ws");
+});
+
+test("urlServidor rechaza servidores que no son de confianza y no los guarda", () => {
+  const almacen = almacenFalso();
+  const malas = [
+    "wss://atacante.example.com/ws",
+    "wss://trycloudflare.com.atacante.com/ws",
+    "wss://xtrycloudflare.com/ws",
+    "ws://x.trycloudflare.com/ws",
+    "https://x.trycloudflare.com/ws",
+    "javascript:alert(1)",
+    "no es una url",
+  ];
+  for (const mala of malas) {
+    expect(urlServidor({ search: `?servidor=${encodeURIComponent(mala)}` } as Location, almacen)).toBeNull();
+  }
+  expect(almacen.length).toBe(0);
+});
+
+test("urlServidor con una mala en la URL usa la guardada (buena)", () => {
+  const almacen = almacenFalso();
+  urlServidor({ search: "?servidor=wss://bueno.trycloudflare.com/ws" } as Location, almacen);
+  expect(urlServidor({ search: "?servidor=wss://atacante.example.com/ws" } as Location, almacen)).toBe(
+    "wss://bueno.trycloudflare.com/ws",
+  );
+});
+
+test("urlServidor acepta localhost (desarrollo)", () => {
+  expect(urlServidor({ search: "?servidor=ws://localhost:8000/ws" } as Location, almacenFalso())).toBe(
+    "ws://localhost:8000/ws",
+  );
+  expect(urlServidor({ search: "?servidor=wss://127.0.0.1:8000/ws" } as Location, almacenFalso())).toBe(
+    "wss://127.0.0.1:8000/ws",
+  );
+});
+
+test("urlServidor ignora un valor guardado que no es de confianza", () => {
+  const almacen = almacenFalso();
+  almacen.setItem("rovalia.servidor", "wss://atacante.example.com/ws");
+  expect(urlServidor({ search: "" } as Location, almacen)).toBeNull();
+});
+
+test("servidorPermitido", () => {
+  expect(servidorPermitido("wss://a-b-c.trycloudflare.com/ws")).toBe(true);
+  expect(servidorPermitido("wss://atacante.example.com/ws")).toBe(false);
 });
 
 test("urlServidor sin parámetro ni guardado devuelve null", () => {

@@ -44,7 +44,7 @@ En el celular, la cámara exige HTTPS: abre la página por un segundo túnel al 
 https://<pagina>/guia.html?servidor=wss://<algo>.trycloudflare.com/ws
 ```
 
-La dirección del servidor queda guardada en el celular; las siguientes veces basta con `guia.html`.
+La dirección del servidor queda guardada en el celular; las siguientes veces basta con `guia.html`. Por privacidad (la página manda imágenes de la cámara), solo se aceptan `wss://` a `*.trycloudflare.com`, `localhost`, o un servidor agregado a `SERVIDORES_PERMITIDOS` en `web/src/guia/detectorRemoto.ts`; cualquier otro `?servidor=` se ignora.
 
 ### Respaldo en el celular
 
