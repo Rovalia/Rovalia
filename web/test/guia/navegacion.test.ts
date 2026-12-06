@@ -177,7 +177,7 @@ test("una ruta nueva (recalculada) lo dice", () => {
 
 test("ninguna frase de la navegación da órdenes", () => {
   const todas = todasLasFrasesNav();
-  expect(todas.length).toBeGreaterThan(5);
+  expect(todas.length).toBeGreaterThan(10);
   for (const f of todas) {
     const sinRuta = f.replace(/la ruta dobla/gi, "");
     expect(sinRuta).not.toMatch(/\b(cruza|baja|sube|camina|avanza|gira|dobla|sigue|vuelve|regresa)\b/i);

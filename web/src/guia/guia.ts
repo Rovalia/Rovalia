@@ -1,6 +1,8 @@
 // Pantalla de la guía y sus dos ciclos: la cámara (capturar → detectar → decidir → voz y pitido) y, con un
 // trayecto, el GPS (lectura → navegación → voz). Spec del trayecto: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md
-import { leerTrayecto, type TrayectoGuardado } from "../trayecto/almacen";
+import type { Perfil } from "../cerca/backend";
+import type { Coordenada } from "../cerca/textos";
+import { guardarTrayecto, leerTrayecto, trayectoDesdeRuta, type TrayectoGuardado } from "../trayecto/almacen";
 import { crearTono, crearVoz, type ReproductorTono, type Voz } from "./audio";
 import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
 import { DetectorLocal } from "./detectorLocal";
@@ -9,6 +11,7 @@ import { DetectorHibrido } from "./hibrido";
 import { crearNavegacion, type Lectura } from "./navegacion";
 import { crearGuia } from "./orientacion";
 import { fuentePosicionNavegador, pedirPermisoBrujula, sinPermiso, type FuentePosicion } from "./posicion";
+import { debeRecalcular } from "./recalculo";
 import { crearReparto, type Reparto } from "./reparto";
 import { prepararSinConexion } from "./sinConexion";
 import type { Cuadro, Detector } from "./tipos";
@@ -29,6 +32,9 @@ export type DepsGuia = {
   /** Con trayecto, la guía sigue la ruta por GPS y la cámara es opcional. */
   trayecto?: TrayectoGuardado | null;
   posicion?: FuentePosicion;
+  /** Una ruta nueva desde `desde` hasta el mismo destino; null si no se pudo. */
+  recalcular?: (desde: Coordenada, t: TrayectoGuardado) => Promise<TrayectoGuardado | null>;
+  enLinea?: () => boolean;
   /** Se pidió un trayecto (?trayecto=) que no está en este celular. */
   trayectoNoEncontrado?: boolean;
 };
@@ -110,6 +116,9 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   let reparto: Reparto | null = null;
   let detenerPosicion: (() => void) | null = null;
   let reloj: ReturnType<typeof setInterval> | null = null;
+  let ultimaLectura: Lectura | null = null;
+  let recalculando = false;
+  let ultimoRecalculo = -Infinity;
 
   /** Frases de guía: las dice la voz; aquí solo se ven (no es región viva, para no oírlas dos veces). */
   function mostrar(frase: string) {
@@ -224,10 +233,34 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   function pasoNav(lectura: Lectura | null) {
     if (!activo || !nav || !reparto) return;
     const ahora = performance.now();
+    if (lectura) ultimaLectura = lectura;
     const m = nav.decidir(lectura, ahora);
     if (m.frase) reparto.navegacion(m.frase);
     const dicha = reparto.avanzar(ahora);
     if (dicha) mostrar(dicha);
+    const enLinea = deps.enLinea ?? (() => navigator.onLine);
+    if (deps.recalcular && debeRecalcular({ alejadaDesde: m.alejadaDesde, ahora, ultimoIntento: ultimoRecalculo, enCurso: recalculando, enLinea: enLinea() })) {
+      void recalcular(ahora);
+    }
+  }
+
+  async function recalcular(ahora: number) {
+    const pedir = deps.recalcular;
+    if (!pedir || !trayecto || !ultimaLectura) return;
+    recalculando = true;
+    ultimoRecalculo = ahora;
+    const miTurno = turno;
+    try {
+      const nuevo = await pedir(ultimaLectura.punto, trayecto);
+      // Si se pausó mientras tanto, la ruta nueva se ignora.
+      if (nuevo && activo && turno === miTurno) {
+        trayecto = nuevo;
+        nav = crearNavegacion(nuevo, { nueva: true });
+        ponerResumen();
+      }
+    } finally {
+      recalculando = false;
+    }
   }
 
   async function empezar() {
@@ -309,6 +342,24 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   return { anunciar, informar: mostrarEstado, pausar, empezar };
 }
 
+/** Pide una ruta nueva a Rovalia (Supabase), con 10 s de tiempo máximo. El backend se carga solo si hace falta. */
+async function recalcularRuta(desde: Coordenada, t: TrayectoGuardado): Promise<TrayectoGuardado | null> {
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), 10_000);
+  try {
+    const { ruta } = await import("../cerca/backend");
+    const r = await ruta(desde, t.destino, t.perfil as Perfil, control.signal);
+    const lugares = { origen: desde, origenNombre: "Mi ubicación", destino: t.destino, destinoNombre: t.destinoNombre };
+    const nuevo = trayectoDesdeRuta(r, lugares, Date.now(), t.id);
+    await guardarTrayecto(nuevo).catch(() => {});
+    return nuevo;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
 /**
  * Arranque de la página real. `?trayecto=<id>`: la guía sigue ese trayecto guardado por Cerca.
  * El modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo).
@@ -348,6 +399,7 @@ async function iniciarConTrayecto(raiz: HTMLElement) {
     camara: { abrir: abrirCamara, capturar, mantenerPantalla, cerrar: cerrarCamara },
     trayecto,
     posicion: fuentePosicionNavegador(),
+    recalcular: recalcularRuta,
     trayectoNoEncontrado: Boolean(id) && !trayecto,
   });
   if (id && !trayecto) pantalla.informar(AVISO_SIN_TRAYECTO);
