@@ -262,3 +262,13 @@ test("'Pasaste' pendiente vence a los 3 s si no se pudo decir", () => {
   const dichas = correr(g, [puertaCercaFrente, nada, nada, nada, ...Array(18).fill(silla), ...Array(8).fill(nada)]);
   expect(dichas.map((x) => x.frase)).not.toContain("Pasaste la puerta.");
 });
+
+test("mientras puede estar cruzando la puerta no dice 'No veo la puerta.'", () => {
+  const g = crearGuia("puerta");
+  const dichas = correr(g, [...Array(11).fill(puertaCercaFrente), ...Array(12).fill(nada)]);
+  const frases = dichas.map((x) => x.frase);
+  const iPaso = frases.indexOf("Pasaste la puerta.");
+  expect(iPaso).toBeGreaterThan(-1);
+  expect(frases.slice(0, iPaso)).not.toContain("No veo la puerta.");
+  expect(dichas[iPaso].t).toBe(3500); // desaparece en 2750; 4 cuadros sin puerta → pendiente en 3500
+});

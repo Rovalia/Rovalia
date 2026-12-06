@@ -138,6 +138,10 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
         }
       }
 
+      // Estuvo cerca y al frente hace poco y ya no se ve: puede estar cruzándola; no decir "No veo".
+      const posiblePaso =
+        objetivo === "puerta" && armado && !objetivoVisto && desaparecioEn - puertaCercaEn <= PASO_PLAZO_MS;
+
       let frase: string | null = null;
       let esNoVeo = false;
       if (urgente) {
@@ -148,6 +152,7 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
         frase = FRASE_PASASTE;
       } else if (
         !objetivoVisto &&
+        !posiblePaso &&
         ahoraMs - ultimoNoVeo >= NO_VEO_CADA_MS &&
         ahoraMs - pasoDichoEn >= SILENCIO_NO_VEO_TRAS_PASO_MS
       ) {
