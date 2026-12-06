@@ -746,7 +746,7 @@ async function abrirCamaraRelevamiento() {
   $("sugerencias").dataset.firma = "";
   try {
     estado.textContent = "Abriendo la cámara…";
-    await abrirCamara(video);
+    await abrirCamara(video, () => true);
   } catch (e) {
     const nombre = (e as DOMException).name;
     estado.textContent = nombre === "NotAllowedError"

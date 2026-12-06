@@ -12,7 +12,9 @@ import { assistance } from "./asistencia.js";
 import { drawPlacesPreview, drawRoutePreview } from "./route-preview.js";
 import * as rovalia from "./backend";
 import { agregarMascaraUdd, CENTRO_UDD, direccionesEnCampus, MODO_UDD, opcionesMapaUdd, soloCampus } from "./udd";
-import { CLAVE_VIAJE } from "../guia/viaje";
+// La clave de la guía anterior (src/guia/viaje.ts), que la guía nueva ya no usa.
+const CLAVE_VIAJE = "cerca.viaje";
+import { guardarTrayecto, guardarUltimoPerfil, trayectoDesdeRuta } from "../trayecto/almacen";
 import {
   cajaParaCapas, describirEstadoMetro, describirPeligro, describirProtocolo, describirResumen, distanciaARuta,
   describirEtapa, distanciaMetros, ErrorRovalia, mensajeDeApoyo, mensajeDeError, PERFILES_RUTA, textoEtiqueta, validarContactos
@@ -939,9 +941,24 @@ function saveTripForGuide() {
   }
 }
 
-function openCameraGuide() {
+async function openCameraGuide() {
   saveTripForGuide();
-  byId("guide-frame").src = "guia.html?viaje=" + Date.now();
+  // La guía nueva (voz, doble toque para hablar) sigue el trayecto guardado en el celular (IndexedDB).
+  let src = "guia.html?viaje=" + Date.now();
+  if (trip) {
+    try {
+      const trayecto = trayectoDesdeRuta(trip, {
+        origen: trip.origin, origenNombre: trip.originName || "Tu ubicación",
+        destino: trip.destination, destinoNombre: trip.destinationName
+      });
+      guardarUltimoPerfil(trip.perfil);
+      await guardarTrayecto(trayecto);
+      src += "&trayecto=" + encodeURIComponent(trayecto.id);
+    } catch {
+      // Sin IndexedDB la guía abre sin trayecto.
+    }
+  }
+  byId("guide-frame").src = src;
   showCameraGuide(true);
 }
 

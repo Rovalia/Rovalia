@@ -15,8 +15,14 @@
         background: #111;
         color: #fff;
       }
+      html {
+        touch-action: manipulation; /* sin zoom por toque doble */
+      }
       body {
         margin: 0;
+      }
+      [hidden] {
+        display: none !important;
       }
       .guia {
         max-width: 40rem;
@@ -35,6 +41,14 @@
         line-height: 1.4;
         margin: 0;
       }
+      .resumen {
+        font-size: 1.3rem;
+        font-weight: 700;
+        margin: 0;
+      }
+      .boton-camara:disabled {
+        opacity: 0.5;
+      }
       button {
         font: inherit;
         font-size: 1.4rem;
@@ -49,18 +63,37 @@
         outline: 4px solid #4da3ff;
         outline-offset: 3px;
       }
+      .hablar {
+        min-height: 45vh;
+        padding: 1rem;
+        touch-action: manipulation;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .hablar .frase:empty::before {
+        content: "Dos golpecitos atrás del celular para hablar con la guía";
+        font-weight: 400;
+        opacity: 0.7;
+      }
+      .controles {
+        display: flex;
+        gap: 1rem;
+      }
+      .controles button {
+        flex: 1;
+      }
       .principal {
-        min-height: 7rem;
-        font-size: 2rem;
+        min-height: 4rem;
+        font-size: 1.4rem;
         font-weight: 700;
         background: #fff;
         color: #000;
       }
       .frase {
-        min-height: 3rem;
         font-size: 1.8rem;
         font-weight: 700;
-        margin: 0;
       }
       .estado {
         min-height: 2rem;

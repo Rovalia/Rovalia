@@ -5,7 +5,11 @@ const ANCHO_JPEG = 640;
 const CALIDAD_JPEG = 0.7;
 const ANCHO_LOCAL = 320;
 
-export async function abrirCamara(video: HTMLVideoElement): Promise<void> {
+/**
+ * Abre la cámara trasera en `video`. `vigente`: si se apagó la cámara o se pausó la guía mientras se pedía el
+ * permiso, el stream que llega se cierra y no se conecta (si no, quedaría encendido sin nadie que lo cierre).
+ */
+export async function abrirCamara(video: HTMLVideoElement, vigente: () => boolean): Promise<void> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new DOMException("getUserMedia no disponible", "NotSupportedError");
   }
@@ -16,6 +20,10 @@ export async function abrirCamara(video: HTMLVideoElement): Promise<void> {
     video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
     audio: false,
   });
+  if (!vigente()) {
+    stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
   video.muted = true;
   video.playsInline = true;
   video.srcObject = stream;
