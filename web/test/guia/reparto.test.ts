@@ -38,3 +38,33 @@ test("la no urgente de la cámara cede si la navegación tiene algo por decir", 
   expect(r.camara("Persona al frente, lejos.", false, 0)).toBe("Persona al frente, lejos.");
   expect(voz.dichas).toEqual([["Persona al frente, lejos.", false]]);
 });
+
+test("un aviso del sistema no corta: espera a la voz libre y a que la navegación no tenga nada, y no se pierde", () => {
+  const voz = vozFalsa();
+  let navPendiente = true;
+  const r = crearReparto(voz, () => navPendiente);
+  voz.hablando = true; // se está diciendo un giro
+  r.sistema("La cámara no está funcionando. Sigo con el GPS.");
+  expect(voz.dichas).toEqual([]);
+  expect(r.avanzar(0)).toBeNull();
+  voz.hablando = false;
+  expect(r.avanzar(0)).toBeNull(); // la navegación va primero
+  navPendiente = false;
+  // Mientras espera, la no urgente de la cámara tampoco le pasa por delante.
+  expect(r.camara("Persona al frente, lejos.", false, 0)).toBeNull();
+  expect(r.avanzar(0)).toBe("La cámara no está funcionando. Sigo con el GPS.");
+  expect(voz.dichas).toEqual([["La cámara no está funcionando. Sigo con el GPS.", false]]);
+  expect(r.avanzar(HUECO_MS * 2)).toBeNull();
+});
+
+test("varios avisos del sistema salen en orden, con el hueco entre ellos", () => {
+  const voz = vozFalsa();
+  const r = crearReparto(voz);
+  r.sistema("Uno.");
+  r.sistema("Dos.");
+  expect(r.pendiente()).toBe(true);
+  expect(r.avanzar(0)).toBe("Uno.");
+  expect(r.avanzar(HUECO_MS - 1)).toBeNull();
+  expect(r.avanzar(HUECO_MS)).toBe("Dos.");
+  expect(r.pendiente()).toBe(false);
+});

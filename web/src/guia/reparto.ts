@@ -1,4 +1,4 @@
-// Una sola voz para dos fuentes: la cámara (obstáculos) y la navegación (giros, llegada).
+// Una sola voz para tres fuentes: la cámara (obstáculos), la navegación (giros, llegada) y los avisos del sistema.
 // La navegación no empuja frases: guarda las suyas y suelta una solo cuando el reparto dice que la voz está libre,
 // así cada frase se arma con el estado de ese momento y nada se dice tarde.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md §7
@@ -12,25 +12,41 @@ export type Reparto = {
   libre(ahoraMs: number): boolean;
   /** Dice la frase que la navegación soltó (porque la voz estaba libre). Devuelve lo dicho. */
   navegacion(frase: string, ahoraMs: number): string;
-  /** Una frase de la cámara. La urgente se dice al tiro; la otra cede si la navegación tiene algo por decir. Devuelve lo dicho. */
+  /** Una frase de la cámara. La urgente se dice al tiro; la otra cede si hay navegación o un aviso esperando. Devuelve lo dicho. */
   camara(frase: string, urgente: boolean, ahoraMs: number): string | null;
+  /** Un aviso del sistema (cámara que falla, modo sin conexión): no corta nada y no se pierde; espera su turno. */
+  sistema(frase: string): void;
+  /** Dice el aviso del sistema que espera, si la voz está libre y la navegación no tiene nada. Devuelve lo dicho. */
+  avanzar(ahoraMs: number): string | null;
+  /** Hay un aviso del sistema esperando. */
+  pendiente(): boolean;
 };
 
-/** `navPendiente`: si la navegación tiene una frase esperando a la voz. */
+/** `navPendiente`: si la navegación tiene una frase esperando a la voz (va antes que los avisos del sistema). */
 export function crearReparto(voz: Pick<Voz, "decir" | "hablando">, navPendiente: () => boolean = () => false): Reparto {
+  const avisos: string[] = [];
   let ultimaEn = -Infinity;
   const decir = (frase: string, urgente: boolean, ahoraMs: number) => {
     voz.decir(frase, urgente);
     ultimaEn = ahoraMs;
     return frase;
   };
+  const libre = (ahoraMs: number) => !voz.hablando && ahoraMs - ultimaEn >= HUECO_MS;
   return {
-    libre: (ahoraMs) => !voz.hablando && ahoraMs - ultimaEn >= HUECO_MS,
+    libre,
     navegacion: (frase, ahoraMs) => decir(frase, false, ahoraMs),
     camara(frase, urgente, ahoraMs) {
       if (urgente) return decir(frase, true, ahoraMs);
-      if (navPendiente() || voz.hablando) return null;
+      if (navPendiente() || avisos.length || voz.hablando) return null;
       return decir(frase, false, ahoraMs);
     },
+    sistema(frase) {
+      if (!avisos.includes(frase)) avisos.push(frase);
+    },
+    avanzar(ahoraMs) {
+      if (!avisos.length || !libre(ahoraMs) || navPendiente()) return null;
+      return decir(avisos.shift()!, false, ahoraMs);
+    },
+    pendiente: () => avisos.length > 0,
   };
 }

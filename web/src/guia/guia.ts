@@ -7,6 +7,7 @@ import { crearTono, crearVoz, type ReproductorTono, type Voz } from "./audio";
 import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
 import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
+import { AVISO_CAMARA_SIN_FUNCIONAR, AVISO_FALLA, queHacerAnteFalla } from "./fallaCamara";
 import { DetectorHibrido } from "./hibrido";
 import { crearNavegacion, type Lectura } from "./navegacion";
 import { crearGuia } from "./orientacion";
@@ -53,9 +54,7 @@ const CADENCIA_MS = 250;
 /** Cada cuánto la navegación revisa la señal y el ritmo, aunque no llegue una lectura. */
 const PASO_NAV_MS = 250;
 
-export const AVISO_FALLA = "La guía no está funcionando. Pide ayuda o revisa la conexión.";
-const FALLOS_PARA_AVISAR = 3;
-const AVISO_FALLA_CADA_MS = 10_000;
+export { AVISO_FALLA };
 
 export function mensajeDeErrorDeCamara(e: unknown): string {
   const nombre = (e as { name?: string } | null)?.name ?? "";
@@ -136,6 +135,16 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     mostrarEstado(frase);
   }
 
+  /**
+   * Avisos del sistema que no responden a un gesto (detector, cámara que falla). Con la navegación en curso pasan por
+   * el reparto: no cortan un giro a media frase y no se pierden. Sin ella, como siempre: cortan y se dicen al tiro.
+   */
+  function avisar(frase: string) {
+    if (!reparto) return anunciar(frase);
+    reparto.sistema(frase);
+    mostrarEstado(frase);
+  }
+
   function ponerResumen() {
     if (resumen && trayecto) resumen.textContent = `Hacia ${trayecto.destinoNombre} · ${Math.round(trayecto.largoM)} m`;
   }
@@ -179,9 +188,16 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
         tono.actualizar(null); // sin detección no se sabe qué hay en el camino
         fallosSeguidos++;
         const ahora = performance.now();
-        if (fallosSeguidos >= FALLOS_PARA_AVISAR && ahora - ultimoAvisoFalla >= AVISO_FALLA_CADA_MS) {
+        const que = queHacerAnteFalla({ conRuta: reparto !== null, fallosSeguidos, ahora, ultimoAviso: ultimoAvisoFalla });
+        if (que === "avisar") {
           ultimoAvisoFalla = ahora;
           anunciar(AVISO_FALLA);
+        } else if (que === "apagar") {
+          // Con la ruta, la guía sigue por GPS: se apaga la cámara y se dice una vez, sin cortar la navegación.
+          fallosSeguidos = 0;
+          apagarCamara();
+          avisar(AVISO_CAMARA_SIN_FUNCIONAR);
+          break;
         }
       }
       await esperar(Math.max(0, CADENCIA_MS - (performance.now() - inicio)));
@@ -236,7 +252,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     if (lectura) ultimaLectura = lectura;
     // La navegación suelta una frase solo si la voz puede tomarla; si no, la guarda y la arma más tarde.
     const m = nav.decidir(lectura, ahora, reparto.libre(ahora));
-    if (m.frase) mostrar(reparto.navegacion(m.frase, ahora));
+    const dicha = m.frase ? reparto.navegacion(m.frase, ahora) : reparto.avanzar(ahora);
+    if (dicha) mostrar(dicha);
     const enLinea = deps.enLinea ?? (() => navigator.onLine);
     if (deps.recalcular && debeRecalcular({ alejadaDesde: m.alejadaDesde, ahora, ultimoIntento: ultimoRecalculo, enCurso: recalculando, enLinea: enLinea() })) {
       void recalcular(ahora);
@@ -338,7 +355,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
 
   ponerResumen();
   ponerBotones();
-  return { anunciar, informar: mostrarEstado, pausar, empezar };
+  return { anunciar: avisar, informar: mostrarEstado, pausar, empezar };
 }
 
 /** Pide una ruta nueva a Rovalia (Supabase), con 10 s de tiempo máximo. El backend se carga solo si hace falta. */
