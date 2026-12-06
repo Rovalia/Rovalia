@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { desvio, leerPlano, nodoEn, type Plano } from "../../src/salon/grafo";
+import { desvio, leerPlano, nodoEn, nodosCercanos, type Plano } from "../../src/salon/grafo";
 
 /** plano_recinto real del auditorio (2026-12-06), sin lo que la demo no usa. */
 const plano = leerPlano(JSON.parse(readFileSync(resolve(import.meta.dirname, "plano.auditorio.json"), "utf8")))!;
@@ -113,4 +113,16 @@ test("sin bloqueos da el mismo camino que ruta_recinto (R1 → A13, perfil norma
   const ruta = desvio(plano, { punto: R1, salidas: [R1], destino: A13, bloqueados: [], perfil: "normal" })!;
   expect(xy(ruta).slice(1)).toEqual(["2.2,6.9", "8.8,6.9", "11.8,6.9", "14.8,6.9", "17.8,6.9", "17.8,4.8", "17.8,2.7"]);
   expect(ruta.largo_m).toBe(19.8);
+});
+
+test("fuera del camino: la ruta sale de donde está y entra al plano por un nodo cercano", () => {
+  const aqui = { x: 9.5, y: 9.2 }; // se fue 2,3 m a la derecha del pasillo central
+  const cerca = nodosCercanos(plano, aqui);
+  expect(cerca).toHaveLength(3);
+  const d = (n: { x: number; y: number }) => Math.hypot(n.x - aqui.x, n.y - aqui.y);
+  expect(d(cerca[0])).toBeLessThanOrEqual(d(cerca[2]));
+  const ruta = desvio(plano, { punto: aqui, salidas: cerca, destino: A13, bloqueados: [], perfil: "normal" })!;
+  expect(ruta.puntos[0]).toMatchObject(aqui);
+  expect(cerca.some((n) => n.x === ruta.puntos[1].x && n.y === ruta.puntos[1].y)).toBe(true);
+  expect(ruta.puntos[ruta.puntos.length - 1]).toMatchObject(A13);
 });

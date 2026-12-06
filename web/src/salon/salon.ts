@@ -16,9 +16,10 @@ import type { Mensaje } from "../guia/tipos";
 import { destinoDe, type Destino } from "./destinos";
 import { crearDetectorPasos } from "./pasos";
 import { cierre, crearVigia } from "./bloqueo";
-import { desvio, type Plano } from "./grafo";
+import { desvio, nodosCercanos, type Plano } from "./grafo";
+import { crearExtravio } from "./extravio";
 import { conA, crearRecorrido, esPrescindible, paraVoz, type RutaSalon } from "./recorrido";
-import { normalizar, promedioCircular, rumboDelCelular } from "./rumbo";
+import { normalizar, promedioCircular, rumboDelCelular, rumboTramo } from "./rumbo";
 import { FRASES_ERROR, pedirPlano, pedirRuta } from "./ruta";
 import { crearVoz, duracionEstimada, type OpcionesRuta } from "./voz";
 import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "./zonas";
@@ -174,6 +175,8 @@ let grafo: Plano | null = null;
 /** Tramos de la ruta que un obstáculo bloqueó (entre qué puntos y cuándo). */
 let tramosBloqueados: { a: { x: number; y: number }; b: { x: number; y: number }; t: number }[] = [];
 const vigia = crearVigia();
+/** Cuánto se salió del camino (pasos que no avanzan por la ruta). */
+const extravio = crearExtravio();
 /** Lo último que la guía dijo que estaba en el camino («Silla»), y cuándo. */
 let ultimaCosa: { nombre: string; t: number } | null = null;
 /** Hasta esta hora (performance.now) no hay otro bloqueo: se está diciendo el desvío y la persona empieza a moverse. */
@@ -240,14 +243,24 @@ function alMover(e: Event) {
   nPasos += 1;
   if (recorrido) {
     const antes = recorrido.recorrido;
-    for (const f of recorrido.paso(rumboActual(), rodeando())) {
+    const rumbo = rumboActual();
+    const frases = recorrido.paso(rumbo, rodeando());
+    const avanzo = recorrido.recorrido > antes;
+    if (rumbo !== null && !recorrido.llegado) {
+      const t = recorrido.posicion();
+      if (!avanzo) extravio.fuera(rumbo, LARGO_PASO);
+      else if (t) extravio.avanzo(rumbo, rumboTramo(t.desde, t.hasta), LARGO_PASO);
+    } else extravio.borrar();
+    // Se fue para otro lado: lo que la ruta vieja tenía para decir ya no vale.
+    if (extravio.perdido && fase === "libre" && reubicar()) return;
+    for (const f of frases) {
       if (!esPrescindible(f)) {
         registrar(`ruta: ${f.slice(0, 30)}`);
         decir(f);
       } else if (!hablante.ocupada()) decir(f, { prescindible: true }); // encolada diría una distancia vieja
       else registrar(`«${f.slice(0, 12)}» omitido: voz ocupada`);
     }
-    if (recorrido.recorrido > antes) avanzados += 1;
+    if (avanzo) avanzados += 1;
     else desviados += 1;
   }
   mostrarEstado();
@@ -358,6 +371,44 @@ function avisarObstaculo(m: Mensaje) {
 }
 
 /**
+ * La persona se salió del camino (spec §5 decies): otra ruta desde donde quedó, entrando al plano por uno de los
+ * puntos más cercanos. False si no se pudo (sin plano o sin camino): sigue la ruta que había.
+ */
+function reubicar(): boolean {
+  const pos = recorrido?.posicion();
+  if (!recorrido || !rutaActual || !pos || !grafo) return false;
+  const ahora = performance.now();
+  const aqui = extravio.desde(pos.punto);
+  const { destino, ruta: vieja } = rutaActual;
+  tramosBloqueados = tramosBloqueados.filter((b) => ahora - b.t < BLOQUEO_RECUERDO_MS);
+  const nueva = desvio(grafo, {
+    punto: aqui,
+    salidas: nodosCercanos(grafo, aqui),
+    destino: vieja.puntos[vieja.puntos.length - 1],
+    bloqueados: tramosBloqueados.map((b): [typeof b.a, typeof b.b] => [b.a, b.b]),
+    perfil: PERFIL,
+    estado: zonas && new Map(zonas.map((z) => [z.codigo, z.activa])),
+  });
+  if (!nueva) return false;
+  registrar(`fuera del camino ${extravio.metros.toFixed(1)} m: ruta desde (${aqui.x.toFixed(1)}, ${aqui.y.toFixed(1)}), ${nueva.largo_m} m`);
+  const origen = posicionActual();
+  recorrido = crearRecorrido({
+    ruta: nueva,
+    origen,
+    destino: destino.codigo,
+    nombre: destino.nombre,
+    largoPaso: LARGO_PASO,
+    lugar: () => puestos.get(destino.codigo),
+  });
+  rutaActual = { ruta: nueva, destino };
+  avanzados = desviados = 0;
+  extravio.borrar();
+  decir(recorrido.reinicio(rumboActual(), "Te saliste del camino. Vamos desde donde estás"), { cortar: true });
+  mostrarEstado();
+  return true;
+}
+
+/**
  * Un obstáculo bloquea el camino (spec §5 nonies): otra ruta, calculada aquí sobre el plano, sin el tramo que la
  * cámara tiene al frente. Sale de donde va la persona: de vuelta al punto anterior, o al próximo si está muy cerca y
  * el bloqueo queda más allá.
@@ -398,6 +449,7 @@ function desviar(cosa: string) {
   });
   rutaActual = { ruta: nueva, destino };
   avanzados = desviados = 0;
+  extravio.borrar();
   registrar(`desvío por ${cosa}: ${nueva.largo_m} m, ${nueva.puntos.length} puntos`);
   const frase = recorrido.reinicio(rumboActual(), "Camino bloqueado. Vamos por otro lado");
   // La frase es larga y la cámara sigue viendo el obstáculo: sin esto, otro bloqueo la cortaría con otro plan.
@@ -570,6 +622,7 @@ async function pedir(textos: string[], pedido: number) {
     });
     rutaActual = { ruta: r.ruta, destino };
     avanzados = desviados = 0;
+  extravio.borrar();
     responder(recorrido.inicio(rumboActual()), pedido);
     mostrarEstado();
   } catch {
@@ -644,6 +697,7 @@ async function revisarZonas() {
   });
   rutaActual = { ruta: r.ruta, destino };
   avanzados = desviados = 0;
+  extravio.borrar();
   decir(`${motivo} ${recorrido.reinicio(rumboActual())}`, { cortar: true }); // lo que quedaba de la ruta vieja ya no vale
   mostrarEstado();
 }

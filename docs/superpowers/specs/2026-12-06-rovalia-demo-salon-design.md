@@ -156,6 +156,14 @@ En R1 → peluquería (A13): 15,6 m al frente hasta R4, giro a la izquierda y 4,
 - **Límites aceptados.** El desvío no trae los avisos de la ruta («A la altura de…»). Si después cambia una zona del panel, la ruta se pide otra vez al backend, que no sabe del obstáculo. Una persona parada 2,5 s cerca y al frente cuenta como bloqueo.
 
 
+## 5 decies. Si la persona se sale del camino (tercera prueba en el salón)
+
+"No detecta si se desvía o si uno se va a otro lado": la ruta solo contaba los pasos que avanzan por ella; los demás se perdían, y el punto de llegada ya no coincidía con el destino.
+
+- **Posición real.** `extravio.ts` suma como vector en el plano cada paso que no avanza por la ruta (a más de 60° del tramo) y la parte de costado de los que avanzan torcidos (a más de 30°). Si la persona vuelve, el vector se achica solo. Sin brújula no se lleva.
+- **Otra ruta desde donde está.** A 2 m o más del camino (`FUERA_M`), con la fase libre: la posición real es la de la ruta más el vector; `desvio` calcula el camino desde ahí, entrando al plano por uno de los 3 nodos más cercanos, sin los tramos bloqueados por obstáculos. Se dice «Te saliste del camino. Vamos desde donde estás: quedan N metros. {plan}» y corta lo que quedaba de la ruta vieja. Sin plano o sin camino, sigue como antes («El camino sigue…»).
+- **Límites aceptados.** El error de la brújula y del largo del paso se acumula; el tramo desde donde está hasta el primer nodo es en línea recta (puede cruzar puestos: la cámara avisa); la ruta nueva no trae avisos «A la altura de…».
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

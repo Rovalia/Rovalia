@@ -61,6 +61,12 @@ export function nodoEn(plano: Plano, p: Punto): NodoPlano | null {
   return mejor;
 }
 
+/** Los `n` nodos del plano más cercanos a `p` (por donde volver al camino desde un punto cualquiera). */
+export function nodosCercanos(plano: Plano, p: Punto, n = 3): NodoPlano[] {
+  const d = (q: NodoPlano) => Math.hypot(q.x - p.x, q.y - p.y);
+  return [...plano.nodos].sort((a, b) => d(a) - d(b)).slice(0, n);
+}
+
 /** `factor_zona` del backend. */
 function factorZona(tipo: string, perfil: string): number {
   if (tipo === "congestion") return { normal: 0.3, neuro: 4, silla: 2, mayor: 1.5, ciego: 2 }[perfil] ?? 0;
