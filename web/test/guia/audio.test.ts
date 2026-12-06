@@ -262,7 +262,7 @@ test("tono 'escuchando': suena el aviso, no el pitido de proximidad", () => {
 });
 
 test("vozConMemoria: recuerda la última frase dicha y delega todo lo demás", () => {
-  const base: Voz = { decir: vi.fn(), callar: vi.fn(), hablando: true, voz: "Paulina", lang: "es-CL" };
+  const base: Voz = { decir: vi.fn(), callar: vi.fn(), hablando: false, voz: "Paulina", lang: "es-CL" };
   const v = vozConMemoria(base);
   expect(v.ultimaFrase()).toBeNull();
   v.decir("Silla en el camino.", true);
@@ -272,5 +272,16 @@ test("vozConMemoria: recuerda la última frase dicha y delega todo lo demás", (
   expect(base.decir).toHaveBeenNthCalledWith(2, "Puerta a la derecha, lejos.", undefined);
   v.callar();
   expect(base.callar).toHaveBeenCalledTimes(1);
-  expect([v.hablando, v.voz, v.lang]).toEqual([true, "Paulina", "es-CL"]);
+  expect([v.hablando, v.voz, v.lang]).toEqual([false, "Paulina", "es-CL"]);
+});
+
+test("vozConMemoria: una frase no urgente con la voz ocupada se descarta, y no se recuerda", () => {
+  const base = { decir: vi.fn(), callar: vi.fn(), hablando: false, voz: "Paulina", lang: "es-CL" };
+  const v = vozConMemoria(base);
+  v.decir("Ruta de 190 metros hasta Biblioteca.");
+  base.hablando = true;
+  v.decir("Puerta a la derecha, lejos."); // crearVoz la descarta: nunca se oyó
+  expect(v.ultimaFrase()).toBe("Ruta de 190 metros hasta Biblioteca.");
+  v.decir("Silla en el camino.", true); // la urgente corta y se dice
+  expect(v.ultimaFrase()).toBe("Silla en el camino.");
 });

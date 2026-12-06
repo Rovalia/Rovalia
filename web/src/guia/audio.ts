@@ -75,12 +75,15 @@ export function crearVoz(): Voz {
   };
 }
 
-/** La voz de la guía, que recuerda la última frase dicha (de la cámara, la navegación o un aviso): "repite". */
+/**
+ * La voz de la guía, que recuerda la última frase dicha (de la cámara, la navegación o un aviso): "repite". Una frase no
+ * urgente con la voz ocupada no se recuerda: `crearVoz` la descarta, y "repite" no debe repetir algo que nunca se oyó.
+ */
 export function vozConMemoria(v: Voz): Voz & { ultimaFrase(): string | null } {
   let ultima: string | null = null;
   return {
     decir(frase, urgente) {
-      ultima = frase;
+      if (urgente || !v.hablando) ultima = frase;
       v.decir(frase, urgente);
     },
     callar: () => v.callar(),

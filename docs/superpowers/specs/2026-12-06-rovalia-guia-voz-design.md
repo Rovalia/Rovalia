@@ -117,7 +117,7 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 
 **Detalles:**
 - "Puedes pedir" describe lo posible; no es una orden.
-- **"Repite"** usa la última frase que la guía dijo de cualquier fuente: cámara, navegación, avisos o respuestas. La recuerda la voz de la guía (`vozConMemoria`), porque el reparto solo existe con trayecto. Los errores de escucha, "No entendí…" y "Buscando…" no se recuerdan.
+- **"Repite"** usa la última frase que la guía dijo de cualquier fuente: cámara, navegación, avisos o respuestas. La recuerda la voz de la guía (`vozConMemoria`), porque el reparto solo existe con trayecto. Los errores de escucha, "No entendí…" y "Buscando…" no se recuerdan. Tampoco una frase no urgente dicha con la voz ocupada: la voz la descarta, y "repite" no debe repetir algo que nunca se oyó (se recuerda solo si es urgente o la voz estaba libre).
 - "Sigue" no aparece en las frases: la regla de "ninguna frase da órdenes" lo prohíbe; por eso "pausa o seguir" y "Puedes intentar de nuevo".
 
 ## 5. Buscar el destino (`web/src/guia/destinos.ts`)
@@ -171,7 +171,7 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 - **`navegacion.ts`:** `restanteM()` (largo − avance; 0 después de llegar) y la opción `sinInicio`.
 - **`navegacion.ts`, origen fuera de la red** (hallado al probar en el navegador): la ruta del backend empieza en el nodo de la red más cercano, a veces a 30–45 m de la persona, y la guía decía al tiro "Te alejaste de la ruta.". Una sola función arma la línea que se sigue (`puntosDelTrayecto`): `unirTramos(tramos, origen)` y, si tiene al menos un punto y el origen queda a más de 1 m del primero, el origen va al comienzo. La usan `crearNavegacion` y `largoDelTrayecto`, así el resumen, el inicio, "Te llevo a … N metros" y `restanteM` dicen el mismo largo. Una ruta sin puntos sigue sin recorrido.
 - **`reparto.ts`:** `escuchando(si: boolean)`: mientras escucha, `libre()` es falso y las frases no urgentes de la cámara se descartan. Sin trayecto (sin reparto), `guia.ts` hace lo mismo con las frases de la cámara.
-- **`audio.ts`:** `vozConMemoria(voz)` recuerda la última frase dicha ("repite").
+- **`audio.ts`:** `vozConMemoria(voz)` recuerda la última frase dicha ("repite"): solo si es urgente o la voz no estaba hablando.
 - **`almacen.ts`:** `guardarUltimoPerfil` / `leerUltimoPerfil` (clave `rovalia.ultimo-perfil`).
 - **`guia.ts`:** el botón grande, el toque doble, `escuchar()`, `atenderPedido`, `buscarDestino` y `ponerTrayecto`.
 - **`audio.ts`:** un tono corto de "escuchando". `ReproductorTono` suma `avisoEscucha()`: 1320 Hz, 120 ms.
