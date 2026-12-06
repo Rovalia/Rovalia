@@ -213,7 +213,7 @@ Público (`anon`). Nunca dice quién calificó.
 
 ### `etiquetas_de_lugar(clave) → jsonb`
 
-Etiquetas inferidas por un modelo (Claude, `claude-haiku-5-5`) a partir de comentarios de Rovalia, `description`/`wheelchair:description` de OSM y la página de los lugares curados. Solo las de `confianza >= 0.6`. Lista vacía si no hay.
+Etiquetas inferidas por un modelo (Claude, `claude-haiku-5-5`) a partir de comentarios de Rovalia, `description`/`wheelchair:description` de OSM y, de los lugares curados, su frase propia (`accesibilidad.detalle`) o, si no tienen, la página de su `fuente_url`. El modelo recibe el nombre del lugar e ignora frases sobre otros lugares; una hora silenciosa no lo hace "tranquilo". Solo las de `confianza >= 0.6`. Lista vacía si no hay.
 
 ```json
 [{"etiqueta": "rampa", "valor": "si", "evidencia": "Acceso por rampa lateral", "fuente": "osm",

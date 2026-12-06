@@ -52,6 +52,13 @@ def _textos(db, completo):
     return {x["clave"]: x for x in r}
 
 
+def test_textos_trae_nombre_y_detalle_del_curado(db):
+    _lugar(db, -204, "test:c-204", '{"fuente_url":"https://example.org/lista","accesibilidad":{"detalle":"Casona, baño accesible."}}')
+    r = _textos(db, True)["test:c-204"]
+    assert r["detalle"] == "Casona, baño accesible."
+    assert r["nombre"] == "Lugar test"
+
+
 def test_textos_completo_incluye_osm_y_curado(db):
     _lugar(db, -201, "test:c-201", '{"description":"Tiene rampa","wheelchair:description":"Baño amplio"}')
     _lugar(db, -202, "test:c-202", '{"fuente_url":"https://example.org/protocolo"}')

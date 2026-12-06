@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  VOCABULARIO, armarPrompt, parsearSalida, cuerpoPeticion, entradaDeRespuesta, textoPlano,
+  VOCABULARIO, armarPrompt, parsearSalida, cuerpoPeticion, entradaDeRespuesta, textoPlano, textoCurado,
 } from "./clasificador.ts";
 
 const textos = [
@@ -76,4 +76,23 @@ test("textoPlano quita HTML, scripts y recorta", () => {
   const html = "<html><head><style>p{}</style><script>var a=1;</script></head><body><p>Hay&nbsp;rampa &amp; ascensor</p>\n<div>Baño</div></body></html>";
   assert.equal(textoPlano(html), "Hay rampa & ascensor Baño");
   assert.equal(textoPlano("a".repeat(30000)).length, 20000);
+});
+
+test("armarPrompt nombra el lugar y pide ignorar frases sobre otros lugares", () => {
+  const { system, user } = armarPrompt(textos, "Casona de la Diversidad");
+  assert.match(user, /Lugar: Casona de la Diversidad/);
+  assert.match(system, /otros lugares/);
+});
+
+test("armarPrompt aclara que una hora silenciosa no hace tranquilo el lugar", () => {
+  const { system } = armarPrompt(textos, "Unimarc");
+  assert.match(system, /hora silenciosa/i);
+  assert.match(system, /tranquilo/);
+});
+
+test("textoCurado prefiere el detalle del lugar sobre la página completa", () => {
+  assert.equal(textoCurado("Casona, cuenta con baño accesible.", "página con muchos lugares"), "Casona, cuenta con baño accesible.");
+  assert.equal(textoCurado(null, "página"), "página");
+  assert.equal(textoCurado("  ", "página"), "página");
+  assert.equal(textoCurado(null, null), null);
 });
