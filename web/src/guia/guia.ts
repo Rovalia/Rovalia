@@ -18,7 +18,8 @@ import { prepararSinConexion } from "./sinConexion";
 import type { Cuadro, Detector } from "./tipos";
 
 export type Camara = {
-  abrir(video: HTMLVideoElement): Promise<void>;
+  /** `vigente`: si deja de serlo mientras se pide la cámara, el stream se cierra y no se conecta. */
+  abrir(video: HTMLVideoElement, vigente: () => boolean): Promise<void>;
   capturar(video: HTMLVideoElement): Promise<Cuadro>;
   mantenerPantalla(): Promise<() => void>;
   /** Detiene el stream de la cámara (se apaga el indicador). */
@@ -223,7 +224,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     const miCamara = ++turnoCamara;
     ponerBotones();
     try {
-      await camara.abrir(video);
+      await camara.abrir(video, () => activo && turno === miTurno && turnoCamara === miCamara);
     } catch (e) {
       if (turno !== miTurno || turnoCamara !== miCamara) return;
       if (conTrayecto) apagarCamara();
