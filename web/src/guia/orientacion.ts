@@ -1,6 +1,6 @@
 // Qué decir y cuándo. Funciones puras: Rovalia describe, nunca ordena.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-camara-describe-todo-design.md
-import { CONF_MINIMA, OBJETIVOS, OBSTACULOS, confMinima, type Deteccion, type Mensaje } from "./tipos";
+import { CONF_MINIMA, OBJETIVOS, OBSTACULOS, confMinima, type Deteccion, type Mensaje, type Tono } from "./tipos";
 
 export { CONF_MINIMA };
 /** Una clave con confianza bajo `CONF_MINIMA` cuenta como vista si aparece en `CONFIRMAR_EN` de los últimos `VENTANA` cuadros. */
@@ -23,6 +23,17 @@ export const PASO_PENDIENTE_MS = 3000;
 
 /** Claves que, cerca y al frente, se dicen de inmediato y cortan la voz. */
 export const URGENTES: readonly string[] = [...OBSTACULOS, "escalera", "banca"];
+/** Franja central de la imagen (x) que cuenta como camino: basta que la caja la toque. */
+export const CAMINO_X: readonly [number, number] = [0.35, 0.65];
+/** Alto mínimo de la caja ("a unos pasos") para que un obstáculo del camino pite y se diga. */
+export const ALTO_CAMINO = 0.2;
+/** Sobre este alto el pitido es continuo. */
+export const ALTO_CONTINUO = 0.75;
+/** Intervalo entre pitidos con alto `ALTO_CAMINO` y con alto `ALTO_CONTINUO`; entre medio, lineal. */
+export const INTERVALO_LEJOS_MS = 900;
+export const INTERVALO_CERCA_MS = 100;
+/** Paneo: del centro x de la caja, de −0,6 (borde izquierdo) a 0,6 (borde derecho). */
+const PANEO = 1.2;
 
 export type Direccion = "a la izquierda" | "al frente" | "a la derecha";
 export type Cercania = "cerca" | "a unos pasos" | "lejos";
@@ -52,6 +63,22 @@ export function cercania(caja: Deteccion["caja"]): Cercania {
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const fraseObjeto = (clase: string, d: Direccion, c: Cercania) => `${mayuscula(clase)} ${d}, ${c}.`;
+
+export const fraseCamino = (clase: string) => `${mayuscula(clase)} en el camino.`;
+
+/** La caja toca la franja central (`CAMINO_X`). */
+export function enCamino(caja: Deteccion["caja"]): boolean {
+  return caja[2] > CAMINO_X[0] && caja[0] < CAMINO_X[1];
+}
+
+/** Pitido para un obstáculo del camino: más rápido cuanto más alta la caja; continuo sobre `ALTO_CONTINUO`. */
+export function tonoPara(caja: Deteccion["caja"]): Tono {
+  const h = alto(caja);
+  const pan = (centroX(caja) - 0.5) * PANEO;
+  if (h > ALTO_CONTINUO) return { pan, intervaloMs: 0 };
+  const t = Math.max(0, (h - ALTO_CAMINO) / (ALTO_CONTINUO - ALTO_CAMINO));
+  return { pan, intervaloMs: Math.round(INTERVALO_LEJOS_MS - t * (INTERVALO_LEJOS_MS - INTERVALO_CERCA_MS)) };
+}
 
 /** La detección más cercana (caja más alta); si empatan, la de mayor confianza. */
 const masCercana = (a: Deteccion, b: Deteccion) =>

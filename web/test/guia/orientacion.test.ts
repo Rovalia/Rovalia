@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { cercania, crearGuia, direccion, todasLasFrasesPosibles } from "../../src/guia/orientacion";
+import {
+  cercania,
+  crearGuia,
+  direccion,
+  enCamino,
+  fraseCamino,
+  todasLasFrasesPosibles,
+  tonoPara,
+} from "../../src/guia/orientacion";
 import type { Deteccion } from "../../src/guia/tipos";
 
 const caja = (cx: number, alto: number): Deteccion["caja"] => [cx - 0.05, 0.5 - alto / 2, cx + 0.05, 0.5 + alto / 2];
@@ -23,6 +31,31 @@ test("direccion y cercania", () => {
   expect(cercania(caja(0.5, 0.6))).toBe("cerca");
   expect(cercania(caja(0.5, 0.3))).toBe("a unos pasos");
   expect(cercania(caja(0.5, 0.1))).toBe("lejos");
+});
+
+test("en el camino: la caja toca la franja central 0,35–0,65", () => {
+  expect(enCamino([0.27, 0, 0.37, 0.3])).toBe(true); // a la izquierda, pero su borde entra al centro
+  expect(enCamino([0.6, 0, 0.9, 0.3])).toBe(true);
+  expect(enCamino([0.1, 0, 0.35, 0.3])).toBe(false);
+  expect(enCamino([0.65, 0, 0.9, 0.3])).toBe(false);
+});
+
+test("tono: el intervalo baja de 900 a 100 ms con el alto de la caja; sobre 0,75 es continuo", () => {
+  expect(tonoPara([0.45, 0, 0.55, 0.2]).intervaloMs).toBe(900);
+  expect(tonoPara([0.45, 0, 0.55, 0.475]).intervaloMs).toBe(500);
+  expect(tonoPara([0.45, 0, 0.55, 0.75]).intervaloMs).toBe(100);
+  expect(tonoPara([0.45, 0, 0.55, 0.76]).intervaloMs).toBe(0);
+});
+
+test("tono: paneo suave hacia el lado del objeto", () => {
+  expect(tonoPara([0.45, 0, 0.55, 0.3]).pan).toBeCloseTo(0);
+  expect(tonoPara([0.55, 0, 0.65, 0.3]).pan).toBeCloseTo(0.12);
+  expect(tonoPara([0.3, 0, 0.4, 0.3]).pan).toBeCloseTo(-0.18);
+  expect(tonoPara([0.9, 0, 1, 0.3]).pan).toBeCloseTo(0.54);
+});
+
+test("frase del camino", () => {
+  expect(fraseCamino("silla")).toBe("Silla en el camino.");
 });
 
 test("sin elegir objetivo: lo que aparece se dice una vez y no se repite mientras sigue a la vista", () => {
