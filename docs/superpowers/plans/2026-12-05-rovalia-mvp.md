@@ -296,7 +296,7 @@ Comportamiento de la página:
 - Capas conmutables: safepoints, bancas, paradas accesibles (`wheelchair_boarding='accessible'`). Clic en un lugar con `google_place_id` → `/api/lugar/:id` y popup con accesibilidad o "información no disponible".
 - Botón **"Vista planificador"**: oculta la ruta y muestra `/api/fallas` del recuadro visible: tramos (`properties.capa = 'tramo'`) `'no'` en rojo y `'desconocido'` en gris, y nodos (`capa = 'nodo'`, solera sin rebaje) como puntos rojos, con un contador de cada tipo. Si el recuadro es muy grande (zoom bajo, error `bbox_muy_grande`), muestra "Acerca el mapa para ver los puntos de falla" en vez de fallar.
 - Paradas: las estaciones de Metro vienen de Croma (con `wheelchair_boarding`); las paradas de bus vienen de OSM y se muestran como "accesibilidad sin información".
-- Error `sin_ruta` → mensaje "No encontramos un camino accesible para este perfil" (nunca muestra la ruta normal en su lugar). Error `fuera_de_area` → "Rovalia por ahora cubre Providencia y Las Condes".
+- Error `sin_ruta` → mensaje "No encontramos un camino accesible para este perfil" (nunca muestra la ruta normal en su lugar). Error `fuera_de_area` → "Rovalia por ahora cubre Providencia y Las Condes". Error `muy_lejos` (origen y destino a más de 10 km en línea recta) → "El origen y el destino están muy lejos: Rovalia calcula rutas a pie de hasta 10 km".
 - Ruido y aglomeración se rotulan como "estimado".
 
 - [ ] **Step 1: Test que falla** — `explicar.test.ts`: ruta 1,8 km vs normal 1,5 km → incluye `"300 m más larga que la ruta directa"`; `ruido_medio` 0,3 vs 0,7 → incluye `"Más tranquila"`; `tramos_desconocidos = 3` → incluye `"3 tramos sin información de accesibilidad"`; 2 safepoints → incluye `"2 lugares tranquilos en el camino"`.
