@@ -341,3 +341,15 @@ test("el resumen y la frase de inicio dicen el mismo largo, el de la línea, aun
   expect(textoResumen(t)).toBe("Hacia Biblioteca · 190 m");
   expect(crearNavegacion(t).decidir(lectura(p(0, 0)), 0).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
 });
+
+// Hallazgo 9: la pantalla apaga el GPS cuando la llegada ya se dijo (no antes: si la voz estaba ocupada, espera).
+test("llegadaDicha: recién cuando la frase de llegada salió hacia la voz", () => {
+  const nav = crearNavegacion(L);
+  nav.decidir(lectura(p(0, 0)), 0);
+  expect(nav.llegadaDicha()).toBe(false);
+  nav.decidir(lectura(p(84, 103)), 2000, false); // llegó, pero la voz está ocupada
+  expect(nav.estado().llegada).toBe(true);
+  expect(nav.llegadaDicha()).toBe(false);
+  expect(nav.decidir(null, 4000, true).frase).toBe("Llegaste a Biblioteca.");
+  expect(nav.llegadaDicha()).toBe(true);
+});

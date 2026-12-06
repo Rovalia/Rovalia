@@ -119,6 +119,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   let ultimaLectura: Lectura | null = null;
   let recalculando = false;
   let ultimoRecalculo = -Infinity;
+  /** Ya se dijo "Llegaste…": sin GPS ni reloj; la cámara, si está encendida, sigue. */
+  let terminado = false;
 
   /** Frases de guía: las dice la voz; aquí solo se ven (no es región viva, para no oírlas dos veces). */
   function mostrar(frase: string) {
@@ -209,7 +211,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   async function retenerPantalla(miTurno: number) {
     if (soltarPantalla) return;
     const soltar = await camara.mantenerPantalla();
-    if (turno !== miTurno || soltarPantalla) {
+    if (turno !== miTurno || soltarPantalla || (terminado && !camaraActiva)) {
       soltar();
       return;
     }
@@ -243,7 +245,30 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     turnoCamara++;
     tono.detener();
     camara.cerrar(video);
+    // Terminado el trayecto, la pantalla seguía encendida solo por la cámara.
+    if (terminado) soltarWakeLock();
     ponerBotones();
+  }
+
+  function soltarWakeLock() {
+    soltarPantalla?.();
+    soltarPantalla = null;
+  }
+
+  /**
+   * Después de decir "Llegaste…": se apagan el GPS y el reloj de la navegación, y se suelta el Wake Lock (si la
+   * cámara está encendida, se mantiene mientras siga: sin pantalla, la cámara se detiene). La cámara, si está
+   * encendida, sigue y habla como en la guía sola. "Pausar trayecto" y "Empezar trayecto" siguen funcionando.
+   */
+  function terminar() {
+    terminado = true;
+    detenerPosicion?.();
+    detenerPosicion = null;
+    if (reloj) clearInterval(reloj);
+    reloj = null;
+    nav = null;
+    reparto = null;
+    if (!camaraActiva) soltarWakeLock();
   }
 
   /** Un paso de la navegación: con una lectura nueva, o sin ella (cada PASO_NAV_MS). */
@@ -256,6 +281,11 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     const m = nav.decidir(lectura, ahora, reparto.libre(ahora));
     const dicha = m.frase ? reparto.navegacion(m.frase, ahora) : reparto.avanzar(ahora);
     if (dicha) mostrar(dicha);
+    if (nav.llegadaDicha()) {
+      // Se termina cuando la voz terminó de decirlo (y los avisos que esperaban).
+      if (!voz.hablando && !reparto.pendiente()) terminar();
+      return;
+    }
     const enLinea = deps.enLinea ?? (() => navigator.onLine);
     const { senalPerdida } = nav.estado();
     if (
@@ -288,6 +318,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
 
   async function empezar() {
     activo = true;
+    terminado = false;
     const miTurno = ++turno;
     tono.preparar(); // dentro del gesto del usuario
     // Una sola frase: con la voz ocupada, una segunda frase no urgente se descartaría.
@@ -336,8 +367,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     nav = null;
     reparto = null;
     voz.callar();
-    soltarPantalla?.();
-    soltarPantalla = null;
+    soltarWakeLock();
     ponerBotones();
   }
 

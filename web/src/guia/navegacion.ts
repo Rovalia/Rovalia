@@ -119,6 +119,7 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
   let avanceM = 0;
   let iniciado = false;
   let llego = false;
+  let llegadaDicha = false;
   let ultimaBuenaEn = -Infinity;
   let empezoEn: number | null = null;
   let buscandoDicho = false;
@@ -176,6 +177,7 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
     if (!p) return null;
     cola.delete(p.r);
     if (p.r === "ruta" && alejadaDesde !== null) ultimaAlejadaEn = ahoraMs;
+    if (p.r === "llegada") llegadaDicha = true;
     ultimaFraseEn = ahoraMs;
     return p.frase;
   }
@@ -274,6 +276,8 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
     },
     /** Para la pantalla (recalcular): desde cuándo está alejada, si llegó y si la señal del GPS está perdida. */
     estado: () => ({ alejadaDesde, llegada: llego, senalPerdida }),
+    /** "Llegaste…" ya salió hacia la voz: el trayecto terminó (la pantalla apaga el GPS cuando la voz termine). */
+    llegadaDicha: () => llegadaDicha,
     /** Hay una frase de navegación esperando a la voz (la no urgente de la cámara le cede el paso). */
     pendiente(): boolean {
       return primera() !== null;

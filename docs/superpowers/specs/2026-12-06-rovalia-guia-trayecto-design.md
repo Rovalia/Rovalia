@@ -174,6 +174,8 @@ En `guia.ts`, las dos fuentes comparten la voz:
 
 **Pausar trayecto** detiene la ubicación, la cámara, la voz y el pitido, y libera el Wake Lock.
 
+**Al llegar**, cuando la voz terminó de decir "Llegaste…", se detienen la ubicación y el reloj de la navegación y se libera el Wake Lock. Si la cámara está encendida, sigue (y el Wake Lock se mantiene hasta apagarla). "Pausar trayecto" y "Empezar trayecto" siguen funcionando.
+
 ## 8. Sin conexión
 
 - **Navegación:** funciona sin red una vez guardado el trayecto.
