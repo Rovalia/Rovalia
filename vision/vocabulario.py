@@ -38,8 +38,10 @@ OBSTACULOS: frozenset[str] = frozenset(
 # Varias descripciones para una clase difícil: su embedding de texto es el promedio
 # de las frases (ensamble). En una prueba con una puerta de madera lejana, "door" solo
 # daba ≤ 0,09 y este ensamble ~0,15–0,31. Las clases que no están aquí usan su nombre.
+# La puerta de vidrio usa el mismo recurso: en la captura del 2026-12-05 subió de ~0,20 a ~0,33 (PyTorch, 320 px).
 DESCRIPCIONES: dict[str, list[str]] = {
     "door": ["a photo of a door", "a photo of a wooden door", "a photo of an open door"],
+    "a photo of a glass door": ["a photo of a glass door", "glass doors", "a glass entrance door"],
 }
 
 # Confianza mínima para anunciar algo. La puerta tiene un umbral propio más bajo;

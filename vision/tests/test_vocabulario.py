@@ -59,3 +59,9 @@ def test_umbral_propio_de_la_puerta():
     assert set(CONF_POR_CLASE) <= set(CLASES)
     assert conf_minima("puerta") == 0.15
     assert conf_minima("silla") == CONF_MINIMA == 0.35
+
+
+def test_puerta_de_vidrio_con_ensamble():
+    from vocabulario import DESCRIPCIONES
+
+    assert len(DESCRIPCIONES["a photo of a glass door"]) >= 2
