@@ -209,18 +209,19 @@ export const assistance = (() => {
         audioUrl = URL.createObjectURL(blob);
         activeAudio = audio;
         audio.src = audioUrl;
-        try {
-          await audio.play();
-          if (!signal.aborted) status.textContent = "";
-          return;
-        } catch {
-          // El navegador bloqueó la reproducción automática: se muestra el control para reproducirlo a mano.
-          audio.hidden = false;
-          if (!signal.aborted) status.textContent = "Pulsa Reproducir en el control de audio.";
-          return;
-        }
+        audio.volume = 1;
+        audio.muted = false;
+        await audio.play();
+        if (!signal.aborted) status.textContent = statusId === "voice-status" ? "Hablando." : "";
+        return;
       } catch {
+        // Sin audio de ElevenLabs o el navegador no lo dejó sonar: sigue con la voz del navegador, sin pedir nada más.
         if (signal.aborted) return;
+        if (audioUrl) {
+          URL.revokeObjectURL(audioUrl);
+          audioUrl = undefined;
+          activeAudio = undefined;
+        }
       }
     }
     if (!browserVoice) {
@@ -242,7 +243,7 @@ export const assistance = (() => {
       stopVoice();
       status.textContent = "No se pudo reproducir la voz del navegador.";
     };
-    status.textContent = "";
+    status.textContent = statusId === "voice-status" ? "Hablando." : "";
     window.speechSynthesis.speak(utterance);
   }
 
