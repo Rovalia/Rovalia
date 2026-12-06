@@ -83,3 +83,25 @@ def test_no_toca_public(conn_test, datos_chicos):
     antes = conn_test.execute("select count(*) from public.tramos").fetchone()[0]
     cargar(conn_test, *datos_chicos, esquema="rovalia_test")
     assert conn_test.execute("select count(*) from public.tramos").fetchone()[0] == antes
+
+
+def test_lectores_no_se_bloquean_durante_la_recarga(conn_test, datos_chicos, monkeypatch):
+    """Mientras la recarga escribe, la API sigue leyendo la carga anterior (sin esperar locks)."""
+    from rovalia_etl import carga
+    cargar(conn_test, *datos_chicos, esquema="rovalia_test")
+    lector = psycopg.connect(_url(), autocommit=True)
+    lector.execute("set lock_timeout = '2s'")
+    vistos = []
+    original = carga._filas
+
+    def espiar(df, cols):
+        if cols == carga.COLUMNAS["relaciones"]:   # a mitad de la recarga, antes del commit
+            vistos.append(lector.execute("select count(*) from rovalia_test.tramos").fetchone()[0])
+        yield from original(df, cols)
+
+    monkeypatch.setattr(carga, "_filas", espiar)
+    try:
+        cargar(conn_test, *datos_chicos, esquema="rovalia_test")
+    finally:
+        lector.close()
+    assert vistos == [3]
