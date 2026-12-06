@@ -49,7 +49,7 @@ const frase = document.querySelector<HTMLElement>("#frase")!;
 const estado = document.querySelector<HTMLElement>("#estado")!;
 const video = document.querySelector<HTMLVideoElement>("#video")!;
 
-// Voz: las frases de la ruta se encolan (en la demo cada una importa) y, si un aviso urgente de la cámara las corta,
+// Voz (salon/voz.ts, cola propia): las frases de la ruta no se pierden y, si un aviso urgente de la cámara las corta,
 // se repiten después del aviso. `cortar` (ruta nueva, bienvenida) deja obsoletas las anteriores.
 let voz: SpeechSynthesisVoice | null = null;
 const elegir = () => (voz = elegirVoz(speechSynthesis.getVoices()));
@@ -148,8 +148,8 @@ function alMover(e: Event) {
   if (recorrido) {
     const antes = recorrido.recorrido;
     for (const f of recorrido.paso(rumboActual())) {
-      if (esConfirmacion(f) && (speechSynthesis.speaking || speechSynthesis.pending)) continue;
-      decir(f);
+      if (!esConfirmacion(f)) decir(f);
+      else if (!hablante.ocupada()) decir(f, { prescindible: true }); // encolada diría una distancia vieja
     }
     if (recorrido.recorrido > antes) avanzados += 1;
     else desviados += 1;
@@ -161,10 +161,12 @@ function mostrarEstado() {
   const r = rumboActual();
   const avance = recorrido ? `${recorrido.recorrido.toFixed(1)} / ${recorrido.largo.toFixed(1)} m` : "sin ruta";
   const rumbo = r === null ? "sin rumbo" : `rumbo ${Math.round(r)}°`;
+  const v = hablante.diagnostico();
+  const vozDiag = `voz ${v.empezadas} sonaron / ${v.terminadas} fin / ${v.vencidas} sin fin / cola ${v.cola}`;
   const sensor = ultimaLectura === null ? "sin sensor" : `sensor ${((performance.now() - ultimaLectura) / 1000).toFixed(1)} s`;
   estado.textContent =
     `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance} · ${rumbo} · ${sensor} · ` +
-    `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
+    `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
 }
 
 // Cámara (spec §5 bis): el modelo del celular y la lógica de la guía; solo dice lo urgente, para no tapar la ruta.

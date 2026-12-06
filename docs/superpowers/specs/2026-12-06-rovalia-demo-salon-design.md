@@ -91,6 +91,15 @@ La pantalla mostró que el seguimiento funcionaba (10 pasos avanzan, 0 desviados
 - **Tramos largos en silencio:** solo se hablaba en giros, avisos y llegada. Ahora, sin otra frase en 1,5 m (pedido del equipo), se dice «Vas bien; faltan N metros.» (no a menos de 2 m del final). Si la voz está ocupada, la confirmación se descarta: encolada diría una distancia vieja.
 - **Cámara congelada:** iOS pausa el video al abrir el micrófono y el modelo miraba siempre el mismo cuadro. Se reanuda el video al cerrar la escucha y al pausarse; si los cuadros salen idénticos 2 s (una cámara viva siempre tiene ruido) o la pista terminó, se reabre (`abrirCamara`). La línea del presentador dice `cámara on (reabierta N)`.
 
+## 5 sexies. Tercera prueba: la cámara ya no se congela, pero no suena nada después de la primera frase
+
+El seguimiento y la cámara funcionan; la voz no. Causa probable: tras usar el micrófono, la síntesis del iPhone queda "hablando" sin decir nada, y todo lo que se le encola espera para siempre (las confirmaciones, además, se descartaban porque la voz parecía ocupada). `salon/voz.ts` ahora tiene **su propia cola** y le pasa a la síntesis una frase a la vez:
+
+- Antes de cada frase, si la síntesis dice estar ocupada (y nada nuestro suena), se la cancela: como la guía con lo urgente.
+- El fin de una frase es lo primero que pase: el aviso `onend`, que la síntesis deje de decir que habla (se mira cada 250 ms), o un tiempo máximo según el largo.
+- Un giro, un aviso o la llegada cortan un «Vas bien» que esté sonando; un aviso urgente de la cámara no lo repite.
+- La línea del presentador muestra `voz N sonaron / N fin / N sin fin / cola N`: si «sonaron» sube y no se oye nada, el problema es el audio del celular (volumen, modo silencio), no la guía.
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».
