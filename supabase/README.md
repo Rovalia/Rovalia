@@ -208,3 +208,20 @@ Público (`anon`). Nunca dice quién calificó.
 ```
 
 `n` y los conteos incluyen todas las calificaciones vigentes; `comentarios` son los 20 más recientes no ocultos; su `id` es el de la calificación, no el de la persona. Para mostrar: "4 de 5 personas pudieron entrar en silla". Sin calificaciones: `n = 0`, `ruido_medio = null`, `comentarios = []`.
+
+## Etiquetas (clasificador)
+
+### `etiquetas_de_lugar(clave) → jsonb`
+
+Etiquetas inferidas por un modelo (Claude, `claude-haiku-5-5`) a partir de comentarios de Rovalia, `description`/`wheelchair:description` de OSM y la página de los lugares curados. Solo las de `confianza >= 0.6`. Lista vacía si no hay.
+
+```json
+[{"etiqueta": "rampa", "valor": "si", "evidencia": "Acceso por rampa lateral", "fuente": "osm",
+  "confianza": 0.9, "generado_en": "2026-12-06T04:00:12Z"}]
+```
+
+- `etiqueta ∈ entrada_con_escalon, rampa, bano_accesible, ascensor, ruidoso, tranquilo, sala_calma, personal_capacitado, hora_silenciosa`; `valor ∈ si | no`; `fuente ∈ calificacion | osm | curado`. Una por `(etiqueta, fuente)`.
+- `evidencia` es una frase citada literalmente de un texto de entrada (lo que no se encuentra tal cual se descarta).
+- **Rótulo obligatorio:** muéstralas **aparte** de los datos verificados, rotuladas **"según comentarios"** y con la frase de evidencia. No cambian `accesible_silla` ni los costos de ruta.
+
+**Job.** Edge Function `clasificar` (`verify_jwt = false`, valida `x-cron-token`), jobs `clasificar` (cada 15 min, lugares con comentarios nuevos desde la última pasada) y `clasificar-completo` (04:00 UTC, todos los lugares con texto; body `{"completo": true}` con la sobrecarga `programar_job(nombre, cron, funcion, cuerpo jsonb)`). Sin el secreto `ANTHROPIC_API_KEY` (Supabase → Edge Functions → Secrets) responde `{"omitido": "sin_clave"}` y no hace nada. Funciones internas, solo `service_role`: `textos_a_clasificar(completo)`, `guardar_etiquetas(clave, fuentes, etiquetas, modelo)`, `clasificador_marcar_pasada(hasta)`. La marca de la última pasada vive en `privado.clasificador_estado` (no expuesta).
