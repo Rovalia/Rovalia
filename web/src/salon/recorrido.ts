@@ -1,0 +1,119 @@
+import { direccion, normalizar, rumboTramo } from "./rumbo";
+
+export type PuntoRuta = { x: number; y: number; baliza: string | null };
+export type AvisoRuta = { codigo: string; puesto: string | null; mensaje: string; a_m: number };
+export type RutaSalon = { largo_m: number; puntos: PuntoRuta[]; avisos: AvisoRuta[] };
+
+/** El giro se anuncia a esta distancia del cruce; en ella, caminar ya en el rumbo del tramo siguiente pasa el cruce. */
+export const ANTICIPO_GIRO_M = 1.5;
+/** Un cambio de rumbo de más de esto entre dos tramos es un giro. */
+export const GIRO_MIN = 30;
+/** Un paso a más de esto del rumbo del tramo no avanza. */
+export const DESVIO_MAX = 60;
+/** Tras tantos pasos desviados seguidos se dice hacia dónde sigue el camino. */
+export const PASOS_DESVIADOS = 4;
+/** A esta distancia del final ya se llegó. */
+export const LLEGADA_M = 1;
+
+type Tramo = { desde: number; hasta: number; rumbo: number };
+
+/** "el escenario" → "al escenario"; "la peluquería" → "a la peluquería". */
+export const conA = (nombre: string) => (nombre.startsWith("el ") ? `al ${nombre.slice(3)}` : `a ${nombre}`);
+
+/** "A47" → "A 47": la voz lo lee como letra y número. */
+export const paraVoz = (codigo: string) => codigo.replace(/^([A-Z])(\d+)$/, "$1 $2");
+
+export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: string; nombre: string; largoPaso: number }) {
+  const { ruta, origen, destino, nombre, largoPaso } = o;
+  const tramos: Tramo[] = [];
+  const codigos: { en: number; codigo: string }[] = [];
+  let acum = 0;
+  ruta.puntos.forEach((p, i) => {
+    if (p.baliza) codigos.push({ en: acum, codigo: p.baliza });
+    const q = ruta.puntos[i + 1];
+    if (!q) return;
+    const largo = Math.hypot(q.x - p.x, q.y - p.y);
+    if (largo < 0.01) return;
+    tramos.push({ desde: acum, hasta: acum + largo, rumbo: rumboTramo(p, q) });
+    acum += largo;
+  });
+  const largo = acum;
+  const giros = tramos.slice(1).flatMap((t, i) => {
+    const giro = normalizar(t.rumbo - tramos[i].rumbo);
+    return Math.abs(giro) > GIRO_MIN ? [{ en: t.desde, giro, dicho: false }] : [];
+  });
+  const avisos = [...ruta.avisos].sort((a, b) => a.a_m - b.a_m).map((a) => ({ ...a, dicho: false }));
+  let d = 0;
+  let desviados = 0;
+  let llegado = false;
+
+  const tramoEn = (x: number) => tramos.find((t) => x < t.hasta) ?? tramos[tramos.length - 1];
+  const alineado = (t: Tramo, r: number) => Math.abs(normalizar(t.rumbo - r)) <= DESVIO_MAX;
+
+  function frasesHasta(): string[] {
+    const frases: string[] = [];
+    // Al llegar se dicen también los avisos que quedaban (su a_m puede caer en el último metro).
+    const llega = !llegado && d >= largo - LLEGADA_M;
+    for (const g of giros)
+      if (!g.dicho && d >= g.en - ANTICIPO_GIRO_M) {
+        g.dicho = true;
+        frases.push(`En el cruce, el camino sigue ${g.giro > 0 ? "a tu derecha" : "a tu izquierda"}.`);
+      }
+    for (const a of avisos)
+      if (!a.dicho && (d >= a.a_m || llega)) {
+        a.dicho = true;
+        frases.push(a.puesto ? `A la altura de ${paraVoz(a.puesto)}: ${a.mensaje}` : a.mensaje);
+      }
+    if (llega) {
+      llegado = true;
+      frases.push(`Llegaste ${conA(nombre)}.`);
+    }
+    return frases;
+  }
+
+  return {
+    /** Lo que se dice al recibir la ruta. `rumbo`: hacia dónde mira la persona en el plano (null: hacia el fondo). */
+    inicio(rumbo: number | null): string {
+      if (!tramos.length || largo <= LLEGADA_M) {
+        llegado = true;
+        return `Ya estás en ${nombre}.`;
+      }
+      const lado = direccion(tramos[0].rumbo - (rumbo ?? 0));
+      return `Vamos ${conA(nombre)}, a ${Math.round(largo)} metros. El camino empieza ${lado}.`;
+    },
+    /** Un paso, caminando con `rumbo` en el plano (null: sin brújula, todo paso avanza). Devuelve lo que hay que decir. */
+    paso(rumbo: number | null): string[] {
+      if (llegado || !tramos.length) return [];
+      let t = tramoEn(d);
+      if (rumbo !== null && !alineado(t, rumbo)) {
+        const siguiente = tramos[tramos.indexOf(t) + 1];
+        if (siguiente && d >= t.hasta - ANTICIPO_GIRO_M && alineado(siguiente, rumbo)) {
+          d = t.hasta; // dobló un poco antes de lo que se estimaba: ya está en el cruce
+          t = siguiente;
+        } else {
+          desviados += 1;
+          if (desviados < PASOS_DESVIADOS) return [];
+          desviados = 0;
+          return [`El camino sigue ${direccion(t.rumbo - rumbo)}.`];
+        }
+      }
+      desviados = 0;
+      d = Math.min(largo, d + largoPaso);
+      return frasesHasta();
+    },
+    get recorrido() {
+      return d;
+    },
+    get largo() {
+      return largo;
+    },
+    get llegado() {
+      return llegado;
+    },
+    /** Desde dónde pedir otra ruta: el destino si se llegó; si no, la última baliza pasada, o el origen. */
+    codigoActual(): string {
+      if (llegado) return destino;
+      return codigos.filter((c) => c.en <= d).at(-1)?.codigo ?? origen;
+    },
+  };
+}
