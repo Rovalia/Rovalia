@@ -692,15 +692,24 @@ async function abrirCamaraRelevamiento() {
   try {
     estado.textContent = "Abriendo la cámara…";
     await abrirCamara(video);
-    if (!detector) {
-      estado.textContent = "Cargando el reconocimiento (11 MB, solo la primera vez)…";
-      detector = await DetectorRelevamiento.crear(import.meta.env.BASE_URL);
-    }
   } catch (e) {
-    estado.textContent = (e as DOMException).name === "NotAllowedError"
-      ? "Sin permiso para la cámara." : "No se pudo abrir la cámara o cargar el reconocimiento.";
+    const nombre = (e as DOMException).name;
+    estado.textContent = nombre === "NotAllowedError"
+      ? "Sin permiso para la cámara: actívalo en el candado de la barra de direcciones y vuelve a abrir."
+      : nombre === "NotReadableError" ? "Otra app está usando la cámara. Ciérrala y vuelve a intentar."
+      : `No se pudo abrir la cámara (${nombre || (e as Error).message}).`;
     return;
   }
+  if (!detector) {
+    estado.textContent = "Cargando el reconocimiento (11 MB, solo la primera vez)…";
+    try {
+      detector = await DetectorRelevamiento.crear(import.meta.env.BASE_URL);
+    } catch (e) {
+      estado.textContent = `La cámara abrió, pero no cargó el reconocimiento (${(e as Error).message}). Revisa la conexión y vuelve a abrir.`;
+      return;
+    }
+  }
+  if (!camaraAbierta) return;
   estado.textContent = "Apunta a escaleras, rampas, guías podotáctiles, ascensores, bancas u obstáculos. Las imágenes no salen del teléfono.";
   while (camaraAbierta) {
     const inicio = performance.now();

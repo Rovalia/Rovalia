@@ -15,6 +15,9 @@
         --azul: #1a56db;
       }
       * { box-sizing: border-box; }
+      /* Sin esto, un display: flex/grid de la página le gana al atributo hidden (la capa de la cámara
+         quedaba siempre encima del mapa). */
+      [hidden] { display: none !important; }
       html, body { margin: 0; height: 100%; }
       button, input { font: inherit; }
       button {
