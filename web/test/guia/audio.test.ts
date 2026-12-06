@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { crearTono, crearVoz, elegirVoz, type Sonido } from "../../src/guia/audio";
+import { crearTono, crearVoz, elegirVoz, sonidoWebAudio, type Sonido } from "../../src/guia/audio";
 
 class UtteranceFalsa {
   voice: unknown = null;
@@ -169,4 +169,87 @@ test("pitido: preparar habilita el audio", () => {
   const { s, tono } = tonoFalso();
   tono.preparar();
   expect(s.preparar).toHaveBeenCalledTimes(1);
+});
+
+test("pitido: de pitidos a continuo no quedan pitidos pendientes", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0, intervaloMs: 300 });
+  tono.actualizar({ pan: 0, intervaloMs: 0 });
+  vi.advanceTimersByTime(1000);
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+});
+
+test("pitido: un corte breve (null) no reinicia el ritmo", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0, intervaloMs: 500 });
+  vi.advanceTimersByTime(100);
+  tono.actualizar(null);
+  vi.advanceTimersByTime(100);
+  tono.actualizar({ pan: 0, intervaloMs: 500 });
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(299);
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  expect(s.pulso).toHaveBeenCalledTimes(2);
+});
+
+test("pitido: si se aleja, el próximo pitido se atrasa", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0, intervaloMs: 100 });
+  vi.advanceTimersByTime(50);
+  tono.actualizar({ pan: 0, intervaloMs: 900 });
+  vi.advanceTimersByTime(849);
+  expect(s.pulso).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  expect(s.pulso).toHaveBeenCalledTimes(2);
+});
+
+test("pitido: un intervalo negativo o NaN calla en vez de pitar", () => {
+  const { s, tono } = tonoFalso();
+  tono.actualizar({ pan: 0, intervaloMs: -5 });
+  tono.actualizar({ pan: 0, intervaloMs: NaN });
+  vi.advanceTimersByTime(1000);
+  expect(s.pulso).not.toHaveBeenCalled();
+  expect(s.silencio).toHaveBeenCalledTimes(2);
+});
+
+function contextoFalso(state: string) {
+  const param = () => ({
+    value: 0,
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
+  });
+  const nodo = (extra: object = {}) => {
+    const n: Record<string, unknown> = { connect: (x: unknown) => x, ...extra };
+    return n;
+  };
+  const ctx = {
+    state,
+    currentTime: 0,
+    destination: {},
+    resume: vi.fn(() => Promise.resolve()),
+    createOscillator: vi.fn(() => nodo({ frequency: param(), start: vi.fn(), stop: vi.fn() })),
+    createGain: vi.fn(() => nodo({ gain: param() })),
+    createStereoPanner: vi.fn(() => nodo({ pan: param() })),
+  };
+  vi.stubGlobal("AudioContext", function () {
+    return ctx;
+  });
+  return ctx;
+}
+
+test("sonido: con el audio suspendido solo intenta reanudar, sin acumular pitidos", () => {
+  const ctx = contextoFalso("suspended");
+  const sonido = sonidoWebAudio();
+  sonido.pulso(0);
+  sonido.continuo(0);
+  expect(ctx.resume).toHaveBeenCalledTimes(2);
+  expect(ctx.createOscillator).not.toHaveBeenCalled();
+});
+
+test("sonido: con el audio andando crea el oscilador", () => {
+  const ctx = contextoFalso("running");
+  sonidoWebAudio().pulso(0);
+  expect(ctx.createOscillator).toHaveBeenCalledTimes(1);
 });

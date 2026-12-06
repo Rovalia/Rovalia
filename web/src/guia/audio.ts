@@ -96,7 +96,7 @@ const VOLUMEN_CONTINUO = 0.2;
 
 export function sonidoWebAudio(): Sonido {
   let ctx: AudioContext | null = null;
-  let continuo: { osc: OscillatorNode; paneo: StereoPannerNode } | null = null;
+  let continuo: { osc: OscillatorNode; gan: GainNode; paneo: StereoPannerNode } | null = null;
 
   const contexto = () => {
     if (!ctx && typeof AudioContext !== "undefined") ctx = new AudioContext();
@@ -105,11 +105,16 @@ export function sonidoWebAudio(): Sonido {
 
   return {
     preparar() {
-      void contexto()?.resume();
+      void contexto()?.resume().catch(() => {});
     },
     pulso(pan) {
       const c = contexto();
       if (!c) return;
+      if (c.state !== "running") {
+        // Suspendido o interrumpido: el reloj está congelado y los pitidos se acumularían.
+        void c.resume().catch(() => {});
+        return;
+      }
       const osc = c.createOscillator();
       const gan = c.createGain();
       const paneo = c.createStereoPanner();
@@ -127,22 +132,31 @@ export function sonidoWebAudio(): Sonido {
     continuo(pan) {
       const c = contexto();
       if (!c) return;
+      if (c.state !== "running") {
+        // Suspendido o interrumpido: el reloj está congelado y los pitidos se acumularían.
+        void c.resume().catch(() => {});
+        return;
+      }
       if (continuo) {
-        continuo.paneo.pan.value = pan;
+        continuo.paneo.pan.setTargetAtTime(pan, c.currentTime, 0.05);
         return;
       }
       const osc = c.createOscillator();
       const gan = c.createGain();
       const paneo = c.createStereoPanner();
       osc.frequency.value = FRECUENCIA;
-      gan.gain.value = VOLUMEN_CONTINUO;
+      gan.gain.setValueAtTime(0, c.currentTime);
+      gan.gain.linearRampToValueAtTime(VOLUMEN_CONTINUO, c.currentTime + 0.01);
       paneo.pan.value = pan;
       osc.connect(gan).connect(paneo).connect(c.destination);
       osc.start();
-      continuo = { osc, paneo };
+      continuo = { osc, gan, paneo };
     },
     silencio() {
-      continuo?.osc.stop();
+      if (!continuo || !ctx) return;
+      const t = ctx.currentTime;
+      continuo.gan.gain.setTargetAtTime(0, t, 0.01);
+      continuo.osc.stop(t + 0.05);
       continuo = null;
     },
   };
@@ -190,7 +204,7 @@ export function crearTono(
   return {
     preparar: () => sonido.preparar(),
     actualizar(t) {
-      if (!t) return detener();
+      if (!t || !(t.intervaloMs >= 0)) return detener();
       const eraContinuo = actual?.intervaloMs === 0;
       actual = t;
       if (t.intervaloMs === 0) {
