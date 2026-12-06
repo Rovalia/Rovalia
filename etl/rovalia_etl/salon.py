@@ -78,20 +78,44 @@ CATALOGO = [
 # La peluquería con protocolo es la del boceto: va en uno de estos puestos, también al azar.
 PELUQUERIA = ("Peluquería", "Peluquería Calma", "si")
 PUESTOS_PELUQUERIA = ["A4", "A5", "A12", "A13"]
+# Puestos que no llevan local: son zonas silenciosas.
+RESERVADOS = {"A47", "A60"}
+# Se usa la mitad del catálogo (de cada tipo de protocolo), para que el salón no quede lleno de nombres.
+FRACCION_CATALOGO = 0.5
 SEMILLA = 2026
 SEVERIDAD_RUIDO = 0.5
 
 
-def asignar_lugares(codigos: list[str], semilla: int = SEMILLA) -> dict[str, tuple[str, str, str | None]]:
-    """Código de puesto → (categoría, nombre, protocolo). Los puestos que no aparecen quedan libres."""
+def asignar_lugares(puestos: list[dict], semilla: int = SEMILLA) -> dict[str, tuple[str, str, str | None]]:
+    """Código de puesto → (categoría, nombre, protocolo). Los puestos que no aparecen quedan libres.
+
+    `puestos`: dicts con `codigo` y `rect`. Dos locales nunca quedan vecinos: ni pegados en la fila ni
+    frente a frente cruzando un pasillo (sí en diagonal), así cada uno se distingue en el plano.
+    """
     rnd = random.Random(semilla)
-    pool = [(cat, n, prot) for cat, nombres, prot in CATALOGO for n in nombres]
+    pool = []
+    for prot in ("si", "ruido", None):
+        grupo = [(cat, n, p) for cat, nombres, p in CATALOGO if p == prot for n in nombres]
+        rnd.shuffle(grupo)
+        pool += grupo[:round(len(grupo) * FRACCION_CATALOGO)]
     rnd.shuffle(pool)
+
+    rect = {p["codigo"]: p["rect"] for p in puestos}
+
+    def vecinos(a: str, b: str) -> bool:
+        (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = rect[a], rect[b]
+        dx, dy = max(bx0 - ax1, ax0 - bx1, 0), max(by0 - ay1, ay0 - by1, 0)
+        return (dx == 0 or dy == 0) and max(dx, dy) < 1.5  # pegados o frente a frente, no en diagonal
+
     pelu = rnd.choice(PUESTOS_PELUQUERIA)
-    otros = [c for c in codigos if c != pelu]
-    rnd.shuffle(otros)
-    lugares = dict(zip(otros, pool))
-    lugares[pelu] = PELUQUERIA
+    lugares = {pelu: PELUQUERIA}
+    candidatos = [p["codigo"] for p in puestos if p["codigo"] != pelu and p["codigo"] not in RESERVADOS]
+    rnd.shuffle(candidatos)
+    for cod in candidatos:
+        if not pool:
+            break
+        if not any(vecinos(cod, otro) for otro in lugares):
+            lugares[cod] = pool.pop()
     return lugares
 
 
@@ -169,7 +193,7 @@ def construir(m: Medidas) -> dict:
             acceso = min(nodos, key=lambda n: (round(abs(n["x"] - cx) + abs(n["y"] - cy), 6), n["y"], n["x"]))
             puestos.append(dict(codigo=cod, rect=(x0, y0, x1, y1), nodo_acceso=acceso["id"]))
 
-    lugares = asignar_lugares([p["codigo"] for p in puestos])
+    lugares = asignar_lugares(puestos)
     for p in puestos:
         p["categoria"], p["nombre"], p["protocolo"] = lugares.get(p["codigo"], (None, None, None))
 

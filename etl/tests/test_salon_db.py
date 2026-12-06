@@ -47,21 +47,24 @@ def aviso(r, codigo):
     return next(a for a in r["avisos"] if a["codigo"] == codigo)
 
 
-def test_sin_accidente_normal_va_derecho_y_neuro_rodea_por_arriba(salon):
+def test_sin_accidente_normal_va_derecho_y_neuro_esquiva_el_ruido(salon):
     activar(salon, "accidente-a28", False)
     n = ruta(salon, "R1", "R6", "normal")
     assert n["balizas"] == ["R1", "R2", "R4", "R5", "R6"]
     assert n["largo_m"] == pytest.approx(28.2)
-    # La congestión cubre A31 y A32: el aviso se da en A32, el primero que se ve, después de R5.
+    # La congestión cubre A31 y A32: el aviso se da en A32 (libre), el primero que se ve, después de R5.
     a = aviso(n, "congestion-a31")
-    assert (a["puesto"], a["lugar"], a["baliza_previa"]) == ("A32", "Arcade Ficha", "R5")
+    assert (a["puesto"], a["lugar"], a["baliza_previa"]) == ("A32", None, "R5")
+    e = aviso(n, "ruido-a34")
+    assert (e["puesto"], e["lugar"], e["baliza_previa"]) == ("A34", "Electro Chispa", "R4")
 
+    # neuro baja un pasillo para no pasar junto a Empanadas La Fonda (A24) ni Electro Chispa (A34).
     q = ruta(salon, "R1", "R6", "neuro")
-    assert q["largo_m"] == pytest.approx(40.8)
-    assert "R11" in q["balizas"]
-    assert {"congestion-a31", "congestion-a2"} <= set(codigos(q["evitadas"]))
-    pelu = aviso(q, "protocolo-a12")
-    assert pelu["refugio"] and (pelu["puesto"], pelu["lugar"], pelu["baliza_previa"]) == ("A12", "Peluquería Calma", "R11")
+    assert q["largo_m"] == pytest.approx(36.6)
+    assert q["balizas"] == ["R1", "R14", "R4", "R6"]
+    assert {"congestion-a31", "ruido-a24", "ruido-a34"} <= set(codigos(q["evitadas"]))
+    refugio = aviso(q, "protocolo-a36")
+    assert refugio["refugio"] and (refugio["puesto"], refugio["lugar"], refugio["baliza_previa"]) == ("A36", "Enfermería", "R14")
 
 
 def test_el_accidente_corta_el_pasillo_central_para_todos(salon):
@@ -75,12 +78,13 @@ def test_el_accidente_corta_el_pasillo_central_para_todos(salon):
     assert n["largo_m"] == pytest.approx(32.4)
     assert n["balizas"] == ["R1", "R14", "R15", "R6"]
     assert aviso(n, "congestion-a31")["baliza_previa"] == "R15"
-    a = aviso(n, "protocolo-a52")
-    assert (a["puesto"], a["lugar"]) == ("A52", "Artesanía Greda")
-    # neuro rodea por el pasillo de más abajo, lejos de los locales ruidosos.
+    a = aviso(n, "protocolo-a36")
+    assert (a["puesto"], a["lugar"]) == ("A36", "Enfermería")
+    # neuro rodea por el pasillo de más abajo, lejos de Electro Chispa (A34).
     q = ruta(salon, "R1", "R6", "neuro")
-    assert q["largo_m"] == pytest.approx(40.8)
-    assert q["balizas"] == ["R1", "R2", "R9", "R6"]
+    assert q["largo_m"] == pytest.approx(36.6)
+    assert q["balizas"] == ["R1", "R10", "R9", "R6"]
+    assert "ruido-a34" in codigos(q["evitadas"])
 
 
 def test_avisos_en_orden_y_con_su_puesto(salon):
@@ -100,9 +104,11 @@ def test_destino_por_puesto_por_nombre_y_errores(salon):
     # Por el nombre del local, sin importar mayúsculas ni tildes: llega al nodo de acceso de su puesto.
     x, y = salon.execute("select ST_X(n.geom), ST_Y(n.geom) from recinto_puestos p "
                          "join recinto_nodos n on n.id = p.nodo_acceso "
-                         "where p.recinto_id = 'auditorio-demo' and p.codigo = 'A12'").fetchone()
+                         "where p.recinto_id = 'auditorio-demo' and p.codigo = 'A5'").fetchone()
     pelu = ruta(salon, "R1", "peluqueria calma", "neuro")
     assert (pelu["puntos"][-1]["x"], pelu["puntos"][-1]["y"]) == (pytest.approx(x), pytest.approx(y))
+    llegada = aviso(pelu, "protocolo-a5")
+    assert (llegada["puesto"], llegada["lugar"]) == ("A5", "Peluquería Calma")
     assert "error" not in ruta(salon, "CAFÉ AROMO", "R6", "normal")
     assert ruta(salon, "R1", "Z99", "normal") == {"error": "punto_desconocido", "codigo": "Z99"}
     assert ruta(salon, "R1", "Café Inexistente", "normal")["error"] == "punto_desconocido"
@@ -115,9 +121,9 @@ def test_destino_por_puesto_por_nombre_y_errores(salon):
 def test_anon_puede_leer_el_plano_y_pedir_ruta(salon):
     salon.execute("set local role anon")
     plano = salon.execute("select plano_recinto('auditorio-demo')").fetchone()[0]
-    assert (len(plano["nodos"]), len(plano["tramos"]), len(plano["puestos"]), len(plano["zonas"])) == (56, 97, 63, 30)
-    a12 = next(p for p in plano["puestos"] if p["codigo"] == "A12")
-    assert (a12["nombre"], a12["categoria"]) == ("Peluquería Calma", "Peluquería")
+    assert (len(plano["nodos"]), len(plano["tramos"]), len(plano["puestos"]), len(plano["zonas"])) == (56, 97, 63, 14)
+    a5 = next(p for p in plano["puestos"] if p["codigo"] == "A5")
+    assert (a5["nombre"], a5["categoria"]) == ("Peluquería Calma", "Peluquería")
     assert ruta(salon, "R1", "R6", "neuro")["balizas"][0] == "R1"
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         activar(salon, "accidente-a28", False)
@@ -150,5 +156,5 @@ def test_georreferencia_rota_y_traslada(salon):
 
     capa = salon.execute("select capa_recinto('auditorio-demo')").fetchone()[0]
     capas = [f["properties"]["capa"] for f in capa["features"]]
-    assert (capas.count("puesto"), capas.count("zona"), capas.count("baliza")) == (63, 30, 15)
+    assert (capas.count("puesto"), capas.count("zona"), capas.count("baliza")) == (63, 14, 15)
     assert any(f["properties"].get("categoria") == "Peluquería" for f in capa["features"])
