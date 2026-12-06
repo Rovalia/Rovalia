@@ -8,6 +8,7 @@ import "./cerca.css";
 import { assistance } from "./asistencia.js";
 import { drawPlacesPreview, drawRoutePreview } from "./route-preview.js";
 import * as rovalia from "./backend";
+import { guardarTrayecto, trayectoDesdeRuta } from "../trayecto/almacen";
 import {
   cajaParaCapas, describirEstadoMetro, describirProtocolo, describirResumen, ErrorRovalia, mensajeDeError, textoEtiqueta
 } from "./textos";
@@ -951,6 +952,20 @@ function bindBackendRoutes() {
         originName: origin.name, destinationName: safepoint.nombre || typeNames[safepoint.tipo] || "Lugar de pausa"
       };
     });
+  });
+  // Guiarme: el trayecto queda guardado en el celular y la guía lo sigue por GPS, aunque se corte la red.
+  byId("guide-route").addEventListener("click", async () => {
+    if (!backendRoute) return;
+    try {
+      const trayecto = trayectoDesdeRuta(backendRoute, {
+        origen: backendRoute.origin, origenNombre: backendRoute.originName,
+        destino: backendRoute.destination, destinoNombre: backendRoute.destinationName
+      });
+      await guardarTrayecto(trayecto);
+      location.href = "guia.html?trayecto=" + encodeURIComponent(trayecto.id);
+    } catch {
+      byId("backend-route-status").textContent = "No pude guardar el trayecto en este celular.";
+    }
   });
 }
 
