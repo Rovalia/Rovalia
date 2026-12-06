@@ -27,7 +27,7 @@ Una página aparte, `salon.html`, para **una** demo en el salón de la hackathon
 3. **Destino:** el texto se pasa por la tabla de §4. Si no calza: «No conozco ese lugar del salón. Puedes pedir la zona silenciosa, la peluquería, el escenario o un puesto, como el A 47.»
 4. **Ruta:** `ruta_recinto(recinto, origen, destino, perfil)` por `fetch` a la RPC de Supabase (misma URL y clave publicable que `cerca/backend.ts`, sin importarlo). Dice: «Vamos a {nombre}, a {largo} metros. {primer tramo}.» Errores: `sin_ruta` → «No encontré un camino hasta ahí.»; red → «No pude pedir la ruta. Intenta de nuevo.»
 5. **Seguimiento** (§5) con frases (§6) hasta llegar.
-6. **Llegada:** «Llegaste a {nombre}.» La posición pasa a ser el código del destino. Se puede pedir otro destino en cualquier momento: un pedido nuevo reemplaza la ruta actual y sale desde el punto de la ruta más cercano a `d` que tenga código (el origen de la ruta si no hay otro). Dos golpecitos mientras escucha cancelan la escucha, igual que en la guía.
+6. **Llegada:** «Llegaste a {nombre}.» La posición pasa a ser el código del destino. Se puede pedir otro destino en cualquier momento: un pedido nuevo reemplaza la ruta actual y sale desde el punto de la ruta más cercano a `d` que tenga código (el origen de la ruta si no hay otro). Dos golpecitos mientras escucha no la cortan (ver §5 quater).
 
 ## 4. Destinos (tabla solo de la demo)
 
@@ -74,6 +74,15 @@ En la prueba, la guía dijo «Vamos al puesto A 10…» y no dijo nada más: 33 
 - **Pasos en cualquier posición:** la aceleración se proyecta sobre la vertical (la gravedad = `accelerationIncludingGravity − acceleration`) en vez de usar el eje y del celular, que solo es vertical con el celular parado.
 - **Rumbo de la cámara, no de la brújula:** el rumbo sale de `alpha`, `beta` y `gamma` (hacia dónde apunta la cámara trasera, proyectado al suelo; con el celular casi plano, hacia dónde apunta su borde de arriba). No depende del magnetómetro ni de `webkitCompassHeading`, que con el celular vertical no es confiable. Como el rumbo es relativo a la lectura al tocar Empezar, no importa que `alpha` no sea absoluto.
 - **Diagnóstico en la línea del presentador:** segundos desde la última lectura del sensor, pasos desde que se pidió la ruta (avanzados / desviados).
+
+## 5 quater. Lo que dice la persona va primero
+
+Pedido del equipo: si la persona habla puede ser algo urgente, así que su pedido manda sobre la ruta y la cámara.
+
+- Dos golpecitos (o el botón) abren la escucha **en cualquier momento**: callan la voz y el pitido, y dejan obsoleta una búsqueda de ruta en curso.
+- Mientras escucha, otro golpecito o toque **no corta** lo que está diciendo.
+- Desde que pide hablar hasta que **termina la respuesta** a su pedido (la ruta nueva, «No conozco…», un error), la cámara no habla (el pitido vuelve al cerrar el micrófono). Si iOS no avisa el fin de la respuesta, la cámara vuelve a hablar a los 10 s.
+- Mientras escucha y mientras busca la ruta, los pasos no cuentan (la ruta vieja no habla encima de la respuesta). Al sonar la respuesta los pasos ya cuentan en la ruta nueva, y sus frases se dicen después.
 
 ## 6. Frases (describen, no ordenan)
 

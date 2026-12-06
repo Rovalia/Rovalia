@@ -30,6 +30,8 @@ const FALLOS_PARA_APAGAR = 5;
 const RESPALDO_REFERENCIA_MS = 8000;
 /** Mantener apretado el botón esto vuelve a tomar la referencia del rumbo. */
 const PULSACION_LARGA_MS = 800;
+/** Si iOS no avisa el fin de la respuesta a un pedido, la cámara vuelve a hablar pasado esto. */
+const RESPALDO_RESPUESTA_MS = 10_000;
 
 const NO_CONOZCO =
   "No conozco ese lugar del salón. Puedes pedir la zona silenciosa, la peluquería, el escenario o un puesto, como el A 47.";
@@ -100,7 +102,14 @@ function rumboActual(): number | null {
 
 // Pasos y recorrido.
 let recorrido: ReturnType<typeof crearRecorrido> | null = null;
-let escuchando = false;
+/**
+ * Lo que diga la persona va antes que todo (la ruta y la cámara): puede ser urgente. Desde que pide hablar hasta que
+ * termina la respuesta a su pedido, la cámara no habla. "escuchando": el micrófono abierto, sin pitido ni pasos (los
+ * golpecitos parecen pasos). "buscando": entre lo que dijo y la respuesta, sin pasos (la ruta vieja no habla encima).
+ * "respondiendo": la respuesta suena; los pasos ya cuentan en la ruta nueva y sus frases se encolan detrás.
+ */
+let fase: "libre" | "escuchando" | "buscando" | "respondiendo" = "libre";
+const escuchando = () => fase === "escuchando";
 let nPasos = 0;
 /** Pasos desde que se pidió la ruta actual: los que avanzaron y los que no (diagnóstico). */
 let avanzados = 0;
@@ -131,7 +140,8 @@ function alMover(e: Event) {
   if (!a || a.x == null || a.y == null || a.z == null) return;
   const eje = { x: a.x, y: a.y, z: a.z };
   const vertical = aceleracionVertical(eje, m.accelerationIncludingGravity);
-  if (!detector.leer(reloj(m.timeStamp, intervaloMs(m.interval)), eje.x, eje.y, eje.z, vertical) || escuchando) return;
+  if (!detector.leer(reloj(m.timeStamp, intervaloMs(m.interval)), eje.x, eje.y, eje.z, vertical)) return;
+  if (fase === "escuchando" || fase === "buscando") return;
   nPasos += 1;
   if (recorrido) {
     const antes = recorrido.recorrido;
@@ -195,8 +205,8 @@ async function ciclo(detectorCamara: DetectorLocal) {
       const dets = await detectorCamara.detectar(cuadro);
       if (!camaraActiva) break;
       const m = guia.decidir(dets, performance.now());
-      tono.actualizar(escuchando ? null : m.tono); // el pitido se pausa mientras escucha
-      if (m.frase && m.urgente && !escuchando) decirUrgente(m.frase);
+      tono.actualizar(escuchando() ? null : m.tono); // el pitido se pausa mientras escucha
+      if (m.frase && m.urgente && fase === "libre") decirUrgente(m.frase); // lo que pidió la persona va primero
       fallosSeguidos = 0;
     } catch {
       // Un cuadro que falla no detiene nada; sin detección no se sabe qué hay en el camino, así que no pita.
@@ -217,40 +227,61 @@ async function ciclo(detectorCamara: DetectorLocal) {
 const escucha = crearEscucha();
 /** Cada vez que se abre la escucha sube: un pedido de ruta viejo no pisa al nuevo. */
 let pedidoActual = 0;
+let respaldoRespuesta: ReturnType<typeof setTimeout> | null = null;
+function liberar() {
+  if (respaldoRespuesta !== null) clearTimeout(respaldoRespuesta);
+  respaldoRespuesta = null;
+  fase = "libre";
+}
+/** La respuesta al pedido: corta lo anterior, y hasta que termina (o el respaldo) la cámara no habla. */
+function responder(texto: string, pedido: number) {
+  if (pedido !== pedidoActual) return;
+  fase = "respondiendo";
+  const fin = () => {
+    if (pedido === pedidoActual) liberar();
+  };
+  decir(texto, { cortar: true, alTerminar: fin });
+  if (respaldoRespuesta !== null) clearTimeout(respaldoRespuesta);
+  respaldoRespuesta = setTimeout(fin, RESPALDO_RESPUESTA_MS);
+}
+
+/** Dos golpecitos o el botón: se abre la escucha ya, cortando la voz, el pitido y una búsqueda en curso. */
 async function hablar() {
-  if (escuchando) return escucha.cancelar();
-  escuchando = true;
+  if (escuchando()) return; // ya escucha: otro golpecito no corta lo que la persona está diciendo
+  liberar();
+  fase = "escuchando";
   pedidoActual += 1;
+  const pedido = pedidoActual;
   hablante.callar();
   tono.actualizar(null);
   tono.avisoEscucha();
   frase.textContent = "Te escucho…";
   const r = await escucha.escuchar();
-  escuchando = false;
+  if (pedido !== pedidoActual) return;
+  fase = "buscando";
   if ("error" in r) {
     const f = fraseDeErrorEscucha(r.error);
-    if (f) decir(f);
-    return;
+    return f ? responder(f, pedido) : liberar();
   }
-  await pedir(r.textos, pedidoActual);
+  await pedir(r.textos, pedido);
 }
 
 async function pedir(textos: string[], pedido: number) {
   const destino = textos.map(destinoDe).find((d): d is Destino => d !== null);
-  if (!destino) return decir(NO_CONOZCO);
+  if (!destino) return responder(NO_CONOZCO, pedido);
   if (recorrido === null && referencia === null) tomarReferencia(); // la bienvenida no alcanzó a dejar referencia
   try {
     const origen = recorrido?.codigoActual() ?? DESDE;
     decir(`Buscando el camino ${conA(destino.nombre)}…`);
     const r = await pedirRuta(origen, destino.codigo, PERFIL);
     if (pedido !== pedidoActual) return;
-    if ("error" in r) return decir(FRASES_ERROR[r.error]);
+    if ("error" in r) return responder(FRASES_ERROR[r.error], pedido);
     recorrido = crearRecorrido({ ruta: r.ruta, origen, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
     avanzados = desviados = 0;
-    decir(recorrido.inicio(rumboActual()), { cortar: true });
+    responder(recorrido.inicio(rumboActual()), pedido);
     mostrarEstado();
   } catch {
-    decir(FRASES_ERROR.otro);
+    responder(FRASES_ERROR.otro, pedido);
   }
 }
 
