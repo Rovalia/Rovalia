@@ -65,3 +65,12 @@ def test_puerta_de_vidrio_con_ensamble():
     from vocabulario import DESCRIPCIONES
 
     assert len(DESCRIPCIONES["a photo of a glass door"]) >= 2
+
+
+def test_clases_json_de_la_pagina_coincide_con_vocabulario():
+    import json
+    from pathlib import Path
+
+    ruta = Path(__file__).resolve().parents[2] / "web/public/modelos/clases.json"
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    assert datos["clases"] == CLASES
