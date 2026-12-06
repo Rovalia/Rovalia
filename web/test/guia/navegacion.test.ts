@@ -1,5 +1,5 @@
 // web/test/guia/navegacion.test.ts
-// Ticket 01: solo el inicio del trayecto. Los giros, la llegada, "te alejaste" y la señal vienen en los tickets 02 a 04.
+// Inicio (ticket 01), giros y llegada (ticket 02); "te alejaste" y la señal vienen en los tickets 03 y 04.
 import { expect, test } from "vitest";
 import type { Coordenada } from "../../src/cerca/textos";
 import { crearNavegacion, redondearMetros, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
@@ -8,6 +8,8 @@ import type { TrayectoGuardado } from "../../src/trayecto/almacen";
 
 const O: Coordenada = [-70.61, -33.425];
 const p = (este: number, norte: number) => desplazar(O, este, norte);
+const rango = (a: number, b: number, paso = 5) =>
+  Array.from({ length: Math.floor((b - a) / paso) + 1 }, (_, i) => a + i * paso);
 
 function trayecto(puntos: Coordenada[]): TrayectoGuardado {
   return {
@@ -18,10 +20,19 @@ function trayecto(puntos: Coordenada[]): TrayectoGuardado {
 }
 // Ruta L: al norte 103 m y al este 84 m (187 m).
 const L = trayecto([p(0, 0), p(0, 103), p(84, 103)]);
+// Ruta Z: al norte 103 m, al este 23 m y al norte 50 m (176 m): giro a la derecha en 103 m y a la izquierda en 126 m.
+const Z = trayecto([p(0, 0), p(0, 103), p(23, 103), p(23, 153)]);
 
 const lectura = (punto: Coordenada, extra: Partial<Lectura> = {}): Lectura => ({
   punto, precisionM: 5, rumboMarcha: null, rumboBrujula: null, ...extra,
 });
+
+/** Entrega las lecturas cada `cadaMs` y devuelve las frases dichas con su tiempo. */
+function caminar(nav: ReturnType<typeof crearNavegacion>, lecturas: Lectura[], cadaMs = 2000) {
+  return lecturas
+    .map((l, i) => ({ t: i * cadaMs, frase: nav.decidir(l, i * cadaMs).frase }))
+    .filter((x) => x.frase !== null);
+}
 
 test("redondea a 5 m bajo 100 y a 10 m desde 100", () => {
   expect(redondearMetros(28)).toBe(30);
@@ -36,6 +47,47 @@ test("la primera lectura buena dice el inicio, y solo una vez", () => {
   expect(nav.decidir(lectura(p(0, 5)), 2000).frase).toBeNull();
   expect(nav.decidir(null, 2250).frase).toBeNull();
   expect(nav.decidir(lectura(p(0, 10)), 4000).frase).toBeNull();
+});
+
+test("un trayecto con un giro: inicio, aviso a 30 m, el giro y la llegada, una vez cada uno", () => {
+  const puntos = [...rango(0, 100).map((y) => p(0, y)), ...rango(5, 84).map((x) => p(x, 103)), p(84, 103)];
+  expect(caminar(crearNavegacion(L), puntos.map((q) => lectura(q)))).toEqual([
+    { t: 0, frase: "Ruta de 190 metros hasta Biblioteca." },
+    { t: 30000, frase: "En 30 metros, la ruta dobla a la derecha." },
+    { t: 38000, frase: "La ruta dobla a la derecha." },
+    { t: 68000, frase: "Llegaste a Biblioteca." },
+  ]);
+});
+
+test("dos giros seguidos van en orden, y el aviso del segundo espera al primero", () => {
+  const puntos = [
+    ...rango(0, 100).map((y) => p(0, y)),
+    ...rango(5, 20).map((x) => p(x, 103)),
+    ...rango(105, 150).map((y) => p(23, y)),
+  ];
+  expect(caminar(crearNavegacion(Z), puntos.map((q) => lectura(q)))).toEqual([
+    { t: 0, frase: "Ruta de 180 metros hasta Biblioteca." },
+    { t: 30000, frase: "En 30 metros, la ruta dobla a la derecha." },
+    { t: 38000, frase: "La ruta dobla a la derecha." },
+    { t: 40000, frase: "En 25 metros, la ruta dobla a la izquierda." },
+    { t: 46000, frase: "La ruta dobla a la izquierda." },
+    { t: 64000, frase: "Llegaste a Biblioteca." },
+  ]);
+});
+
+test("si la primera lectura ya está en el giro, no dice el aviso de 30 m; y respeta 1,5 s entre frases", () => {
+  const nav = crearNavegacion(L);
+  expect(nav.decidir(lectura(p(0, 97)), 0).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
+  expect(nav.decidir(null, 1000).frase).toBeNull();
+  expect(nav.decidir(null, 1500).frase).toBe("La ruta dobla a la derecha.");
+  expect(nav.decidir(lectura(p(0, 100)), 3500).frase).toBeNull();
+});
+
+test("después de llegar no dice nada más", () => {
+  const nav = crearNavegacion(L);
+  // La llegada manda sobre el inicio (la cola se vacía): es lo único que se dice.
+  expect(nav.decidir(lectura(p(80, 103)), 0).frase).toBe("Llegaste a Biblioteca.");
+  expect(nav.decidir(lectura(p(0, 50)), 4000)).toEqual({ frase: null, alejadaDesde: null, llegada: true });
 });
 
 test("sin lecturas no dice nada", () => {
@@ -57,8 +109,9 @@ test("una ruta nueva (recalculada) lo dice", () => {
 
 test("ninguna frase de la navegación da órdenes", () => {
   const todas = todasLasFrasesNav();
-  expect(todas.length).toBeGreaterThan(1);
+  expect(todas.length).toBeGreaterThan(5);
   for (const f of todas) {
-    expect(f).not.toMatch(/\b(cruza|baja|sube|camina|avanza|gira|dobla|sigue|vuelve|regresa)\b/i);
+    const sinRuta = f.replace(/la ruta dobla/gi, "");
+    expect(sinRuta).not.toMatch(/\b(cruza|baja|sube|camina|avanza|gira|dobla|sigue|vuelve|regresa)\b/i);
   }
 });
