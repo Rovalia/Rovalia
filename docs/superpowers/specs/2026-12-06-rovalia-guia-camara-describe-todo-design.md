@@ -66,6 +66,22 @@ Igual que en el spec de mejoras §3.2, pero para **cualquier puerta** (ya no dep
 
 **Prioridad de la voz:** "en el camino" urgente > "Pasaste la puerta." > "en el camino" no urgente > cola. El pitido no compite con la voz: suena aparte.
 
+### 2.7 Algo tapa la cámara
+
+Agregado el 2026-12-06 tras la prueba en el celular. La persona se acercó a una puerta casi cerrada. La puerta llenó la imagen, el detector dejó de verla y la guía dijo "Pasaste la puerta.", sin pitar, porque las puertas no pitan.
+
+- **Prototipo nuevo:** `("a wall", "pared")`, con el ensamble "a wall" y "a wooden wall panel". "pared" no es objetivo ni obstáculo: es una **superficie** (`SUPERFICIES` en Python y en `tipos.ts`). Nunca se anuncia como cosa nueva ni como obstáculo del camino.
+- **Algo tapa la cámara:** en el cuadro hay una "pared" con confianza ≥ **0,4** (umbral propio) cuya caja cubre ≥ **80 %** del ancho y del alto, y no hay ninguna otra detección (sobre su umbral) salvo puerta o pared. Cuenta si pasa en **2 de los últimos 3 cuadros**.
+- **Mientras algo tapa la cámara:**
+  - El pitido es **continuo** al centro (`{ pan: 0, intervaloMs: 0 }`) y manda sobre el del camino. Se apaga como el del camino: 2 cuadros seguidos sin nada.
+  - La guía dice una vez **"Algo muy cerca al frente."**, urgente. Se repite solo si estuvo ≥ 2 s sin tapar.
+  - Se cancela "Pasaste la puerta." pendiente o armado: la puerta dejó de verse porque se tapó, no porque se cruzó.
+- **Medido** (YOLOE-26n, 320 px, PyTorch):
+  - Puerta casi cerrada de la prueba: 0,45, con la caja cubriendo toda la imagen.
+  - En los 39 cuadros grabados del 2026-12-05, dos falsos: 0,25 y 0,32, ambos de una pared de madera lejana con otras cosas a la vista.
+  - Hay que volver a medir con el ONNX del celular: con una clase por caja, "puerta" y "pared" compiten por la misma caja.
+- **Límite:** una pared de otra textura (lisa, blanca, de vidrio) puede no reconocerse. La profundidad (segunda etapa) lo resolvería en general.
+
 ## 3. Lo que se saca
 
 - **Pantalla** (`web/src/guia/guia.ts`): sin "¿Qué buscas?" ni botones de objetivo. Queda el texto de inicio, el botón grande "Empezar guía" / "Pausar guía", la frase visible y la región de estado `aria-live`. `crearGuia()` se llama al empezar (estado limpio al reanudar).
