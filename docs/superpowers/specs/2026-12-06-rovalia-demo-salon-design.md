@@ -100,6 +100,17 @@ El seguimiento y la cámara funcionan; la voz no. Causa probable: tras usar el m
 - Un giro, un aviso o la llegada cortan un «Vas bien» que esté sonando; un aviso urgente de la cámara no lo repite.
 - La línea del presentador muestra `voz N sonaron / N fin / N sin fin / cola N`: si «sonaron» sube y no se oye nada, el problema es el audio del celular (volumen, modo silencio), no la guía.
 
+## 5 septies. Tres niveles de prioridad (pedido del equipo)
+
+De mayor a menor: **1. la voz de la persona**, **2. los obstáculos** (bloquean el avance), **3. la guía hacia el destino**. Lo de arriba corta y posterga lo de abajo, y los niveles 1 y 2 pueden cambiar la ruta (y con ella la guía).
+
+1. **Voz** (§5 quater): ya cumple.
+2. **Obstáculos sobre la guía:**
+   - **Se dice todo obstáculo en el camino**, cerca o a unos pasos: «X en el camino.» y «Algo muy cerca al frente.» de `decidir` (antes solo las urgentes). Cortan las frases de la ruta, que se repiten después. Las descripciones del entorno («Silla a la izquierda, lejos.») y «Pasaste la puerta.» no se dicen.
+   - **Mientras rodea un obstáculo, la guía espera:** mientras pita el obstáculo y hasta 4 s después, los pasos fuera del rumbo del tramo no cuentan como desvío (no hay «El camino sigue…») y no hay «Vas bien». Los giros, los avisos y la llegada sí se dicen.
+   - **Un bloqueo cambia la ruta (opción 1, elegida):** las zonas dinámicas de `recinto_zonas` (accidente, congestiones) se prenden y apagan desde el panel durante la demo. La página las lee cada 3 s (REST con la clave publicable; `ruta_recinto` ya las evita). Si cambian mientras hay una ruta en curso, pide de nuevo la ruta desde el punto con código más cercano al destino de siempre; si el camino que queda es otro, dice el `mensaje` de la zona que se prendió (p. ej. «Hay un accidente en el pasillo. La ruta lo rodea.») y «El camino cambió: quedan N metros; sigue {lado}.» como aviso de nivel 2 (corta la ruta vieja). Si cambió pero el camino es el mismo, no dice nada. Nunca durante el nivel 1: si la persona está pidiendo algo, espera a que termine la respuesta.
+3. **Guía:** la de siempre; cede ante 1 y 2.
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

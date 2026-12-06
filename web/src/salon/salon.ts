@@ -7,13 +7,15 @@ import { abrirCamara, capturar, cerrarCamara } from "../guia/camara";
 import { DetectorLocal } from "../guia/detectorLocal";
 import { crearEscucha, fraseDeErrorEscucha } from "../guia/escucha";
 import { crearRelojLecturas, intervaloMs, sensorGolpes } from "../guia/golpecitos";
-import { crearGuia } from "../guia/orientacion";
+import { crearGuia, FRASE_TAPA } from "../guia/orientacion";
+import type { Mensaje } from "../guia/tipos";
 import { destinoDe, type Destino } from "./destinos";
 import { crearDetectorPasos } from "./pasos";
-import { conA, crearRecorrido, esConfirmacion, paraVoz } from "./recorrido";
+import { conA, crearRecorrido, esConfirmacion, paraVoz, type RutaSalon } from "./recorrido";
 import { normalizar, promedioCircular, rumboDelCelular } from "./rumbo";
 import { FRASES_ERROR, pedirRuta } from "./ruta";
 import { crearVoz, type OpcionesRuta } from "./voz";
+import { encendidas, huella, mismoCamino, pedirZonas, type Zona } from "./zonas";
 
 const parametros = new URLSearchParams(location.search);
 const PERFIL = parametros.get("perfil") ?? "normal";
@@ -32,6 +34,11 @@ const VIDEO_QUIETO_MS = 2000;
 const RESPALDO_REFERENCIA_MS = 8000;
 /** Mantener apretado el botón esto vuelve a tomar la referencia del rumbo. */
 const PULSACION_LARGA_MS = 800;
+/** Tras el último pitido o aviso de un obstáculo, la guía espera esto a que la persona lo rodee (nivel 2 > nivel 3). */
+const RODEO_MS = 4000;
+/** Cada esto se leen las zonas del salón (accidente, congestiones) que se prenden desde el panel. */
+const REVISAR_ZONAS_MS = 3000;
+const SE_DESPEJO = "Se despejó un pasillo.";
 /** Si iOS no avisa el fin de la respuesta a un pedido, la cámara vuelve a hablar pasado esto. */
 const RESPALDO_RESPUESTA_MS = 10_000;
 
@@ -104,6 +111,11 @@ function rumboActual(): number | null {
 
 // Pasos y recorrido.
 let recorrido: ReturnType<typeof crearRecorrido> | null = null;
+/** La ruta que se sigue y adónde va: para pedirla de nuevo si un bloqueo cambia. */
+let rutaActual: { ruta: RutaSalon; destino: Destino } | null = null;
+/** Última vez (performance.now) que la cámara pitó o avisó un obstáculo en el camino. */
+let ultimoObstaculo = -Infinity;
+const rodeando = () => performance.now() - ultimoObstaculo < RODEO_MS;
 /**
  * Lo que diga la persona va antes que todo (la ruta y la cámara): puede ser urgente. Desde que pide hablar hasta que
  * termina la respuesta a su pedido, la cámara no habla. "escuchando": el micrófono abierto, sin pitido ni pasos (los
@@ -147,7 +159,7 @@ function alMover(e: Event) {
   nPasos += 1;
   if (recorrido) {
     const antes = recorrido.recorrido;
-    for (const f of recorrido.paso(rumboActual())) {
+    for (const f of recorrido.paso(rumboActual(), rodeando())) {
       if (!esConfirmacion(f)) decir(f);
       else if (!hablante.ocupada()) decir(f, { prescindible: true }); // encolada diría una distancia vieja
     }
@@ -166,7 +178,8 @@ function mostrarEstado() {
   const sensor = ultimaLectura === null ? "sin sensor" : `sensor ${((performance.now() - ultimaLectura) / 1000).toFixed(1)} s`;
   estado.textContent =
     `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance} · ${rumbo} · ${sensor} · ` +
-    `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
+    `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"}${rodeando() ? " (rodeando)" : ""} · ` +
+    `bloqueos ${zonas === null ? "?" : zonas.filter((z) => z.activa).length} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
 }
 
 // Cámara (spec §5 bis): el modelo del celular y la lógica de la guía; solo dice lo urgente, para no tapar la ruta.
@@ -217,6 +230,10 @@ function firma(imagen: ImageData): string {
   return s;
 }
 
+/** Lo que bloquea el avance: algo en el camino (cerca o a unos pasos) o tapando la cámara. No el resto del entorno. */
+const esObstaculo = (m: Mensaje) =>
+  m.urgente || m.frase === FRASE_TAPA || Boolean(m.frase?.endsWith(" en el camino."));
+
 /** Si iOS pausó el video (al abrir el micrófono), lo reanuda. */
 function reanudarVideo() {
   if (camaraActiva && video.paused && video.srcObject) void video.play().catch(() => {});
@@ -251,7 +268,12 @@ async function ciclo(detectorCamara: DetectorLocal) {
       if (!camaraActiva) break;
       const m = guia.decidir(dets, performance.now());
       tono.actualizar(escuchando() ? null : m.tono); // el pitido se pausa mientras escucha
-      if (m.frase && m.urgente && fase === "libre") decirUrgente(m.frase); // lo que pidió la persona va primero
+      if (m.tono) ultimoObstaculo = performance.now(); // pita: hay algo en el camino y la persona lo va a rodear
+      if (m.frase && esObstaculo(m) && fase === "libre") {
+        // Nivel 2: corta la ruta (que se repite después). Nunca encima de lo que pidió la persona (nivel 1).
+        ultimoObstaculo = performance.now();
+        decirUrgente(m.frase);
+      }
       fallosSeguidos = 0;
     } catch {
       // Un cuadro que falla no detiene nada; sin detección no se sabe qué hay en el camino, así que no pita.
@@ -323,12 +345,56 @@ async function pedir(textos: string[], pedido: number) {
     if (pedido !== pedidoActual) return;
     if ("error" in r) return responder(FRASES_ERROR[r.error], pedido);
     recorrido = crearRecorrido({ ruta: r.ruta, origen, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
+    rutaActual = { ruta: r.ruta, destino };
     avanzados = desviados = 0;
     responder(recorrido.inicio(rumboActual()), pedido);
     mostrarEstado();
   } catch {
     responder(FRASES_ERROR.otro, pedido);
   }
+}
+
+// Bloqueos (nivel 2): si cambian las zonas del salón con una ruta en curso, se pide de nuevo desde donde va.
+/** Las zonas ya consideradas; null hasta la primera lectura. */
+let zonas: Zona[] | null = null;
+async function vigilarZonas() {
+  for (;;) {
+    await esperar(REVISAR_ZONAS_MS);
+    try {
+      await revisarZonas();
+    } catch {
+      // Una vuelta que falla no detiene la vigilancia.
+    }
+  }
+}
+async function revisarZonas() {
+  const ahora = await pedirZonas();
+  if (!ahora) return; // sin red: en la próxima vuelta
+  const antes = zonas;
+  if (antes === null || huella(ahora) === huella(antes) || !recorrido || recorrido.llegado || !rutaActual) {
+    zonas = ahora;
+    return;
+  }
+  if (fase !== "libre") return; // la persona está pidiendo algo (nivel 1): se revisa en la próxima vuelta
+  const pedido = pedidoActual;
+  const { destino, ruta: vieja } = rutaActual;
+  const desde = recorrido.codigoActual();
+  const r = await pedirRuta(desde, destino.codigo, PERFIL);
+  if (pedido !== pedidoActual || fase !== "libre" || rutaActual?.ruta !== vieja) return; // otro pedido ganó: de nuevo luego
+  if ("error" in r) {
+    if (r.error === "red" || r.error === "otro") return; // se intenta de nuevo
+    zonas = ahora;
+    return decir(FRASES_ERROR[r.error], { cortar: true });
+  }
+  zonas = ahora;
+  if (mismoCamino(vieja, desde, r.ruta)) return; // el bloqueo no toca lo que queda: nada que decir
+  recorrido = crearRecorrido({ ruta: r.ruta, origen: desde, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
+  rutaActual = { ruta: r.ruta, destino };
+  avanzados = desviados = 0;
+  const nuevas = encendidas(antes, ahora).map((z) => z.mensaje).filter((m): m is string => Boolean(m));
+  const motivo = nuevas.length ? nuevas.join(" ") : SE_DESPEJO;
+  decir(`${motivo} ${recorrido.reinicio(rumboActual())}`, { cortar: true }); // lo que quedaba de la ruta vieja ya no vale
+  mostrarEstado();
 }
 
 // Empezar: el único toque obligatorio. iOS pide los permisos y habilita voz y audio dentro de un toque.
@@ -350,6 +416,8 @@ function empezar() {
   tono.preparar(); // audio habilitado dentro del toque
   speechSynthesis.speak(new SpeechSynthesisUtterance(""));
   void encenderCamara(); // también dentro del toque; no se espera: la ruta no depende de la cámara
+  void pedirZonas().then((z) => (zonas ??= z));
+  void vigilarZonas();
   golpes.vigilar(() => void hablar());
   void Promise.all([movimiento, orientacion]).then(([conMovimiento, conOrientacion]) => {
     addEventListener("devicemotion", alMover);

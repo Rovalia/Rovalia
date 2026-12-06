@@ -14,7 +14,8 @@ const R1_A47: RutaSalon = {
   ],
 };
 const nuevo = (ruta = R1_A47) => crearRecorrido({ ruta, origen: "R1", destino: "A47", nombre: "el puesto A 47", largoPaso: 0.65 });
-const pasos = (r: ReturnType<typeof nuevo>, n: number, rumbo: number | null) => Array.from({ length: n }, () => r.paso(rumbo));
+const pasos = (r: ReturnType<typeof nuevo>, n: number, rumbo: number | null, rodeando = false) =>
+  Array.from({ length: n }, () => r.paso(rumbo, rodeando));
 
 test("al empezar dice adónde, cuánto y hacia dónde sale el camino respecto de donde mira", () => {
   expect(nuevo().inicio(0)).toBe("Vamos al puesto A 47, a 15 metros. El camino empieza a tu derecha.");
@@ -134,4 +135,22 @@ test("en un tramo largo confirma cada 1,5 m que va bien (no parece que la guía 
   });
   expect(confirmaciones.length).toBe(9);
   expect(dichas.at(-1)!.frase).toBe("Llegaste al puesto A 47.");
+});
+
+test("rodeando un obstáculo: los pasos fuera del rumbo no son desvío ni hay «Vas bien»; los giros sí se dicen", () => {
+  const r = nuevo();
+  r.inicio(0);
+  expect(pasos(r, 8, 0, true).flat()).toEqual([]); // fuera del primer tramo (va a la derecha): no dice «El camino sigue»
+  expect(r.recorrido).toBe(0);
+  expect(r.paso(90, true)).toEqual(["En el cruce, el camino sigue a tu izquierda."]);
+  const recta: RutaSalon = { largo_m: 20, avisos: [], puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 20, y: 0, baliza: "R9" }] };
+  const larga = nuevo(recta);
+  larga.inicio(0);
+  expect(pasos(larga, 10, 0, true).flat()).toEqual([]);
+  expect(larga.paso(0)).toEqual(["Vas bien; faltan 13 metros."]); // terminado el rodeo, confirma enseguida
+});
+
+test("el camino cambió: cuánto queda y hacia dónde sigue respecto de donde mira", () => {
+  expect(nuevo().reinicio(0)).toBe("El camino cambió: quedan 15 metros; sigue a tu derecha.");
+  expect(nuevo().reinicio(90)).toBe("El camino cambió: quedan 15 metros; sigue al frente.");
 });

@@ -3,8 +3,8 @@
 import type { RutaSalon } from "./recorrido";
 
 export const RECINTO = "auditorio-demo";
-const URL_SUPABASE = import.meta.env.VITE_SUPABASE_URL ?? "https://kfysmokfvcqryupexher.supabase.co";
-const CLAVE = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_o6QiWer6IxVhgxqA6NgLEQ_TzC8iZ3E";
+export const URL_SUPABASE = import.meta.env.VITE_SUPABASE_URL ?? "https://kfysmokfvcqryupexher.supabase.co";
+export const CLAVE = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_o6QiWer6IxVhgxqA6NgLEQ_TzC8iZ3E";
 /** Sin respuesta en esto, se da por perdida. */
 export const ESPERA_MAX_MS = 10_000;
 

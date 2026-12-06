@@ -58,7 +58,7 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
   const tramoEn = (x: number) => tramos.find((t) => x < t.hasta) ?? tramos[tramos.length - 1];
   const alineado = (t: Tramo, r: number) => Math.abs(normalizar(t.rumbo - r)) <= DESVIO_MAX;
 
-  function frasesHasta(): string[] {
+  function frasesHasta(rodeando: boolean): string[] {
     const frases: string[] = [];
     // Al llegar se dicen también los avisos que quedaban (su a_m puede caer en el último metro).
     const llega = !llegado && d >= largo - LLEGADA_M;
@@ -77,7 +77,7 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
       frases.push(`Llegaste ${conA(nombre)}.`);
     }
     const falta = largo - d;
-    if (!frases.length && d - ultimaFraseEn >= CONFIRMAR_CADA_M && falta > SIN_CONFIRMAR_FINAL_M)
+    if (!rodeando && !frases.length && d - ultimaFraseEn >= CONFIRMAR_CADA_M && falta > SIN_CONFIRMAR_FINAL_M)
       frases.push(`Vas bien; faltan ${Math.round(falta)} metros.`);
     if (frases.length) ultimaFraseEn = d;
     return frases;
@@ -93,8 +93,19 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
       const lado = direccion(tramos[0].rumbo - (rumbo ?? 0));
       return `Vamos ${conA(nombre)}, a ${Math.round(largo)} metros. El camino empieza ${lado}.`;
     },
-    /** Un paso, caminando con `rumbo` en el plano (null: sin brújula, todo paso avanza). Devuelve lo que hay que decir. */
-    paso(rumbo: number | null): string[] {
+    /** Lo que se dice si la ruta cambió en el camino (un bloqueo): cuánto queda y hacia dónde sigue. */
+    reinicio(rumbo: number | null): string {
+      if (!tramos.length || largo <= LLEGADA_M) {
+        llegado = true;
+        return `Ya estás en ${nombre}.`;
+      }
+      return `El camino cambió: quedan ${Math.round(largo)} metros; sigue ${direccion(tramos[0].rumbo - (rumbo ?? 0))}.`;
+    },
+    /**
+     * Un paso, caminando con `rumbo` en el plano (null: sin brújula, todo paso avanza). `rodeando`: la persona esquiva un
+     * obstáculo; un paso fuera del rumbo no avanza ni es desvío, y no hay «Vas bien». Devuelve lo que hay que decir.
+     */
+    paso(rumbo: number | null, rodeando = false): string[] {
       if (llegado || !tramos.length) return [];
       let t = tramoEn(d);
       if (rumbo !== null && !alineado(t, rumbo)) {
@@ -102,6 +113,8 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
         if (siguiente && d >= t.hasta - ANTICIPO_GIRO_M && alineado(siguiente, rumbo)) {
           d = t.hasta; // dobló un poco antes de lo que se estimaba: ya está en el cruce
           t = siguiente;
+        } else if (rodeando) {
+          return [];
         } else {
           desviados += 1;
           if (desviados < PASOS_DESVIADOS) return [];
@@ -112,7 +125,7 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
       }
       desviados = 0;
       d = Math.min(largo, d + largoPaso);
-      return frasesHasta();
+      return frasesHasta(rodeando);
     },
     get recorrido() {
       return d;
