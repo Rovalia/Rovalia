@@ -5,6 +5,7 @@ import {
   MAX_TRAYECTOS,
   guardarTrayecto,
   leerTrayecto,
+  rutaConRecorrido,
   trayectoDesdeRuta,
   type TrayectoGuardado,
 } from "../../src/trayecto/almacen";
@@ -61,4 +62,10 @@ test("trayectoDesdeRuta guarda los tramos en el orden de la ruta", () => {
     id: "id-1", creadoEn: 7, perfil: "silla", origen: a, origenNombre: "Mi ubicación", destino: b,
     destinoNombre: "Biblioteca", tramos: [[a, b], [b, a]], largoM: 140.4,
   });
+});
+
+test("rutaConRecorrido: una ruta sin tramos (origen y destino en el mismo punto) no se puede guiar", () => {
+  const conTramos = (features: { geometry: { coordinates: Coordenada[] } }[]) => ({ geojson: { features } });
+  expect(rutaConRecorrido(conTramos([]))).toBe(false);
+  expect(rutaConRecorrido(conTramos([{ geometry: { coordinates: [a, b] } }]))).toBe(true);
 });

@@ -2,7 +2,7 @@
 // trayecto, el GPS (lectura → navegación → voz). Spec del trayecto: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md
 import type { Perfil } from "../cerca/backend";
 import type { Coordenada } from "../cerca/textos";
-import { guardarTrayecto, leerTrayecto, trayectoDesdeRuta, type TrayectoGuardado } from "../trayecto/almacen";
+import { guardarTrayecto, leerTrayecto, rutaConRecorrido, trayectoDesdeRuta, type TrayectoGuardado } from "../trayecto/almacen";
 import { crearTono, crearVoz, type ReproductorTono, type Voz } from "./audio";
 import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
 import { DetectorLocal } from "./detectorLocal";
@@ -348,6 +348,7 @@ async function recalcularRuta(desde: Coordenada, t: TrayectoGuardado): Promise<T
   try {
     const { ruta } = await import("../cerca/backend");
     const r = await ruta(desde, t.destino, t.perfil as Perfil, control.signal);
+    if (!rutaConRecorrido(r)) return null; // sin tramos: se sigue con la ruta guardada
     const lugares = { origen: desde, origenNombre: "Mi ubicación", destino: t.destino, destinoNombre: t.destinoNombre };
     const nuevo = trayectoDesdeRuta(r, lugares, Date.now(), t.id);
     await guardarTrayecto(nuevo).catch(() => {});

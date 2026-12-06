@@ -18,3 +18,8 @@ test("'Guiarme' guarda el trayecto y abre la guía con su id", () => {
   expect(js).toMatch(/guardarTrayecto\(/);
   expect(js).toContain('"guia.html?trayecto="');
 });
+
+test("'Guiarme' no se ofrece si la ruta no tiene tramos", () => {
+  expect(js).toMatch(/rutaConRecorrido\(/);
+  expect(js).toMatch(/byId\("guide-route"\)\.hidden = /);
+});

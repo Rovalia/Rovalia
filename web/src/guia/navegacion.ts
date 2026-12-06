@@ -101,7 +101,9 @@ type Pendiente =
 
 export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean } = {}) {
   const linea = crearLinea(unirTramos(t.tramos, t.origen));
-  const fin = linea.puntos[linea.puntos.length - 1];
+  const fin = linea.puntos[linea.puntos.length - 1] ?? t.destino;
+  /** Origen y destino caen en el mismo punto de la red: no hay recorrido, ya se está ahí. */
+  const sinRecorrido = linea.puntos.length < 2;
   const giros = girosDe(linea);
   const dichoEnGiro = giros.map(() => false);
   const avisado = giros.map(() => false);
@@ -194,6 +196,12 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
         else cola.set("senal", { r: "senal", que: "con" });
       }
       ultimaBuenaEn = ahoraMs;
+      if (sinRecorrido) {
+        llego = true;
+        cola.clear();
+        cola.set("llegada", { r: "llegada" });
+        return responder(ahoraMs, puedeHablar);
+      }
       if (!iniciado) {
         iniciado = true;
         cola.set("inicio", { r: "inicio" });

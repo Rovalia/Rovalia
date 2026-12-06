@@ -259,3 +259,18 @@ test("la cámara puede saber si la navegación tiene algo por decir", () => {
   expect(nav.decidir(null, 250, true).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
   expect(nav.pendiente()).toBe(false);
 });
+
+// Hallazgo 2: una ruta sin tramos (origen y destino caen en el mismo nodo).
+test("una ruta sin tramos: con la primera lectura buena dice que llegó, sin romperse", () => {
+  const vacia: TrayectoGuardado = { ...L, tramos: [] };
+  const nav = crearNavegacion(vacia);
+  expect(nav.decidir(null, 0).frase).toBeNull();
+  expect(nav.decidir(lectura(p(0, 0), { precisionM: 40 }), 250).frase).toBeNull();
+  expect(nav.decidir(lectura(p(3, 2)), 500)).toEqual({ frase: "Llegaste a Biblioteca.", alejadaDesde: null, llegada: true });
+  expect(nav.decidir(lectura(p(3, 2)), 5000).frase).toBeNull();
+});
+
+test("una ruta de un solo punto también se da por llegada", () => {
+  const nav = crearNavegacion({ ...L, tramos: [[p(0, 0)]] });
+  expect(nav.decidir(lectura(p(40, 40)), 0).frase).toBe("Llegaste a Biblioteca.");
+});

@@ -78,3 +78,10 @@ test("una ruta de ida y vuelta por la misma vereda no hace saltar la posición",
   // De vuelta, ya en 165 m: no salta a la ida.
   expect(Math.abs(proyectar(linea, p(1, 35), 165).distanciaM - 165)).toBeLessThan(1);
 });
+
+test("una línea vacía no rompe: sin giros, y proyectar no lanza", () => {
+  const vacia = crearLinea([]);
+  expect(vacia.largoM).toBe(0);
+  expect(girosDe(vacia)).toEqual([]);
+  expect(() => proyectar(vacia, [-70.61, -33.425])).not.toThrow();
+});

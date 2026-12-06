@@ -36,6 +36,11 @@ export function trayectoDesdeRuta(
   };
 }
 
+/** Hay un recorrido que guiar. La RPC `ruta` devuelve `features: []` si origen y destino caen en el mismo nodo. */
+export function rutaConRecorrido(ruta: { geojson: { features: readonly { geometry: { coordinates: readonly Coordenada[] } }[] } }): boolean {
+  return ruta.geojson.features.some((f) => f.geometry.coordinates.length >= 2);
+}
+
 function abrir(idb: IDBFactory): Promise<IDBDatabase> {
   return new Promise((ok, mal) => {
     const pedido = idb.open(BASE, 1);

@@ -126,6 +126,8 @@ export function girosDe(linea: Linea): Giro[] {
  * por la misma vereda no hace saltar la posición; si ahí nada queda a menos de 25 m, busca en toda la línea.
  */
 export function proyectar(linea: Linea, punto: Coordenada, desdeM = 0): Proyeccion {
+  // Una línea sin puntos (ruta vacía) no tiene dónde proyectar.
+  if (!linea.puntos.length) return { distanciaM: 0, alejamientoM: Infinity, puntoMasCercano: punto };
   const p = aMetros(linea.origen, punto);
   const buscar = (min: number, max: number) => {
     let mejor: { dist: number; d: number; q: XY } | null = null;

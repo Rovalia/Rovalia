@@ -8,7 +8,7 @@ import "./cerca.css";
 import { assistance } from "./asistencia.js";
 import { drawPlacesPreview, drawRoutePreview } from "./route-preview.js";
 import * as rovalia from "./backend";
-import { guardarTrayecto, trayectoDesdeRuta } from "../trayecto/almacen";
+import { guardarTrayecto, rutaConRecorrido, trayectoDesdeRuta } from "../trayecto/almacen";
 import {
   cajaParaCapas, describirEstadoMetro, describirProtocolo, describirResumen, ErrorRovalia, mensajeDeError, textoEtiqueta
 } from "./textos";
@@ -854,6 +854,8 @@ function renderBackendRoute(result) {
   notes.push("Ruido y aglomeración son estimaciones, no mediciones en vivo.");
   byId("backend-route-coverage").textContent = notes.join(" ");
   renderSafepoints(byId("backend-safepoints"), result.safepoints);
+  // Sin tramos (origen y destino en el mismo punto de la red) no hay recorrido que guiar.
+  byId("guide-route").hidden = !rutaConRecorrido(result);
   byId("backend-route-result").hidden = false;
 }
 
@@ -884,7 +886,9 @@ async function runRouteRequest(statusId, query) {
     backendRoute = result;
     if (currentView !== "rutas") showView("rutas");
     renderBackendRoute(result);
-    byId("backend-route-status").textContent = "Trayecto calculado por Rovalia.";
+    byId("backend-route-status").textContent = rutaConRecorrido(result)
+      ? "Trayecto calculado por Rovalia."
+      : "El origen y el destino quedan en el mismo punto: no hay trayecto que guiar.";
     if (statusId !== "backend-route-status") byId(statusId).textContent = "";
     updateMapMode();
     if (mapReady) focusBackendRoute();
@@ -955,7 +959,7 @@ function bindBackendRoutes() {
   });
   // Guiarme: el trayecto queda guardado en el celular y la guía lo sigue por GPS, aunque se corte la red.
   byId("guide-route").addEventListener("click", async () => {
-    if (!backendRoute) return;
+    if (!backendRoute || !rutaConRecorrido(backendRoute)) return;
     try {
       const trayecto = trayectoDesdeRuta(backendRoute, {
         origen: backendRoute.origin, origenNombre: backendRoute.originName,
