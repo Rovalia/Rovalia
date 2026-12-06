@@ -1,0 +1,29 @@
+{
+  "name": "Cerca · Santiago a tu ritmo",
+  "short_name": "Cerca",
+  "description": "Encuentra lugares accesibles y de pausa en Santiago, prepara tu trayecto y pide apoyo.",
+  "lang": "es-CL",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5eee1",
+  "theme_color": "#235660",
+  "categories": ["navigation", "health", "travel"],
+  "icons": [
+    { "src": "iconos/cerca-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/cerca-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/cerca-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Guía por cámara",
+      "short_name": "Guía",
+      "description": "Te dice qué tienes delante y te avisa de lo que hay en el camino.",
+      "url": "./guia.html",
+      "icons": [{ "src": "iconos/cerca-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

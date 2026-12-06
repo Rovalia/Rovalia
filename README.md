@@ -22,6 +22,10 @@ npx vite --host        # http://localhost:5173/
 
 La clave publicable de Supabase va en `web/src/cerca/backend.ts` (se puede cambiar con `VITE_SUPABASE_URL` y `VITE_SUPABASE_KEY`). **Calificar, avisar peligros, valorar trayectos y guardar la ficha en línea necesitan las sesiones anónimas activadas** en Supabase (Authentication → Sign In / Providers → Allow anonymous sign-ins); sin ellas, Cerca lo avisa y guarda la ficha en el navegador.
 
+### Instalar como webapp
+
+Cerca es una webapp instalable: `web/public/manifest.webmanifest` (nombre, íconos en `web/public/iconos/`, modo pantalla completa y un acceso directo a la guía por cámara). En el celular, desde el navegador: menú → "Agregar a pantalla de inicio" (Android) o Compartir → "Agregar a inicio" (iPhone). Instalar necesita HTTPS (o localhost). El service worker solo lo registra la guía, para no bajar el modelo de la cámara (11 MB) a quien solo abre el mapa.
+
 ### Voz con ElevenLabs
 
 "Decirlo en voz alta" (Comunicar) y los resultados de "Identificar objetos" se dicen con una voz de ElevenLabs a través de la Edge Function `voz` (`supabase/functions/voz`): Cerca le manda el texto y recibe un mp3. La clave de ElevenLabs vive solo en la función. Si la función no está desplegada o falla, Cerca usa la voz del navegador sin avisar (y no vuelve a intentar en esa sesión). La guía por cámara sigue con su voz local: necesita responder al instante y sin red.
