@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
-import { sinConexion } from "./offline/plugin";
+import { sinConexion } from "./offline/plugin.ts";
 
-// Proyecto de varias páginas: cada plan agrega la suya a `input`
-// (index.html del mapa, red.html, central.html, guia.html).
+// Proyecto de varias páginas: cada una se agrega a `input`
+// (index.html con el mapa de Cerca, guia.html y carnet.html).
 export default defineConfig({
   // Rutas relativas: el mismo build sirve en Cloudflare Pages y dentro de la app Android (cerca-android),
   // que lo carga desde https://appassets.androidplatform.net/assets/.
@@ -13,13 +13,26 @@ export default defineConfig({
   // `vite preview` detrás de un túnel de Cloudflare, para probar el build (y el modo offline) en el celular.
   preview: { allowedHosts: [".trycloudflare.com"] },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         index: resolve(import.meta.dirname, "index.html"),
         guia: resolve(import.meta.dirname, "guia.html"),
         carnet: resolve(import.meta.dirname, "carnet.html"),
       },
+      output: {
+        // Las librerías grandes van en archivos aparte: cambian poco, así el navegador (y el
+        // service worker) las conserva entre versiones y solo baja de nuevo el código propio.
+        // onnxruntime-web no se toca: ya se carga aparte, solo al usar "Identificar objetos".
+        codeSplitting: {
+          groups: [
+            { name: "maplibre", test: /node_modules[\\/]maplibre-gl[\\/]/ },
+            { name: "supabase", test: /node_modules[\\/]@supabase[\\/]/ },
+          ],
+        },
+      },
     },
+    // maplibre-gl ocupa ~1 MB minificado y no se puede partir más; el aviso no aporta.
+    chunkSizeWarningLimit: 1100,
   },
   // onnxruntime-web carga sus .wasm junto al módulo: no se pre-empaqueta.
   optimizeDeps: { exclude: ["onnxruntime-web"] },
