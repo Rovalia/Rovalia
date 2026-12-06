@@ -6,13 +6,13 @@ Proyecto para la hackathon.
 
 `web/index.html` es Cerca, el front de miru-crami conectado al backend de Rovalia (Supabase, proyecto `kfysmokfvcqryupexher`):
 
-Dos paneles y un botón de apoyo siempre a mano:
+Dos paneles y un botón de apoyo siempre a mano. **Cerca abre directo en el mapa, sin registro**: el perfil es opcional, y lo secundario (opciones del mapa, origen y tipo de ruta, detalles al calificar, más opciones del perfil) va plegado para que se vea poco a la vez.
 
-- **Ir a un lugar:** buscas un lugar habilitado (`capas`: OSM, Metro y curados; filtros de pausa y acceso) o una dirección (Nominatim de OpenStreetMap, acotado a Providencia y Las Condes), o tocas el mapa. La ficha del destino muestra `lugar`, `resumen_calificaciones`, `etiquetas_de_lugar` y, en Metro, `estado_metro_estacion`; ahí eliges desde dónde sales y el perfil de ruta.
-- **Guía:** `ruta` con el perfil elegido (comparada con la `normal`), tu posición en vivo, la distancia a la llegada y si te alejaste del trayecto. "Alertar un peligro" guarda un aviso anónimo (`avisar_peligro`) que todos ven en el mapa (`peligros`) durante 7 días (30 si es una obra); la guía avisa, también en voz si lo pides, al acercarte a uno. Desde la guía: guía por cámara y "Buscar una pausa cercana" (`safepoint_cercano`).
+- **Ir a un lugar:** buscas un lugar habilitado (`capas`: OSM, Metro y curados; filtros de pausa y acceso) o una dirección (Nominatim de OpenStreetMap, acotado a Providencia y Las Condes), o tocas el mapa. La ficha del destino muestra `lugar`, `resumen_calificaciones`, `etiquetas_de_lugar` y, en Metro, `estado_metro_estacion`; "Ir aquí" sale desde tu ubicación con el tipo de ruta de tu perfil; para cambiarlos se abre "Cambiar desde dónde sales o el tipo de ruta" (se abre solo si no hay ubicación).
+- **Guía:** `ruta` con el perfil elegido (comparada con la `normal`), tu posición en vivo, la distancia a la llegada y si te alejaste del trayecto. "Alertar un peligro" muestra un botón por tipo: un toque guarda un aviso anónimo (`avisar_peligro`) que todos ven en el mapa (`peligros`) durante 7 días (30 si es una obra); la guía avisa, también en voz si lo pides, al acercarte a uno. Desde la guía: guía por cámara y "Buscar una pausa cercana" (`safepoint_cercano`).
 - **Cómo ir:** "Solo a pie" (`ruta`, hasta 10 km) o "A pie, en Metro y micro" (`ruta_transporte`): combina caminata con Metro y micros según el perfil, la afluencia de cada línea a esa hora y los ascensores en vivo. La guía muestra las etapas, dibuja cada línea con su color, y la guía por cámara dice la estación o parada, la línea, la dirección, cuándo se acerca la bajada y cuándo el trayecto sigue a pie.
-- **Encuesta:** al terminar el recorrido valoras el camino (`valorar_trayecto`): si llegaste, nota de 1 a 5, accesibilidad, ruido y comentario.
-- **Mi perfil:** la ficha de apoyo, el perfil de ruta preferido y hasta 5 contactos de emergencia (tabla `fichas`, RLS: solo la dueña la lee) con una sesión anónima; si no hay sesión, queda en el navegador. Desde ahí, el carnet con QR y el seguimiento con tutor (demostración).
+- **Encuesta:** al terminar el recorrido valoras el camino (`valorar_trayecto`): si llegaste y una nota de 1 a 5; accesibilidad, ruido y comentario son opcionales y van plegados.
+- **Mi perfil:** la ficha de apoyo, el perfil de ruta preferido y hasta 5 contactos de emergencia (tabla `fichas`, RLS: solo la dueña la lee) con una sesión anónima; si no hay sesión, queda en el navegador. Desde ahí, el carnet con QR. El seguimiento con tutor es una demostración y solo aparece con `?demo` en la dirección.
 - **Pedir apoyo:** 131/132/133, tus contactos (llamar, SMS o WhatsApp con tu ubicación), mostrar o decir un mensaje, identificar objetos con la cámara y la pausa más cercana.
 
 ```bash
@@ -22,6 +22,20 @@ npx vite --host        # http://localhost:5173/
 ```
 
 La clave publicable de Supabase va en `web/src/cerca/backend.ts` (se puede cambiar con `VITE_SUPABASE_URL` y `VITE_SUPABASE_KEY`). **Calificar, avisar peligros, valorar trayectos y guardar la ficha en línea necesitan las sesiones anónimas activadas** en Supabase (Authentication → Sign In / Providers → Allow anonymous sign-ins); sin ellas, Cerca lo avisa y guarda la ficha en el navegador.
+
+### Voz con ElevenLabs
+
+"Decirlo en voz alta" (Comunicar) y los resultados de "Identificar objetos" se dicen con una voz de ElevenLabs a través de la Edge Function `voz` (`supabase/functions/voz`): Cerca le manda el texto y recibe un mp3. La clave de ElevenLabs vive solo en la función. Si la función no está desplegada o falla, Cerca usa la voz del navegador sin avisar (y no vuelve a intentar en esa sesión). La guía por cámara sigue con su voz local: necesita responder al instante y sin red.
+
+```bash
+supabase secrets set ELEVENLABS_API_KEY=... ELEVENLABS_VOICE_ID=... VOZ_ORIGENES="https://<tu-dominio>,*.<tu-proyecto>.pages.dev"
+supabase functions deploy voz --no-verify-jwt     # la función valida el origen y limita a 20 pedidos por minuto por IP
+node --test supabase/functions/voz/voz.test.ts
+```
+
+- Modelo `eleven_flash_v2_5` en español (el de menor latencia). `ELEVENLABS_VOICE_ID` es la voz elegida en la biblioteca de ElevenLabs.
+- Privacidad: el texto pasa por ElevenLabs (un mensaje que escribiste, tu ficha si eliges "Mi ficha", o lo que identificó la cámara). Las imágenes nunca salen del teléfono. La función no guarda ni registra los textos. Conviene activar el modo sin retención de datos de ElevenLabs si el plan lo permite.
+- `VITE_VOZ=navegador` al compilar apaga ElevenLabs (por ejemplo, para la app Android).
 
 `cerca-android/` envuelve el build (`npm run build`, carpeta `web/dist`) en un WebView: copia `dist/` a los assets de la app. Todavía no tiene proyecto de Gradle.
 

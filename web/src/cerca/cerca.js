@@ -66,9 +66,9 @@ let mapBaseFailed = false;
 let currentView;
 let guardianJourney;
 const guardianNotices = [];
-let registered = false;
-let profileCompleted = false;
 let profile = {};
+// Lo simulado (seguimiento con tutor) solo aparece con ?demo en la dirección.
+const demoMode = new URLSearchParams(location.search).has("demo");
 let hasSavedProfile = false;
 let mapInitialized = false;
 // Lugares del backend.
@@ -101,7 +101,7 @@ const errorText = error => error instanceof ErrorRovalia ? error.message : error
 const roundMeters = value => value < 100 ? Math.max(5, Math.round(value / 5) * 5) : Math.round(value / 50) * 50;
 
 function showView(view, focus = true) {
-  if (!registered || (!profileCompleted && view !== "perfil")) return;
+  if (view === "tutores" && !demoMode) view = "perfil";
   const changedMapMode = currentView === "tutores" || view === "tutores";
   currentView = view;
   assistance.showView(view);
@@ -138,48 +138,15 @@ function showView(view, focus = true) {
   }
 }
 
-function bindRegistration() {
-  byId("registration-form").addEventListener("submit", event => {
-    event.preventDefault();
-    if (registered) return;
-    const registration = normalizeProfile(Object.fromEntries(new FormData(event.currentTarget)));
-    const { alias, guardianConsent, guardianName } = registration;
-    if (!alias) {
-      byId("registration-status").textContent = "Escribe un nombre o alias para continuar.";
-      return;
-    }
-    if (guardianConsent && !guardianName) {
-      byId("registration-status").textContent = "Indica el nombre o alias de la persona a quien das permiso.";
-      return;
-    }
-    registered = true;
-    byId("profile-alias").value = alias;
-    byId("profile-start-orientation").checked = registration.startWithOrientation;
-    byId("profile-guardian-consent").checked = guardianConsent;
-    byId("profile-guardian-name").value = guardianName;
-    updateGuardianFields("profile");
-    renderContacts([]);
-    byId("registro").hidden = true;
-    byId("vista").hidden = false;
-    showView("perfil");
-    byId("perfil").scrollIntoView({ block: "start" });
-  });
-}
-
-function unlockApp(destinationView = profile.startWithOrientation ? "orientacion" : "mapa") {
-  profileCompleted = true;
+/** Cerca abre directo en el mapa: el perfil es opcional y se completa cuando la persona quiera. */
+function openApp(destinationView = "mapa") {
+  for (const element of document.querySelectorAll("[data-demo]")) element.hidden = !demoMode;
   byId("vista").hidden = false;
-  byId("returning").hidden = true;
   byId("portada").hidden = false;
   byId("app-navigation").hidden = false;
   byId("help-trigger").hidden = false;
-  byId("profile-step").hidden = true;
-  byId("profile-gate").hidden = true;
-  byId("profile-links").hidden = false;
-  byId("save-profile").textContent = "Guardar cambios";
   updateOrientationShortcut();
-  showView(destinationView);
-  byId(destinationView).scrollIntoView({ block: "start" });
+  showView(destinationView, false);
 }
 
 function normalizeProfile(data) {
@@ -222,9 +189,8 @@ function addContactRow(contact = {}) {
   remove.textContent = "Quitar";
   remove.addEventListener("click", () => {
     row.remove();
-    if (!list.children.length) addContactRow();
     updateContactLabels();
-    list.querySelector("input")?.focus();
+    (list.querySelector("input") || byId("contact-add")).focus();
   });
   row.append(
     field("Nombre", "contact-name", contact.nombre, { maxlength: 50, autocomplete: "off" }),
@@ -246,7 +212,8 @@ function updateContactLabels() {
 
 function renderContacts(contacts) {
   byId("contacts-list").replaceChildren();
-  for (const contact of contacts.length ? contacts : [{}]) addContactRow(contact);
+  for (const contact of contacts) addContactRow(contact);
+  updateContactLabels();
 }
 
 function readContacts() {
@@ -317,7 +284,7 @@ function readLocalProfile() {
   try {
     const saved = normalizeProfile(JSON.parse(window.localStorage.getItem(profileStorageKey)));
     if (!saved.guardianName) saved.guardianConsent = false;
-    return saved.alias && saved.needs ? saved : null;
+    return saved.alias || saved.needs || saved.contacts.length ? saved : null;
   } catch {
     return null;
   }
@@ -372,63 +339,46 @@ function updateStorageControls() {
   byId("delete-profile-panel").hidden = !hasSavedProfile;
   byId("profile-storage-state").textContent = hasSavedProfile
     ? "Tu ficha está guardada en Cerca."
-    : "La ficha se conserva solo mientras esta página esté abierta.";
+    : "El perfil se conserva solo mientras esta página esté abierta.";
+}
+
+function fillProfileForm() {
+  const form = byId("profile");
+  for (const [field, value] of Object.entries(profile)) {
+    const input = form.elements.namedItem(field);
+    if (!input || input instanceof RadioNodeList) continue;
+    if (input.type === "checkbox") input.checked = value;
+    else input.value = value;
+  }
+  updateGuardianFields("profile");
+  renderContacts(profile.contacts || []);
 }
 
 async function bindSavedProfile() {
-  let savedProfile = await readSavedProfile();
-  hasSavedProfile = Boolean(savedProfile);
-  byId("registro").hidden = hasSavedProfile;
-  byId("returning").hidden = !hasSavedProfile;
-  updateStorageControls();
-
-  function resumeProfile(destination) {
-    if (!savedProfile) return;
-    registered = true;
-    profile = savedProfile;
-    const form = byId("profile");
-    for (const [field, value] of Object.entries(profile)) {
-      const input = form.elements.namedItem(field);
-      if (!input) continue;
-      if (input.type === "checkbox") input.checked = value;
-      else input.value = value;
-    }
-    updateGuardianFields("profile");
-    renderContacts(profile.contacts);
-    savedProfile = null;
-    unlockApp(destination);
-  }
-
-  const returnDestinations = { "return-card": "carnet", "return-profile": "perfil", "return-map": "mapa" };
-  for (const [button, destination] of Object.entries(returnDestinations)) {
-    byId(button).addEventListener("click", () => resumeProfile(destination));
-  }
-  if (savedProfile?.startWithOrientation) resumeProfile("orientacion");
-
-  byId("delete-returning-profile").addEventListener("click", async () => {
-    byId("returning-status").textContent = "Borrando la ficha guardada.";
-    if (!(await writeSavedProfile(null))) {
-      byId("returning-status").textContent = "No se pudo borrar la ficha guardada. Comprueba la conexión.";
-      return;
-    }
-    savedProfile = null;
-    updateStorageControls();
-    byId("returning").hidden = true;
-    byId("registro").hidden = false;
-    byId("registration-status").textContent = "Ficha guardada borrada.";
-    byId("registration-form").elements.namedItem("alias").focus();
-  });
-
   byId("delete-profile").addEventListener("click", async () => {
     if (!(await writeSavedProfile(null))) {
-      byId("status").textContent = "No se pudo borrar la ficha guardada. Comprueba la conexión.";
+      byId("status").textContent = "No se pudo borrar el perfil guardado. Comprueba la conexión.";
       return;
     }
     byId("delete-profile-panel").open = false;
     updateStorageControls();
     byId("remember-profile").focus();
-    byId("status").textContent = "Copia borrada. Tu ficha sigue disponible durante esta sesión.";
+    byId("status").textContent = "Copia borrada. Tu perfil sigue disponible durante esta sesión.";
   });
+
+  const saved = await readSavedProfile();
+  hasSavedProfile = Boolean(saved);
+  updateStorageControls();
+  if (!saved) return;
+  profile = saved;
+  fillProfileForm();
+  updateOrientationShortcut();
+  if (currentView === "lugar") updateTripOptions();
+  // Quien pidió abrir con la cámara llega ahí, si todavía no empezó a usar otra cosa.
+  if (profile.startWithOrientation && currentView === "mapa" && !destination) {
+    showView("orientacion");
+    byId("orientacion").scrollIntoView({ block: "start" });
+  }
 }
 
 function updateCommunicationCard() {
@@ -460,6 +410,12 @@ function updateSupportCard() {
     .join("\n");
 
   byId("support-card-text").textContent = text;
+  byId("card-empty").hidden = Boolean(text);
+  byId("card-intro").hidden = !text;
+  byId("support-card").hidden = !text;
+  byId("download-card").hidden = !text;
+  byId("card-condition-option").hidden ||= !text;
+  if (!text) return;
   byId("card-qr-panel").hidden = true;
   byId("download-card").disabled = true;
   byId("card-qr-status").textContent = "";
@@ -766,6 +722,13 @@ function updateTripOptions() {
   select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
   select.value = options.some(([value]) => value === previous) ? previous : "ubicacion";
   byId("trip-profile").value = byId("trip-profile").dataset.touched ? byId("trip-profile").value : profile.routeProfile || "normal";
+  updateTripSummary();
+}
+
+function updateTripSummary() {
+  const origin = byId("trip-origin").value === "ubicacion" ? "tu ubicación" : byId("trip-origin").selectedOptions[0]?.text;
+  const mode = byId("trip-mode").value === "transporte" ? " · a pie, en Metro y micro" : " · solo a pie";
+  byId("trip-summary").textContent = "Desde " + origin + " · " + (rovalia.PERFILES[byId("trip-profile").value] || "") + mode + ".";
 }
 
 async function resolveOrigin(value) {
@@ -780,6 +743,7 @@ function setOriginPoint(position) {
   originMarker.setLngLat(position).addTo(map);
   updateTripOptions();
   byId("trip-origin").value = "mapa";
+  updateTripSummary();
   byId("trip-status").textContent = "Punto de partida marcado en el mapa.";
 }
 
@@ -1128,7 +1092,7 @@ function openHazardForm() {
     ? "Se marca donde estás ahora. Si el peligro está en otro punto, tócalo en el mapa."
     : "Toca el mapa en el lugar del peligro. Si no lo marcas, Cerca intentará usar tu ubicación.";
   updateMapMode();
-  byId("hazard-form").querySelector("input").focus();
+  byId("hazard-form").querySelector(".hazard-types button").focus();
 }
 
 function closeHazardForm() {
@@ -1148,7 +1112,12 @@ function setHazardPoint(position) {
 function bindTrip() {
   const profileSelect = byId("trip-profile");
   profileSelect.replaceChildren(...Object.entries(rovalia.PERFILES).map(([value, text]) => new Option(text, value)));
-  profileSelect.addEventListener("change", () => { profileSelect.dataset.touched = "1"; });
+  profileSelect.addEventListener("change", () => {
+    profileSelect.dataset.touched = "1";
+    updateTripSummary();
+  });
+  byId("trip-origin").addEventListener("change", updateTripSummary);
+  byId("trip-mode").addEventListener("change", updateTripSummary);
   byId("trip-form").addEventListener("submit", event => {
     event.preventDefault();
     if (!destination) return;
@@ -1156,7 +1125,14 @@ function bindTrip() {
     const withTransit = byId("trip-mode").value === "transporte";
     const target = destination;
     startTrip("trip-status", async signal => {
-      const origin = await resolveOrigin(byId("trip-origin").value);
+      let origin;
+      try {
+        origin = await resolveOrigin(byId("trip-origin").value);
+      } catch (error) {
+        // Sin ubicación: se abren las opciones para elegir una estación o tocar el mapa.
+        byId("trip-options").open = true;
+        throw error;
+      }
       if (distanciaMetros(origin.position, target.position) < ARRIVAL_M) throw new Error("Ya estás en el destino o muy cerca de él.");
       const [result, reference] = await Promise.all([
         (withTransit ? rovalia.rutaTransporte : rovalia.ruta)(origin.position, target.position, profileValue, signal),
@@ -1172,7 +1148,6 @@ function bindTrip() {
   byId("nearest-pause").addEventListener("click", () => runNearestPause("guide-status"));
   byId("help-pause").addEventListener("click", () => {
     byId("help-dialog").close();
-    if (!profileCompleted) return;
     showView(trip ? "guia" : "mapa");
     runNearestPause(trip ? "guide-status" : "place-status");
   });
@@ -1189,12 +1164,13 @@ function bindTrip() {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    const type = form.get("tipo");
+    const type = event.submitter?.value;
     if (!type) {
       byId("hazard-status").textContent = mensajeDeError("peligro_invalido");
       return;
     }
-    byId("hazard-submit").disabled = true;
+    const typeButtons = [...formElement.querySelectorAll(".hazard-types button")];
+    for (const button of typeButtons) button.disabled = true;
     byId("hazard-status").textContent = "Enviando el aviso.";
     try {
       const position = hazardPoint || lastPosition || await geolocate().catch(() => {
@@ -1210,7 +1186,7 @@ function bindTrip() {
     } catch (error) {
       byId("hazard-status").textContent = errorText(error);
     } finally {
-      byId("hazard-submit").disabled = false;
+      for (const button of typeButtons) button.disabled = false;
     }
   });
 }
@@ -1502,9 +1478,7 @@ function clearGuardianSession() {
 }
 
 function bindGuardian() {
-  for (const form of ["registration", "profile"]) {
-    byId(form + "-guardian-consent").addEventListener("change", () => updateGuardianFields(form));
-  }
+  byId("profile-guardian-consent").addEventListener("change", () => updateGuardianFields("profile"));
   byId("guardian-share").addEventListener("click", () => {
     if (!profile.guardianConsent || guardianJourney) return;
     guardianJourney = { place: sampleSelected, step: 0 };
@@ -1888,7 +1862,7 @@ function bindSearch() {
 function updateOrientationShortcut() {
   const shortcut = byId("orientation-shortcut");
   shortcut.hidden = !profile.startWithOrientation;
-  shortcut.classList.toggle("orientation-priority", profile.startWithOrientation);
+  shortcut.classList.toggle("orientation-priority", Boolean(profile.startWithOrientation));
 }
 
 function bindProfile() {
@@ -1899,7 +1873,6 @@ function bindProfile() {
   });
   byId("profile").addEventListener("submit", async event => {
     event.preventDefault();
-    if (!registered) return;
     const { contactos, error } = validarContactos(readContacts());
     if (error) {
       byId("status").textContent = error;
@@ -1907,7 +1880,7 @@ function bindProfile() {
     }
     const nextProfile = { ...normalizeProfile(Object.fromEntries(new FormData(event.currentTarget))), contacts: contactos };
     if (!nextProfile.alias || !nextProfile.needs) {
-      byId("status").textContent = "Completa tu nombre o alias y qué apoyo necesitas.";
+      byId("status").textContent = "Para tu carnet, escribe tu nombre o alias y qué necesitas.";
       return;
     }
     if (nextProfile.guardianConsent && !nextProfile.guardianName) {
@@ -1916,6 +1889,7 @@ function bindProfile() {
     }
     if (profile.guardianName !== nextProfile.guardianName || !nextProfile.guardianConsent) clearGuardianSession();
     const enableOrientation = nextProfile.startWithOrientation && !profile.startWithOrientation;
+    const wasEmpty = !profile.alias;
     profile = nextProfile;
     delete byId("trip-profile").dataset.touched;
     renderContacts(profile.contacts);
@@ -1926,14 +1900,12 @@ function bindProfile() {
     byId("save-profile").disabled = false;
     updateStorageControls();
     byId("card-share-condition").checked = true;
-    if (!profileCompleted) {
-      unlockApp();
-    } else {
-      updateOrientationShortcut();
-      if (enableOrientation) {
-        showView("orientacion");
-        byId("orientacion").scrollIntoView({ block: "start" });
-      }
+    updateOrientationShortcut();
+    if (enableOrientation) {
+      showView("orientacion");
+      byId("orientacion").scrollIntoView({ block: "start" });
+    } else if (wasEmpty) {
+      byId("open-card").focus();
     }
     byId("status").textContent = {
       online: remember ? "Perfil guardado en Cerca. Solo tú puedes leerlo." : "Perfil guardado durante esta sesión. Se borró la copia guardada.",
@@ -1944,7 +1916,6 @@ function bindProfile() {
   });
 }
 
-bindRegistration();
 bindGuardian();
 bindNavigation();
 bindSearch();
@@ -1956,4 +1927,5 @@ bindProfile();
 assistance.bind();
 renderContacts([]);
 loadPlaces();
+openApp();
 bindSavedProfile();

@@ -19,7 +19,7 @@ function supabase(): SupabaseClient {
 }
 
 export const PERFILES = {
-  normal: "A pie · referencia",
+  normal: "Ruta directa",
   silla: "Silla de ruedas o movilidad reducida",
   neuro: "Menos ruido y aglomeración",
   mayor: "Persona mayor (menos pendiente, con bancas)",
