@@ -29,6 +29,20 @@ def db():
         conn.close()
 
 
+MIGRACIONES = Path(__file__).parents[2] / "supabase" / "migrations"
+
+
+@pytest.fixture
+def escritura_solo_por_rpc(db):
+    """Aplica la migración 20 (escrituras solo por RPC) dentro de la transacción del test si la base
+    aún no la tiene. El rollback del fixture `db` la deshace: nunca queda aplicada."""
+    definer = db.execute("select prosecdef from pg_proc "
+                         "where oid = 'public.avisar_peligro(float8,float8,text,text)'::regprocedure").fetchone()[0]
+    if not definer:
+        db.execute((MIGRACIONES / "20261206000020_escritura_solo_por_rpc.sql").read_text(encoding="utf-8"))
+    return db
+
+
 # --- Grafo sintético para ruta ---------------------------------------------
 # A —(corto, 100 m)— B, y A —80 m— C —80 m— B (largo, 160 m). Parque junto a C.
 LAT0, LON0 = ZONA_TEST
