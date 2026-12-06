@@ -4,10 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#111111" />
-    <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="iconos/favicon.png" />
-    <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png" />
-    <title>Aúna: guía por cámara</title>
+    <title>Rovalia: guía por cámara</title>
     <style>
       :root {
         color-scheme: dark;
@@ -15,8 +12,14 @@
         background: #111;
         color: #fff;
       }
+      html {
+        touch-action: manipulation; /* sin zoom por toque doble */
+      }
       body {
         margin: 0;
+      }
+      [hidden] {
+        display: none !important;
       }
       .guia {
         max-width: 40rem;
@@ -35,6 +38,14 @@
         line-height: 1.4;
         margin: 0;
       }
+      .resumen {
+        font-size: 1.3rem;
+        font-weight: 700;
+        margin: 0;
+      }
+      .boton-camara:disabled {
+        opacity: 0.5;
+      }
       button {
         font: inherit;
         font-size: 1.4rem;
@@ -49,18 +60,37 @@
         outline: 4px solid #4da3ff;
         outline-offset: 3px;
       }
+      .hablar {
+        min-height: 45vh;
+        padding: 1rem;
+        touch-action: manipulation;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .hablar .frase:empty::before {
+        content: "Dos golpecitos atrás del celular para hablar con la guía";
+        font-weight: 400;
+        opacity: 0.7;
+      }
+      .controles {
+        display: flex;
+        gap: 1rem;
+      }
+      .controles button {
+        flex: 1;
+      }
       .principal {
-        min-height: 7rem;
-        font-size: 2rem;
+        min-height: 4rem;
+        font-size: 1.4rem;
         font-weight: 700;
         background: #fff;
         color: #000;
       }
       .frase {
-        min-height: 3rem;
         font-size: 1.8rem;
         font-weight: 700;
-        margin: 0;
       }
       .estado {
         min-height: 2rem;
@@ -74,63 +104,6 @@
         object-fit: cover;
         border-radius: 0.75rem;
         background: #000;
-      }
-      /* Recorrido de Aúna: la guía lleva hasta el destino. */
-      .recorrido h1 {
-        font-size: 1.4rem;
-      }
-      .indicacion {
-        margin: 0;
-        padding: 1rem;
-        border-radius: 0.75rem;
-        background: #ffd400;
-        color: #000;
-        font-size: 1.7rem;
-        font-weight: 800;
-        line-height: 1.25;
-        min-height: 4.5rem;
-      }
-      .indicacion.fuera {
-        background: #ff9d5c;
-      }
-      .indicacion.llegada {
-        background: #7be08a;
-      }
-      .detalle {
-        margin: 0;
-        font-size: 1.05rem;
-        color: #ccc;
-      }
-      .recorrido .camara {
-        max-height: 38vh;
-      }
-      .botones,
-      .tipos-peligro {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.75rem;
-      }
-      .tipos-peligro[hidden] {
-        display: none;
-      }
-      .avisar,
-      .tipos-peligro button {
-        border-color: #ff9d5c;
-      }
-      .terminar {
-        background: #fff;
-        color: #000;
-      }
-      a.boton {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 4rem;
-        border-radius: 0.75rem;
-        border: 3px solid #fff;
-        color: #fff;
-        text-decoration: none;
-        font-size: 1.2rem;
       }
     </style>
   </head>

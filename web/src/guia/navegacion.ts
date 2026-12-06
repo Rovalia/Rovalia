@@ -1,416 +1,306 @@
-// Navegación del trayecto para la guía por cámara: con la posición (GPS) y hacia dónde apunta el celular
-// (brújula), dice por dónde sigue el camino, los giros que vienen, los peligros avisados y la llegada.
-// Rovalia describe, nunca ordena: "el camino dobla a la derecha", nunca "gira a la derecha".
+// web/src/guia/navegacion.ts
+// Qué dice la guía durante un trayecto. Función pura como orientacion.ts: describe, nunca ordena.
+// Dice el inicio, los giros, la llegada, "te alejaste" y la señal del GPS, por ranuras de `ORDEN`.
+// Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md §5
+import type { Coordenada } from "../cerca/textos";
+import type { TrayectoGuardado } from "../trayecto/almacen";
+import { crearLinea, diferencia, distanciaM, girosDe, proyectar, rumboEntre, unirTramos } from "./trayecto";
 
-/** [lon, lat] */
-export type Punto = [number, number];
+/** Lecturas con precisión peor que esto se ignoran. */
+export const PRECISION_MAX_M = 25;
+/** Sin una lectura buena por este tiempo: "Perdí la señal de ubicación." (o "Buscando tu ubicación." si nunca hubo una). */
+export const SIN_SENAL_MS = 15_000;
+/** Faltando esto o menos para un giro (y más que EN_GIRO_M): "En 30 metros, la ruta dobla…". */
+export const AVISO_GIRO_M = 30;
+/** Faltando esto o menos: "La ruta dobla…". */
+export const EN_GIRO_M = 12;
+/** A esto o menos del destino (sobre la ruta o en línea recta): "Llegaste a …". */
+export const LLEGADA_M = 15;
+/** Más lejos que esto de la ruta ya no se está sobre ella (no se avanza ni se avisan giros); en LECTURAS_ALEJADO lecturas seguidas: "Te alejaste de la ruta.". */
+export const ALEJADO_M = 25;
+export const LECTURAS_ALEJADO = 2;
+/** Estando alejada, a esto o menos de la ruta: "Volviste a la ruta.". */
+export const VUELTA_M = 15;
+/** Mientras sigue alejada, la frase se repite cada tanto. */
+export const REPETIR_ALEJADO_MS = 20_000;
+/** Un giro que quedó más de esto atrás sin decirse se da por pasado (p. ej. un salto del GPS). */
+const PASADO_M = 10;
+/** Mínimo entre dos frases de navegación. */
+export const HUECO_NAV_MS = 1500;
 
-export type PeligroEnRuta = { id: number | string; punto: Punto; texto: string };
+export type Lectura = {
+  punto: Coordenada;
+  precisionM: number;
+  /** Hacia dónde camina (GPS), en grados; null si no se sabe. */
+  rumboMarcha: number | null;
+  /** Hacia dónde apunta el celular (solo con la cámara encendida); null si no se sabe. */
+  rumboBrujula: number | null;
+};
+type Lado = "derecha" | "izquierda";
 
-export type Giro = "izquierda" | "derecha" | "leve izquierda" | "leve derecha" | "atras";
-export type Maniobra = { recorrido: number; giro: Giro; punto: Punto };
-
-export type Indicacion = {
-  /** Lo que se muestra en pantalla: siempre vigente. */
-  texto: string;
-  /** Lo que se dice ahora, si hay algo nuevo. */
+export type MensajeNav = {
   frase: string | null;
-  /** Corta lo que se esté diciendo (giro inminente, peligro, salida del trayecto, llegada). */
-  urgente: boolean;
-  /** Metros que faltan por el trayecto. */
-  restante: number;
-  fuera: boolean;
+  /** Desde cuándo está alejada de la ruta (para recalcular); null si no lo está. */
+  alejadaDesde: number | null;
   llegada: boolean;
 };
 
-const R = 6371000;
-const RAD = Math.PI / 180;
-
-export const AVISO_GIRO_M = 40;
-export const GIRO_AHORA_M = 12;
-export const FUERA_M = 30;
-export const DE_VUELTA_M = 18;
-export const LLEGADA_M = 20;
-export const PELIGRO_M = 30;
-export const REPETIR_FUERA_MS = 30_000;
-export const RECORDAR_MS = 60_000;
-
-export function distancia(a: Punto, b: Punto): number {
-  const x = (b[0] - a[0]) * RAD * Math.cos(((a[1] + b[1]) / 2) * RAD);
-  const y = (b[1] - a[1]) * RAD;
-  return Math.hypot(x, y) * R;
+export function redondearMetros(m: number): number {
+  return m < 100 ? Math.max(5, Math.round(m / 5) * 5) : Math.round(m / 10) * 10;
 }
 
-/** Rumbo de a hacia b en grados: 0 norte, 90 este. */
-export function rumbo(a: Punto, b: Punto): number {
-  const x = (b[0] - a[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD);
-  const y = b[1] - a[1];
-  return (Math.atan2(x, y) / RAD + 360) % 360;
+export const FRASE_VOLVISTE = "Volviste a la ruta.";
+export const FRASE_SIN_SENAL = "Perdí la señal de ubicación.";
+export const FRASE_CON_SENAL = "Ubicación de nuevo.";
+export const FRASE_BUSCANDO = "Buscando tu ubicación.";
+
+/** Dónde queda `rumboHacia` visto desde quien mira hacia `rumboPersona`. */
+export function ladoRelativo(rumboPersona: number, rumboHacia: number): string {
+  const d = diferencia(rumboPersona, rumboHacia);
+  if (Math.abs(d) <= 45) return "al frente";
+  if (d > 45 && d <= 135) return "a tu derecha";
+  if (d < -45 && d >= -135) return "a tu izquierda";
+  return "atrás";
 }
 
-/** Diferencia b − a en grados, entre −180 y 180 (positivo: hacia la derecha). */
-export function diferencia(a: number, b: number): number {
-  return ((b - a + 540) % 360) - 180;
-}
+export const fraseInicio = (largoM: number, destino: string, nueva = false) =>
+  nueva ? `Ruta nueva de ${redondearMetros(largoM)} metros.` : `Ruta de ${redondearMetros(largoM)} metros hasta ${destino}.`;
 
-/** "de frente", "a tu derecha", "a tu izquierda" o "detrás de ti", según hacia dónde apunta el celular. */
-export function relativo(haciaDonde: number, rumboPersona: number | null): string {
-  if (rumboPersona == null) return "";
-  const d = diferencia(rumboPersona, haciaDonde);
-  if (Math.abs(d) <= 30) return "de frente";
-  if (Math.abs(d) >= 150) return "detrás de ti";
-  return d > 0 ? "a tu derecha" : "a tu izquierda";
-}
+/** El origen más lejos que esto del primer punto de la ruta se agrega al comienzo de la línea. */
+const ORIGEN_APARTE_M = 1;
 
 /**
- * Une los tramos del trayecto (vienen en orden, pero cada uno puede estar dibujado al revés) en una sola línea
- * que va del origen al destino, sin puntos repetidos.
+ * Los puntos de la línea que se sigue. La ruta del backend empieza en el nodo de la red más cercano, a veces a 30–45 m
+ * de la persona: la línea empieza en el origen, para no decir "te alejaste" al empezar. Sin puntos queda vacía (no hay
+ * recorrido, ya se está ahí).
  */
-export function unirRuta(tramos: Punto[][], origen?: Punto): Punto[] {
-  const lineas = tramos.filter((t) => t.length >= 2);
-  if (!lineas.length) return [];
-  const primera = [...lineas[0]];
-  if (lineas.length > 1) {
-    const sig = lineas[1];
-    const cerca = (p: Punto) => Math.min(distancia(p, sig[0]), distancia(p, sig[sig.length - 1]));
-    if (cerca(primera[0]) < cerca(primera[primera.length - 1])) primera.reverse();
-  } else if (origen && distancia(origen, primera[primera.length - 1]) < distancia(origen, primera[0])) {
-    primera.reverse();
-  }
-  const ruta: Punto[] = [...primera];
-  for (const linea of lineas.slice(1)) {
-    const fin = ruta[ruta.length - 1];
-    const tramo = distancia(fin, linea[linea.length - 1]) < distancia(fin, linea[0]) ? [...linea].reverse() : linea;
-    for (const p of tramo) {
-      const ultimo = ruta[ruta.length - 1];
-      if (distancia(ultimo, p) > 0.5) ruta.push(p);
-    }
-  }
-  return ruta;
+export function puntosDelTrayecto(t: TrayectoGuardado): Coordenada[] {
+  const puntos = unirTramos(t.tramos, t.origen);
+  if (puntos.length && distanciaM(t.origen, puntos[0]) > ORIGEN_APARTE_M) puntos.unshift(t.origen);
+  return puntos;
 }
 
-/** Metros recorridos hasta cada vértice. */
-export function acumulado(ruta: Punto[]): number[] {
-  const s = [0];
-  for (let i = 1; i < ruta.length; i++) s.push(s[i - 1] + distancia(ruta[i - 1], ruta[i]));
-  return s;
+/** El largo de la línea que se sigue (no el `largoM` de la RPC, que puede no coincidir): lo usan el resumen y el inicio. */
+export const largoDelTrayecto = (t: TrayectoGuardado): number => crearLinea(puntosDelTrayecto(t)).largoM;
+
+/** El resumen en pantalla: "Hacia Biblioteca · 850 m", con el mismo número que dice la frase de inicio. */
+export const textoResumen = (t: TrayectoGuardado) => `Hacia ${t.destinoNombre} · ${redondearMetros(largoDelTrayecto(t))} m`;
+
+export const fraseAviso = (faltaM: number, lado: Lado) => `En ${redondearMetros(faltaM)} metros, la ruta dobla a la ${lado}.`;
+export const fraseGiro = (lado: Lado) => `La ruta dobla a la ${lado}.`;
+export const fraseLlegada = (destino: string) => `Llegaste a ${destino}.`;
+
+export const fraseAlejada = (m: number, lado: string | null) =>
+  `Te alejaste de la ruta. La ruta está a ${redondearMetros(m)} metros${lado ? `, ${lado}` : ""}.`;
+
+/** Para la prueba de "no da órdenes". */
+export function todasLasFrasesNav(): string[] {
+  const lados: Lado[] = ["derecha", "izquierda"];
+  return [
+    fraseInicio(850, "Biblioteca"),
+    fraseInicio(420, "Biblioteca", true),
+    ...lados.flatMap((l) => [fraseAviso(30, l), fraseGiro(l)]),
+    fraseLlegada("Biblioteca"),
+    ...[null, "al frente", "a tu derecha", "a tu izquierda", "atrás"].map((l) => fraseAlejada(30, l)),
+    FRASE_VOLVISTE,
+    FRASE_SIN_SENAL,
+    FRASE_CON_SENAL,
+    FRASE_BUSCANDO,
+  ];
 }
 
-/** El punto del trayecto a `m` metros del inicio. */
-export function puntoEn(ruta: Punto[], s: number[], m: number): Punto {
-  if (m <= 0) return ruta[0];
-  const total = s[s.length - 1];
-  if (m >= total) return ruta[ruta.length - 1];
-  let i = 1;
-  while (s[i] < m) i++;
-  const t = (m - s[i - 1]) / (s[i] - s[i - 1] || 1);
-  const [a, b] = [ruta[i - 1], ruta[i]];
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-}
-
-/** Proyecta la posición sobre el trayecto: a cuántos metros está y cuánto lleva recorrido. */
-export function proyectar(ruta: Punto[], s: number[], p: Punto, recorridoPrevio = 0): { fuera: number; recorrido: number } {
-  const cos = Math.cos(p[1] * RAD);
-  const m = (q: Punto): [number, number] => [(q[0] - p[0]) * RAD * cos * R, (q[1] - p[1]) * RAD * R];
-  let mejor = { fuera: Infinity, recorrido: 0 };
-  let mejorAdelante = { fuera: Infinity, recorrido: 0 };
-  for (let i = 1; i < ruta.length; i++) {
-    const [ax, ay] = m(ruta[i - 1]);
-    const [bx, by] = m(ruta[i]);
-    const dx = bx - ax;
-    const dy = by - ay;
-    const l2 = dx * dx + dy * dy;
-    const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
-    const c = { fuera: Math.hypot(ax + t * dx, ay + t * dy), recorrido: s[i - 1] + t * (s[i] - s[i - 1]) };
-    if (c.fuera < mejor.fuera) mejor = c;
-    // En un trayecto que pasa dos veces cerca del mismo lugar, se prefiere el tramo que sigue al avance.
-    if (c.recorrido >= recorridoPrevio - 30 && c.fuera < mejorAdelante.fuera) mejorAdelante = c;
-  }
-  return mejorAdelante.fuera <= mejor.fuera + 15 ? mejorAdelante : mejor;
-}
-
-/** Los giros del trayecto: cambios de rumbo de 35° o más, medidos 10 m antes y después para no ver ruido. */
-export function maniobras(ruta: Punto[], s: number[]): Maniobra[] {
-  const total = s[s.length - 1];
-  const salida: Maniobra[] = [];
-  for (let i = 1; i < ruta.length - 1; i++) {
-    const antes = puntoEn(ruta, s, Math.max(0, s[i] - 10));
-    const despues = puntoEn(ruta, s, Math.min(total, s[i] + 10));
-    if (distancia(antes, ruta[i]) < 3 || distancia(ruta[i], despues) < 3) continue;
-    const giro = diferencia(rumbo(antes, ruta[i]), rumbo(ruta[i], despues));
-    const abs = Math.abs(giro);
-    if (abs < 35) continue;
-    const tipo: Giro = abs >= 150 ? "atras" : abs < 60 ? (giro > 0 ? "leve derecha" : "leve izquierda") : giro > 0 ? "derecha" : "izquierda";
-    const previa = salida[salida.length - 1];
-    // Dos vértices a menos de 12 m son el mismo giro (una esquina dibujada con varios puntos).
-    if (previa && s[i] - previa.recorrido < 12) {
-      if (abs > Math.abs(giroDe(previa))) salida[salida.length - 1] = { recorrido: s[i], giro: tipo, punto: ruta[i] };
-      continue;
-    }
-    salida.push({ recorrido: s[i], giro: tipo, punto: ruta[i] });
-  }
-  return salida;
-}
-
-const giroDe = (m: Maniobra) => ({ atras: 180, derecha: 90, izquierda: -90, "leve derecha": 45, "leve izquierda": -45 })[m.giro];
-
-export function describirGiro(g: Giro): string {
-  return {
-    izquierda: "el camino dobla a la izquierda",
-    derecha: "el camino dobla a la derecha",
-    "leve izquierda": "el camino sigue levemente a la izquierda",
-    "leve derecha": "el camino sigue levemente a la derecha",
-    atras: "el camino vuelve hacia atrás",
-  }[g];
-}
-
-/** Redondea para decir: de 5 en 5 hasta 100 m, de 10 en 10 hasta 300 m, luego de 50 en 50. */
-export function metros(m: number): string {
-  const r = m < 100 ? Math.max(5, Math.round(m / 5) * 5) : m < 300 ? Math.round(m / 10) * 10 : Math.round(m / 50) * 50;
-  return `unos ${r} metros`;
-}
-
-const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-
-/** Una etapa del trayecto en Metro o micro (desde Aúna, `ruta_transporte`). */
-export type EtapaViaje = {
-  modo: "metro" | "bus";
-  linea: string;
-  linea_nombre?: string | null;
-  direccion: string;
-  paradas: number;
-  desde: { nombre: string; punto: Punto };
-  hasta: { nombre: string; punto: Punto };
-  /** baja, media, alta o muy alta, a la hora de salida. */
-  afluencia?: string | null;
-};
-
-export type OpcionesNavegador = {
-  destino: string; puntoDestino?: Punto; origen?: Punto; peligros?: PeligroEnRuta[]; etapas?: EtapaViaje[];
-};
-
-/** A cuántos metros de la estación o parada de bajada se avisa que se acerca. */
-export const AVISO_BAJADA_M = { metro: 600, bus: 300 } as const;
-/** Cerca de la estación o parada de subida: se dice todo lo de la línea. */
-export const EN_PARADA_M = 20;
-/** Alrededor de la subida y la bajada (y al inicio), los quiebres de la unión no son giros. */
-export const UNION_M = 35;
-
-export function nombreLineaViaje(e: Pick<EtapaViaje, "modo" | "linea" | "linea_nombre">): string {
-  if (e.modo === "metro") return (e.linea_nombre || e.linea.replace(/^L/, "Línea ")) + " del Metro";
-  return "la micro " + e.linea;
-}
-
-const lugarDeSubida = (e: EtapaViaje, lugar: "desde" | "hasta") =>
-  e.modo === "metro" ? `la estación ${e[lugar].nombre}` : `la parada ${e[lugar].nombre}`;
-
-const vehiculo = (e: EtapaViaje) => (e.modo === "metro" ? "el Metro" : "la micro");
-
-/** Lo que se dice al llegar a la estación o parada de subida. Describe: no ordena subir ni bajar. */
-export function describirSubida(e: EtapaViaje): string {
-  const n = e.modo === "metro" ? (e.paradas === 1 ? "1 estación" : `${e.paradas} estaciones`) : (e.paradas === 1 ? "1 parada" : `${e.paradas} paradas`);
-  const afluencia = e.afluencia ? ` Afluencia a esta hora: ${e.afluencia}.` : "";
-  return `Aquí está ${lugarDeSubida(e, "desde")}. El trayecto sigue en ${nombreLineaViaje(e)}, dirección ${e.direccion}, `
-    + `${n} hasta ${e.hasta.nombre}.${afluencia}`;
-}
+/** Ranuras de la cola, en orden de prioridad (el inicio va primero tras la llegada). */
+const ORDEN = ["llegada", "inicio", "ruta", "giro", "aviso", "senal"] as const;
+type Ranura = (typeof ORDEN)[number];
+/** Qué espera en cada ranura. El texto se arma recién al decirlo, con el estado de ese momento. */
+type Pendiente =
+  | { r: "llegada" }
+  | { r: "inicio" }
+  | { r: "ruta"; que: "alejada" | "volviste" }
+  | { r: "giro"; k: number }
+  | { r: "aviso"; k: number }
+  | { r: "senal"; que: "sin" | "con" | "buscando" };
 
 /**
- * El trayecto de Rovalia va de esquina a esquina (el nodo más cercano a cada punto). Se le suma el tramo desde
- * el origen y hasta el destino, para que esos metros no cuenten como "fuera del trayecto".
+ * `nueva`: ruta recalculada ("Ruta nueva de …"). `sinInicio`: no dice la frase de inicio (un trayecto pedido por
+ * voz ya se anunció con "Te llevo a …").
  */
-export function completarRuta(ruta: Punto[], origen?: Punto, destino?: Punto): Punto[] {
-  const r = [...ruta];
-  if (origen && (!r.length || distancia(origen, r[0]) > 3)) r.unshift(origen);
-  if (destino && distancia(r[r.length - 1], destino) > 3) r.push(destino);
-  return r;
-}
-
-/** Navegador con memoria: qué ya dijo, para no repetir. Se llama en cada posición nueva. */
-export function crearNavegador(tramos: Punto[][], opciones: OpcionesNavegador) {
-  const ruta = completarRuta(unirRuta(tramos, opciones.origen), opciones.origen, opciones.puntoDestino);
-  const s = acumulado(ruta);
-  const total = s[s.length - 1] ?? 0;
-  // Dónde empieza y termina cada etapa en Metro o micro, sobre el trayecto (en orden).
-  let previo = 0;
-  const viajes = ruta.length >= 2 ? (opciones.etapas ?? []).map((etapa) => {
-    const inicio = proyectar(ruta, s, etapa.desde.punto, previo).recorrido;
-    const fin = Math.max(inicio, proyectar(ruta, s, etapa.hasta.punto, inicio).recorrido);
-    previo = fin;
-    return { etapa, inicio, fin, avisada: false, subida: false, bajadaCerca: false, bajada: false };
-  }) : [];
-  // En Metro o micro no hay giros que describir: los del recorrido del vehículo se descartan, y también los
-  // quiebres de la unión entre la vereda y la estación (el acceso llega al centro de la estación, no al andén).
-  const dentroDeViaje = (m: number) => viajes.some((v) => m > v.inicio - UNION_M && m < v.fin + UNION_M);
-  // Un "vuelve hacia atrás" en los primeros metros es el origen ajustado a la esquina más cercana, no un giro.
-  const falsoInicio = (m: Maniobra) => m.giro === "atras" && m.recorrido < UNION_M;
-  const lista = ruta.length >= 2 ? maniobras(ruta, s).filter((m) => !dentroDeViaje(m.recorrido) && !falsoInicio(m)) : [];
-  const destino = opciones.puntoDestino ?? ruta[ruta.length - 1];
-  let peligros = opciones.peligros ?? [];
-  const peligrosDichos = new Set<number | string>();
-  const avisados = new Set<number>(); // maniobras anunciadas a 40 m
-  const ahoraDichos = new Set<number>(); // maniobras anunciadas al llegar
-  let recorridoPrevio = 0;
-  let empezo = false;
-  let fuera = false;
-  let ultimoFuera = -Infinity;
+export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean; sinInicio?: boolean } = {}) {
+  const linea = crearLinea(puntosDelTrayecto(t));
+  const fin = linea.puntos[linea.puntos.length - 1] ?? t.destino;
+  /** Origen y destino caen en el mismo punto de la red: no hay recorrido, ya se está ahí. */
+  const sinRecorrido = linea.puntos.length < 2;
+  const giros = girosDe(linea);
+  const dichoEnGiro = giros.map(() => false);
+  const avisado = giros.map(() => false);
+  const cola = new Map<Ranura, Pendiente>();
+  let avanceM = 0;
+  let iniciado = false;
   let llego = false;
-  let cercaDicho = false;
-  let ultimaFrase = -Infinity;
+  let llegadaDicha = false;
+  let ultimaBuenaEn = -Infinity;
+  let empezoEn: number | null = null;
+  let buscandoDicho = false;
+  let senalPerdida = false;
+  let lejosSeguidas = 0;
+  let alejadaDesde: number | null = null;
+  let ultimaAlejadaEn = -Infinity;
+  let ultimaFraseEn = -Infinity;
+  /** La última lectura buena y dónde quedó respecto de la ruta: con ella se arma "te alejaste". */
+  let ultima: { lectura: Lectura; cercano: Coordenada; alejamientoM: number } | null = null;
 
-  function actualizar(p: Punto, rumboPersona: number | null, ahora: number): Indicacion {
-    const decir = (frase: string, urgente: boolean, texto: string, extra: Partial<Indicacion> = {}): Indicacion => {
-      ultimaFrase = ahora;
-      return { texto, frase, urgente, restante, fuera: false, llegada: false, ...extra };
-    };
-    const alDestino = distancia(p, destino);
-    if (!ruta.length || ruta.length < 2) {
-      const restante = alDestino;
-      return { texto: `${mayuscula(opciones.destino)} está a ${metros(alDestino)}.`, frase: null, urgente: false, restante, fuera: false, llegada: alDestino <= LLEGADA_M };
-    }
-    const pr = proyectar(ruta, s, p, recorridoPrevio);
-    recorridoPrevio = Math.max(recorridoPrevio, pr.recorrido);
-    const restante = Math.max(0, total - pr.recorrido);
-
-    // Llegada.
-    if (alDestino <= LLEGADA_M || (restante <= LLEGADA_M && pr.fuera <= FUERA_M)) {
-      const texto = `Llegaste a ${opciones.destino}.`;
-      if (llego) return { texto, frase: null, urgente: false, restante, fuera: false, llegada: true };
-      llego = true;
-      return decir(texto, true, texto, { llegada: true });
-    }
-
-    // Peligros avisados por otras personas: una vez cada uno, al acercarse.
-    for (const peligro of peligros) {
-      if (peligrosDichos.has(peligro.id)) continue;
-      const d = distancia(p, peligro.punto);
-      if (d > PELIGRO_M) continue;
-      peligrosDichos.add(peligro.id);
-      const donde = relativo(rumbo(p, peligro.punto), rumboPersona);
-      const frase = `Atención: ${peligro.texto}, a ${metros(d)}${donde ? ", " + donde : ""}.`;
-      return decir(frase, true, frase);
-    }
-
-    // Metro o micro: subir, el viaje y bajar. Bajo tierra el GPS no sirve: no se dice "fuera del trayecto".
-    const viaje = viajes.find((v) => pr.recorrido < v.fin + 15 && !v.bajada);
-    if (viaje) {
-      const e = viaje.etapa;
-      const aLaSubida = viaje.inicio - pr.recorrido;
-      const aLaBajada = viaje.fin - pr.recorrido;
-      const enVehiculo = pr.recorrido > viaje.inicio + 50;
-      if (enVehiculo && aLaBajada <= 30) {
-        viaje.bajada = true;
-        viaje.subida = viaje.bajadaCerca = true;
-        fuera = false;
-        const texto = `${mayuscula(lugarDeSubida(e, "hasta"))}: el trayecto sigue a pie.`;
-        return decir(texto, true, texto);
+  /** El texto de lo que espera en la ranura, o null si ya no vale (describe algo que pasó). */
+  function texto(x: Pendiente): string | null {
+    switch (x.r) {
+      case "llegada":
+        return fraseLlegada(t.destinoNombre);
+      case "inicio":
+        return fraseInicio(linea.largoM, t.destinoNombre, opciones.nueva);
+      case "ruta": {
+        if (x.que === "volviste") return alejadaDesde === null ? FRASE_VOLVISTE : null;
+        if (alejadaDesde === null || !ultima) return null;
+        const { lectura, cercano, alejamientoM } = ultima;
+        const rumbo = lectura.rumboMarcha ?? lectura.rumboBrujula;
+        return fraseAlejada(alejamientoM, rumbo === null ? null : ladoRelativo(rumbo, rumboEntre(lectura.punto, cercano)));
       }
-      if (enVehiculo) {
-        const texto = `En ${nombreLineaViaje(e)}, dirección ${e.direccion}. El trayecto deja ${vehiculo(e)} en ${e.hasta.nombre}.`;
-        if (!viaje.bajadaCerca && aLaBajada <= AVISO_BAJADA_M[e.modo]) {
-          viaje.bajadaCerca = true;
-          return decir(`Se acerca ${e.hasta.nombre}: ahí el trayecto deja ${vehiculo(e)}.`, true, texto);
-        }
-        return { texto, frase: null, urgente: false, restante, fuera: false, llegada: false };
+      case "giro": {
+        const falta = giros[x.k].distanciaM - avanceM;
+        return alejadaDesde === null && falta > -PASADO_M ? fraseGiro(giros[x.k].lado) : null;
       }
-      if (aLaSubida <= EN_PARADA_M && pr.fuera <= FUERA_M * 2) {
-        const texto = describirSubida(e);
-        viaje.avisada = true;
-        if (!viaje.subida) {
-          viaje.subida = true;
-          return decir(texto, true, texto);
-        }
-        return { texto, frase: null, urgente: false, restante, fuera: false, llegada: false };
+      case "aviso": {
+        const falta = giros[x.k].distanciaM - avanceM;
+        return alejadaDesde === null && !dichoEnGiro[x.k] && falta > EN_GIRO_M ? fraseAviso(falta, giros[x.k].lado) : null;
       }
+      case "senal":
+        if (x.que === "buscando") return Number.isFinite(ultimaBuenaEn) ? null : FRASE_BUSCANDO;
+        return x.que === "sin" ? (senalPerdida ? FRASE_SIN_SENAL : null) : senalPerdida ? null : FRASE_CON_SENAL;
     }
-
-    // Fuera del trayecto: se describe dónde queda, sin ordenar volver.
-    if (pr.fuera > FUERA_M) {
-      const cercano = puntoEn(ruta, s, pr.recorrido);
-      const donde = relativo(rumbo(p, cercano), rumboPersona);
-      const texto = `Estás a ${metros(pr.fuera)} del trayecto${donde ? "; el trayecto queda " + donde : ""}.`;
-      if (!fuera || ahora - ultimoFuera >= REPETIR_FUERA_MS) {
-        fuera = true;
-        ultimoFuera = ahora;
-        return decir(texto, true, texto, { fuera: true });
-      }
-      return { texto, frase: null, urgente: false, restante, fuera: true, llegada: false };
-    }
-    let vuelta = "";
-    if (fuera && pr.fuera <= DE_VUELTA_M) {
-      fuera = false;
-      vuelta = "De nuevo en el trayecto. ";
-    } else if (fuera) {
-      // Entre 18 y 30 m: todavía no se da por vuelto, para no alternar avisos.
-      return { texto: `Estás a ${metros(pr.fuera)} del trayecto.`, frase: null, urgente: false, restante, fuera: true, llegada: false };
-    }
-
-    // Lo que sigue: el próximo giro, o la llegada.
-    const proxima = lista.findIndex((m) => m.recorrido > pr.recorrido + 3);
-    const maniobra = proxima >= 0 ? lista[proxima] : null;
-    const hastaGiro = maniobra ? maniobra.recorrido - pr.recorrido : Infinity;
-    const adelante = puntoEn(ruta, s, Math.min(total, pr.recorrido + 15));
-    const sentido = relativo(rumbo(p, adelante), rumboPersona);
-    const sigue = `El camino sigue${sentido ? " " + sentido : ""}`;
-    // La estación o parada de subida cuenta como lo próximo, si viene antes que el giro.
-    const subida = viajes.find((v) => !v.subida && v.inicio > pr.recorrido - EN_PARADA_M);
-    const hastaSubida = subida ? subida.inicio - pr.recorrido : Infinity;
-    if (subida && hastaSubida < hastaGiro) {
-      const lugar = lugarDeSubida(subida.etapa, "desde");
-      const texto = `${sigue}. En ${metros(hastaSubida)}, ${lugar}.`;
-      if (!empezo) {
-        empezo = true;
-        subida.avisada = hastaSubida <= AVISO_GIRO_M;
-        return decir(`Trayecto hacia ${opciones.destino}: ${metros(restante)}. ${texto}`, false, texto);
-      }
-      if (!subida.avisada && hastaSubida <= AVISO_GIRO_M) {
-        subida.avisada = true;
-        return decir(vuelta + `En ${metros(hastaSubida)}, ${lugar}: ahí el trayecto sigue en ${nombreLineaViaje(subida.etapa)}, `
-          + `dirección ${subida.etapa.direccion}.`, false, texto);
-      }
-      if (vuelta) return decir(vuelta + texto, false, texto);
-      if (ahora - ultimaFrase >= RECORDAR_MS) return decir(`Faltan ${metros(restante)}. ${texto}`, false, texto);
-      return { texto, frase: null, urgente: false, restante, fuera: false, llegada: false };
-    }
-    const texto = maniobra
-      ? hastaGiro <= GIRO_AHORA_M
-        ? `${mayuscula(describirGiro(maniobra.giro))}.`
-        : `${sigue}. En ${metros(hastaGiro)}, ${describirGiro(maniobra.giro)}.`
-      : `${sigue}. ${mayuscula(opciones.destino)} está a ${metros(restante)}.`;
-
-    if (!empezo) {
-      empezo = true;
-      if (maniobra && hastaGiro <= AVISO_GIRO_M) avisados.add(proxima);
-      if (maniobra && hastaGiro <= GIRO_AHORA_M) ahoraDichos.add(proxima);
-      return decir(`Trayecto hacia ${opciones.destino}: ${metros(restante)}. ${texto}`, false, texto);
-    }
-    if (maniobra && hastaGiro <= GIRO_AHORA_M && !ahoraDichos.has(proxima)) {
-      ahoraDichos.add(proxima);
-      avisados.add(proxima);
-      return decir(vuelta + `Aquí ${describirGiro(maniobra.giro)}.`, true, texto);
-    }
-    if (maniobra && hastaGiro <= AVISO_GIRO_M && !avisados.has(proxima)) {
-      avisados.add(proxima);
-      return decir(vuelta + `En ${metros(hastaGiro)}, ${describirGiro(maniobra.giro)}.`, false, texto);
-    }
-    if (!maniobra && restante <= 60 && !cercaDicho) {
-      cercaDicho = true;
-      const donde = relativo(rumbo(p, destino), rumboPersona);
-      return decir(vuelta + `${mayuscula(opciones.destino)} está a ${metros(alDestino)}${donde ? ", " + donde : ""}.`, false, texto);
-    }
-    if (vuelta) return decir(vuelta + texto, false, texto);
-    if (ahora - ultimaFrase >= RECORDAR_MS) return decir(`Faltan ${metros(restante)}. ${texto}`, false, texto);
-    return { texto, frase: null, urgente: false, restante, fuera: false, llegada: false };
   }
 
+  /** Quita lo que ya no vale y devuelve la primera frase por decir, por prioridad. */
+  function primera(): { r: Ranura; frase: string } | null {
+    for (const r of ORDEN) {
+      const x = cola.get(r);
+      if (!x) continue;
+      const frase = texto(x);
+      if (frase) return { r, frase };
+      cola.delete(r);
+    }
+    return null;
+  }
+
+  function sacar(ahoraMs: number, puedeHablar: boolean): string | null {
+    if (!puedeHablar || ahoraMs - ultimaFraseEn < HUECO_NAV_MS) return null;
+    const p = primera();
+    if (!p) return null;
+    cola.delete(p.r);
+    if (p.r === "ruta" && alejadaDesde !== null) ultimaAlejadaEn = ahoraMs;
+    if (p.r === "llegada") llegadaDicha = true;
+    ultimaFraseEn = ahoraMs;
+    return p.frase;
+  }
+  const responder = (ahoraMs: number, puedeHablar: boolean): MensajeNav => ({
+    frase: sacar(ahoraMs, puedeHablar),
+    alejadaDesde,
+    llegada: llego,
+  });
+
   return {
-    actualizar,
-    /** Cambia la lista de peligros (p. ej. cuando alguien avisa uno nuevo durante el recorrido). */
-    peligros(nuevos: PeligroEnRuta[]) {
-      peligros = nuevos;
+    /**
+     * `lectura` null: no llegó una lectura (se llama igual cada ~250 ms, para la señal y el ritmo).
+     * `puedeHablar`: la voz puede tomar una frase ahora (libre y con el hueco). Si no, lo por decir espera aquí.
+     */
+    decidir(lectura: Lectura | null, ahoraMs: number, puedeHablar = true): MensajeNav {
+      if (llego) return responder(ahoraMs, puedeHablar);
+      empezoEn ??= ahoraMs;
+      if (!lectura || lectura.precisionM > PRECISION_MAX_M) {
+        if (!Number.isFinite(ultimaBuenaEn) && !buscandoDicho && ahoraMs - empezoEn >= SIN_SENAL_MS) {
+          buscandoDicho = true;
+          cola.set("senal", { r: "senal", que: "buscando" });
+        }
+        if (Number.isFinite(ultimaBuenaEn) && !senalPerdida && ahoraMs - ultimaBuenaEn >= SIN_SENAL_MS) {
+          senalPerdida = true;
+          cola.set("senal", { r: "senal", que: "sin" });
+        }
+        return responder(ahoraMs, puedeHablar);
+      }
+      if (senalPerdida) {
+        senalPerdida = false;
+        // Si "perdí la señal" no se alcanzó a decir, no hay nada que decir.
+        const senalEsperando = cola.get("senal");
+        if (senalEsperando?.r === "senal" && senalEsperando.que === "sin") cola.delete("senal");
+        else cola.set("senal", { r: "senal", que: "con" });
+      }
+      ultimaBuenaEn = ahoraMs;
+      // Fuera de la ventana alrededor del avance solo se busca si todavía no se ubicó o si estaba alejada (vuelve en
+      // otra parte). Si no, un salto del GPS movería el avance lejos y daría por dichos los giros del medio.
+      const reubicable = !iniciado || alejadaDesde !== null;
+      if (sinRecorrido) {
+        llego = true;
+        cola.clear();
+        cola.set("llegada", { r: "llegada" });
+        return responder(ahoraMs, puedeHablar);
+      }
+      if (!iniciado) {
+        iniciado = true;
+        if (!opciones.sinInicio) cola.set("inicio", { r: "inicio" });
+      }
+
+      const p = proyectar(linea, lectura.punto, avanceM, reubicable);
+      const enRuta = p.alejamientoM <= ALEJADO_M;
+      if (enRuta) avanceM = p.distanciaM;
+      ultima = { lectura, cercano: p.puntoMasCercano, alejamientoM: p.alejamientoM };
+
+      // Llegada: manda sobre todo y después no se dice nada más.
+      if ((enRuta && linea.largoM - avanceM <= LLEGADA_M) || distanciaM(lectura.punto, fin) <= LLEGADA_M) {
+        llego = true;
+        alejadaDesde = null;
+        cola.clear();
+        cola.set("llegada", { r: "llegada" });
+        return responder(ahoraMs, puedeHablar);
+      }
+
+      // Alejada de la ruta.
+      lejosSeguidas = enRuta ? 0 : lejosSeguidas + 1;
+      const rutaEsperando = cola.get("ruta");
+      if (alejadaDesde === null && lejosSeguidas >= LECTURAS_ALEJADO) {
+        alejadaDesde = ultimaAlejadaEn = ahoraMs;
+        cola.set("ruta", { r: "ruta", que: "alejada" });
+      } else if (alejadaDesde !== null && p.alejamientoM <= VUELTA_M) {
+        alejadaDesde = null;
+        // Si "te alejaste" no se alcanzó a decir, tampoco "volviste".
+        if (rutaEsperando?.r === "ruta" && rutaEsperando.que === "alejada") cola.delete("ruta");
+        else cola.set("ruta", { r: "ruta", que: "volviste" });
+      } else if (alejadaDesde !== null && !cola.has("ruta") && ahoraMs - ultimaAlejadaEn >= REPETIR_ALEJADO_MS) {
+        cola.set("ruta", { r: "ruta", que: "alejada" });
+      }
+
+      // Giros: solo sobre la ruta, de a uno (el aviso del siguiente espera a que se diga el anterior).
+      if (alejadaDesde === null && enRuta) {
+        const k = dichoEnGiro.findIndex((dicho, i) => !dicho && giros[i].distanciaM - avanceM > -PASADO_M);
+        for (let i = 0; i < (k === -1 ? giros.length : k); i++) dichoEnGiro[i] = avisado[i] = true;
+        if (k !== -1) {
+          const falta = giros[k].distanciaM - avanceM;
+          if (falta <= EN_GIRO_M) {
+            dichoEnGiro[k] = avisado[k] = true;
+            cola.set("giro", { r: "giro", k });
+          } else if (falta <= AVISO_GIRO_M && !avisado[k]) {
+            avisado[k] = true;
+            cola.set("aviso", { r: "aviso", k });
+          }
+        }
+      }
+      return responder(ahoraMs, puedeHablar);
     },
-    total,
-    maniobras: lista,
-    /** Dónde empieza y termina, sobre el trayecto, cada etapa en Metro o micro. */
-    viajes: viajes.map(({ etapa, inicio, fin }) => ({ etapa, inicio, fin })),
+    /** Para la pantalla (recalcular): desde cuándo está alejada, si llegó y si la señal del GPS está perdida. */
+    estado: () => ({ alejadaDesde, llegada: llego, senalPerdida }),
+    /** "Llegaste…" ya salió hacia la voz: el trayecto terminó (la pantalla apaga el GPS cuando la voz termine). */
+    llegadaDicha: () => llegadaDicha,
+    /** Metros que faltan por la ruta (el largo antes de la primera lectura; 0 después de llegar). */
+    restanteM: () => (llego ? 0 : Math.max(0, linea.largoM - avanceM)),
+    /** Hay una frase de navegación esperando a la voz (la no urgente de la cámara le cede el paso). */
+    pendiente(): boolean {
+      return primera() !== null;
+    },
   };
 }

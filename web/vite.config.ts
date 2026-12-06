@@ -12,6 +12,20 @@ export default defineConfig({
   plugins: [sinConexion()],
   // `vite preview` detrás de un túnel de Cloudflare, para probar el build (y el modo offline) en el celular.
   preview: { allowedHosts: [".trycloudflare.com"] },
+  // Con VITE_VOZ_PROXY=si, /voz-dev pasa a la función `voz` de Supabase con Origin localhost (la función acepta localhost
+  // para desarrollo): la voz de ElevenLabs suena en el celular abierto por un túnel de Cloudflare. Solo en `vite dev`.
+  server: {
+    proxy: {
+      "/voz-dev": {
+        target: process.env.VITE_SUPABASE_URL ?? "https://kfysmokfvcqryupexher.supabase.co",
+        changeOrigin: true,
+        rewrite: () => "/functions/v1/voz",
+        configure: (proxy) => {
+          proxy.on("proxyReq", (pedido) => pedido.setHeader("origin", "http://localhost"));
+        },
+      },
+    },
+  },
   build: {
     rolldownOptions: {
       input: {
@@ -19,6 +33,12 @@ export default defineConfig({
         guia: resolve(import.meta.dirname, "guia.html"),
         carnet: resolve(import.meta.dirname, "carnet.html"),
         relevar: resolve(import.meta.dirname, "relevar.html"),
+        // Herramienta de captura del acelerómetro (golpecitos en la parte de atrás), para diseñar su detección.
+        "captura-golpes": resolve(import.meta.dirname, "captura-golpes.html"),
+        // Demo del salón de la hackathon (una sola vez): no es parte de la app.
+        salon: resolve(import.meta.dirname, "salon.html"),
+        // Demo exterior en el campus UDD: el visor del salón con GPS.
+        campus: resolve(import.meta.dirname, "campus.html"),
       },
       output: {
         // Las librerías grandes van en archivos aparte: cambian poco, así el navegador (y el

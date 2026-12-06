@@ -4,7 +4,10 @@
 
 import { CLAVE_PUBLICABLE, URL_SUPABASE } from "./config";
 
-const URL_VOZ = URL_SUPABASE + "/functions/v1/voz";
+// VITE_VOZ_PROXY=si (solo `vite dev`): la voz se pide al mismo servidor de desarrollo, que la pasa a Supabase como
+// localhost (vite.config.ts). Así se prueba en el celular por un túnel sin agregar su dominio a VOZ_ORIGENES.
+const URL_VOZ =
+  import.meta.env.DEV && import.meta.env.VITE_VOZ_PROXY === "si" ? "/voz-dev" : URL_SUPABASE + "/functions/v1/voz";
 const ESPERA_MS = 6000;
 
 // VITE_VOZ=navegador apaga ElevenLabs (por ejemplo en la app Android sin conexión).

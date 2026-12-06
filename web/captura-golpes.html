@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rovalia: captura de golpecitos</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #111; color: #fff; }
+      body { margin: 0; }
+      main { max-width: 40rem; margin: 0 auto; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
+      h1 { font-size: 1.5rem; margin: 0; }
+      p { margin: 0.25rem 0 0; line-height: 1.4; }
+      ol { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.75rem; }
+      button { font: inherit; font-size: 1.2rem; min-height: 3.5rem; width: 100%; border-radius: 0.75rem; border: 3px solid #fff; background: #222; color: #fff; }
+      .estado { min-height: 4rem; font-size: 1.2rem; color: #ffd400; }
+      .acciones { display: flex; gap: 1rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Captura de golpecitos</h1>
+      <p>
+        Graba el sensor de movimiento para enseñarle a la guía a reconocer dos golpecitos en la parte de atrás del celular.
+        Toca un paso, ponte el celular al pecho con la cámara hacia adelante y sigue la indicación. Empieza con 5 pitidos;
+        un pitido largo marca el inicio y dos cortos el final. Al terminar, toca "Compartir" o "Descargar".
+        No recargues la página: lo grabado vive solo aquí hasta que lo guardes.
+      </p>
+      <p class="estado" aria-live="polite"></p>
+      <ol class="pasos"></ol>
+      <div class="acciones">
+        <button type="button" class="compartir">Compartir</button>
+        <button type="button" class="descargar">Descargar</button>
+      </div>
+      <h2>Grabado</h2>
+      <ul class="hechos"></ul>
+    </main>
+    <script type="module" src="/src/captura/pagina.ts"></script>
+  </body>
+</html>
