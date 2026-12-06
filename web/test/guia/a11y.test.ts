@@ -1,0 +1,153 @@
+// @vitest-environment jsdom
+import axe from "axe-core";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { pantallaGuia, type DepsGuia } from "../../src/guia/guia";
+import type { Cuadro, Deteccion } from "../../src/guia/tipos";
+
+const cuadro = {} as Cuadro;
+const ascensorDerecha: Deteccion = { clase: "ascensor", conf: 0.8, caja: [0.75, 0.35, 0.85, 0.65] };
+
+function depsFalsas(cambios: Partial<DepsGuia> = {}): DepsGuia {
+  return {
+    detector: { detectar: vi.fn(async () => [ascensorDerecha]) },
+    voz: { decir: vi.fn(), voz: "Paulina", lang: "es-CL" },
+    tono: { actualizar: vi.fn(), detener: vi.fn() },
+    camara: {
+      abrir: vi.fn(async () => {}),
+      capturar: vi.fn(async () => cuadro),
+      mantenerPantalla: vi.fn(async () => () => {}),
+    },
+    ...cambios,
+  };
+}
+
+let raiz: HTMLElement;
+let pantalla: ReturnType<typeof pantallaGuia> | null = null;
+
+beforeEach(() => {
+  document.documentElement.lang = "es";
+  document.title = "Rovalia: guía por cámara";
+  document.body.innerHTML = "";
+  raiz = document.createElement("div");
+  document.body.append(raiz);
+});
+afterEach(() => {
+  pantalla?.pausar();
+  pantalla = null;
+});
+
+const boton = (nombre: string) =>
+  [...raiz.querySelectorAll("button")].find((b) => b.textContent?.trim() === nombre) as HTMLButtonElement;
+const region = () => raiz.querySelector('[aria-live="assertive"]') as HTMLElement;
+
+test("la pantalla no tiene violaciones de axe", async () => {
+  pantalla = pantallaGuia(raiz, depsFalsas());
+  const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
+  expect(r.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});
+
+test("el botón grande se llama 'Empezar guía' y hay enlace para pedir ayuda", () => {
+  pantalla = pantallaGuia(raiz, depsFalsas());
+  expect(boton("Empezar guía")).toBeTruthy();
+  const ayuda = [...raiz.querySelectorAll("a")].find((a) => a.textContent === "Pedir ayuda a un voluntario");
+  expect(ayuda?.getAttribute("href")).toBe("red.html");
+  expect(region()).toBeTruthy();
+});
+
+test("al apretar 'Ascensor' queda aria-pressed=true y los demás false", () => {
+  pantalla = pantallaGuia(raiz, depsFalsas());
+  boton("Ascensor").click();
+  for (const nombre of ["Puerta", "Escalera", "Ascensor", "Banca", "Salida"]) {
+    expect(boton(nombre).getAttribute("aria-pressed")).toBe(nombre === "Ascensor" ? "true" : "false");
+  }
+});
+
+test("permiso de cámara denegado: mensaje claro en la región aria-live", async () => {
+  const deps = depsFalsas();
+  deps.camara.abrir = vi.fn(async () => {
+    throw new DOMException("no", "NotAllowedError");
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Ascensor").click();
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(region().textContent).toContain("Necesito permiso para usar la cámara"));
+  expect(boton("Empezar guía")).toBeTruthy();
+});
+
+test("sin cámara: lo dice", async () => {
+  const deps = depsFalsas();
+  deps.camara.abrir = vi.fn(async () => {
+    throw new DOMException("no", "NotFoundError");
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Puerta").click();
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(region().textContent).toContain("Este dispositivo no tiene cámara disponible."));
+});
+
+test("un ciclo: el ascensor a la derecha se dice y se muestra", async () => {
+  const deps = depsFalsas();
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Ascensor").click();
+  boton("Empezar guía").click();
+  await vi.waitFor(() =>
+    expect(deps.voz.decir).toHaveBeenCalledWith("Ascensor a la derecha, a unos pasos.", false),
+  );
+  await vi.waitFor(() => expect(region().textContent).toBe("Ascensor a la derecha, a unos pasos."));
+  expect(deps.tono.actualizar).toHaveBeenCalledWith({ pan: expect.closeTo(0.6), intervaloMs: 600 });
+  expect(boton("Pausar guía")).toBeTruthy();
+  expect(deps.voz.decir).toHaveBeenCalledWith(expect.stringContaining("No reemplaza tu bastón ni tu perro guía"), false);
+});
+
+test("una sola captura en vuelo", async () => {
+  let enVuelo = 0;
+  let maximo = 0;
+  const deps = depsFalsas({
+    detector: {
+      detectar: vi.fn(async () => {
+        enVuelo++;
+        maximo = Math.max(maximo, enVuelo);
+        await new Promise((r) => setTimeout(r, 20));
+        enVuelo--;
+        return [];
+      }),
+    },
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Banca").click();
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(deps.detector.detectar).toHaveBeenCalledTimes(2), { timeout: 2000 });
+  expect(maximo).toBe(1);
+});
+
+test("pausar detiene el tono y vuelve a 'Empezar guía'", async () => {
+  const deps = depsFalsas();
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Ascensor").click();
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(boton("Pausar guía")).toBeTruthy());
+  boton("Pausar guía").click();
+  expect(boton("Empezar guía")).toBeTruthy();
+  expect(deps.tono.detener).toHaveBeenCalled();
+});
+
+test("voz que no es en español: lo avisa", async () => {
+  const deps = depsFalsas({
+    voz: { decir: vi.fn(), voz: "Samantha", lang: "en-US" },
+    detector: { detectar: () => new Promise<Deteccion[]>(() => {}) },
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Ascensor").click();
+  boton("Empezar guía").click();
+  await vi.waitFor(() =>
+    expect(region().textContent).toContain("No encontré una voz en español; usaré Samantha."),
+  );
+});
+
+test("avisos del detector (modo sin conexión) llegan a la voz y a la región", () => {
+  const deps = depsFalsas();
+  pantalla = pantallaGuia(raiz, deps);
+  pantalla.anunciar("Modo sin conexión");
+  expect(region().textContent).toBe("Modo sin conexión");
+  expect(deps.voz.decir).toHaveBeenCalledWith("Modo sin conexión", true);
+});

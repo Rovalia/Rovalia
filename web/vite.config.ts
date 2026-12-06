@@ -11,6 +11,8 @@ export default defineConfig({
       },
     },
   },
+  // onnxruntime-web carga sus .wasm junto al módulo: no se pre-empaqueta.
+  optimizeDeps: { exclude: ["onnxruntime-web"] },
   test: {
     environment: "node",
   },

@@ -16,4 +16,5 @@ export interface Detector {
 
 export type Tono = { pan: number; intervaloMs: number };
 
-export type Mensaje = { frase: string | null; tono: Tono | null };
+/** `urgente`: la frase es de un obstáculo y corta la que se esté diciendo. */
+export type Mensaje = { frase: string | null; tono: Tono | null; urgente?: boolean };

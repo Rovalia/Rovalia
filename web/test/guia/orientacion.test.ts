@@ -41,6 +41,12 @@ test("obstáculo cerca al frente gana", () => {
     0,
   );
   expect(m.frase).toBe("Persona al frente, cerca.");
+  expect(m.urgente).toBe(true);
+});
+
+test("la frase del objetivo no es urgente", () => {
+  const m = crearGuia("ascensor").decidir([{ clase: "ascensor", conf: 0.8, caja: caja(0.8, 0.3) }], 0);
+  expect(m.urgente).toBe(false);
 });
 
 test("muchas personas: una sola frase y la regla de 3 s", () => {

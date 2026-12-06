@@ -84,6 +84,21 @@ test("2 éxitos y 1 fallo: sigue en local", async () => {
   expect(avisos).toEqual(["Modo sin conexión"]);
 });
 
+test("precargar crea el local de antemano (por si después se corta el wifi) y una sola vez", async () => {
+  const crear = vi.fn(async () => local);
+  const h = new DetectorHibrido(remoto, crear, (f) => avisos.push(f));
+  await h.precargar();
+  expect(crear).toHaveBeenCalledTimes(1);
+  remoto.sano = false;
+  await expect(h.detectar(cuadro)).resolves.toBe(DE_LOCAL);
+  expect(crear).toHaveBeenCalledTimes(1);
+});
+
+test("precargar no falla si el modelo local no carga", async () => {
+  const h = new DetectorHibrido(remoto, async () => Promise.reject(new Error("sin modelo")), () => {});
+  await expect(h.precargar()).resolves.toBeUndefined();
+});
+
 test("sin servidor configurado: local sin aviso", async () => {
   const h = new DetectorHibrido(null, async () => local, (f) => avisos.push(f));
   expect(h.modo).toBe("local");

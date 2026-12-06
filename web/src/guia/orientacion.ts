@@ -90,7 +90,7 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
         const pan = Math.max(-1, Math.min(1, (centroX(objetivoVisto.caja) - 0.5) * 2));
         tono = { pan, intervaloMs: INTERVALO[cercania(objetivoVisto.caja)] };
       }
-      return { frase, tono };
+      return { frase, tono, urgente: peligros.length > 0 };
     },
   };
 }

@@ -36,6 +36,15 @@ export class DetectorHibrido implements Detector {
     return (await this.obtenerLocal()).detectar(cuadro);
   }
 
+  /** Carga el detector local de antemano: si después se corta el wifi, ya no se puede descargar el modelo. */
+  async precargar(): Promise<void> {
+    try {
+      await this.obtenerLocal();
+    } catch {
+      /* se reintenta cuando haga falta */
+    }
+  }
+
   private obtenerLocal(): Promise<Detector> {
     if (!this.localListo) {
       this.localListo = this.local().catch((e) => {
