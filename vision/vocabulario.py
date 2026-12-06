@@ -23,3 +23,19 @@ CLASES: list[str] = [es for _, es in VOCABULARIO]
 
 OBJETIVOS: frozenset[str] = frozenset({"puerta", "escalera", "ascensor", "banca", "salida"})
 OBSTACULOS: frozenset[str] = frozenset({"persona", "bicicleta", "silla", "auto", "basurero", "poste"})
+
+# Varias descripciones para una clase difícil: su embedding de texto es el promedio
+# de las frases (ensamble). En una prueba con una puerta de madera lejana, "door" solo
+# daba ≤ 0,09 y este ensamble ~0,15–0,31. Las clases que no están aquí usan su nombre.
+DESCRIPCIONES: dict[str, list[str]] = {
+    "door": ["a photo of a door", "a photo of a wooden door", "a photo of an open door"],
+}
+
+# Confianza mínima para anunciar algo. La puerta tiene un umbral propio más bajo;
+# la página la confirma en 2 de 3 cuadros antes de anunciarla (orientacion.ts).
+CONF_MINIMA = 0.35
+CONF_POR_CLASE: dict[str, float] = {"puerta": 0.15}
+
+
+def conf_minima(clase: str) -> float:
+    return CONF_POR_CLASE.get(clase, CONF_MINIMA)

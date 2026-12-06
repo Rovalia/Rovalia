@@ -62,6 +62,8 @@ Si la exportación de YOLOE fallara, el script usa YOLO26n con las clases COCO; 
 
 `vision/vocabulario.py`: `door, stairs, elevator door, bench, exit sign, person, bicycle, chair, car, trash can, pole`. Si algo no se reconoce bien en el lugar, se cambia solo el texto en inglés (nunca la clave en español ni el orden) y se vuelve a exportar el ONNX.
 
+Para una clase difícil, `DESCRIPCIONES` le da varias frases en inglés y el modelo usa el promedio de sus embeddings (hoy, la puerta: "a photo of a door", "a photo of a wooden door", "a photo of an open door"). La puerta además tiene un umbral propio más bajo (`CONF_POR_CLASE`, 0,15 en vez de 0,35, igual en `web/src/guia/tipos.ts`): con confianza bajo 0,35 la guía la anuncia solo si la ve en 2 de 3 cuadros seguidos.
+
 ### Licencia
 
 La detección usa [Ultralytics](https://github.com/ultralytics/ultralytics) (YOLOE-26 y YOLO26), con licencia **AGPL-3.0**. Para la hackathon no hay problema; si Rovalia sigue, hay que publicar el código o pagar la licencia comercial de Ultralytics.

@@ -1,7 +1,18 @@
 // Qué decir y de qué lado suena. Funciones puras: Rovalia describe, nunca ordena.
-import { OBJETIVOS, OBSTACULOS, type Deteccion, type Mensaje, type Objetivo } from "./tipos";
+import {
+  CONF_MINIMA,
+  OBJETIVOS,
+  OBSTACULOS,
+  confMinima,
+  type Deteccion,
+  type Mensaje,
+  type Objetivo,
+} from "./tipos";
 
-export const CONF_MINIMA = 0.35;
+export { CONF_MINIMA };
+/** Una detección del objetivo bajo `CONF_MINIMA` cuenta si aparece en `CONFIRMAR_EN` de los últimos `VENTANA` cuadros. */
+export const VENTANA = 3;
+export const CONFIRMAR_EN = 2;
 export const NO_REPETIR_MS = 3000;
 export const NO_VEO_CADA_MS = 5000;
 export const HUECO_MINIMO_MS = 1500;
@@ -58,13 +69,21 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
   let ultimoNoVeo = -Infinity;
   const dir = conHisteresis<Direccion>();
   const cerc = conHisteresis<Cercania>();
+  /** Si se vio el objetivo (con su umbral de clase) en cada uno de los últimos cuadros. */
+  const vistos: boolean[] = [];
 
   return {
     decidir(dets, ahoraMs) {
-      const confiables = dets.filter((d) => d.conf >= CONF_MINIMA);
+      const confiables = dets.filter((d) => d.conf >= confMinima(d.clase));
 
       const delObjetivo = confiables.filter((d) => d.clase === objetivo);
-      const objetivoVisto = delObjetivo.length > 0 ? mejor(delObjetivo) : null;
+      const candidato = delObjetivo.length > 0 ? mejor(delObjetivo) : null;
+      vistos.push(candidato !== null);
+      if (vistos.length > VENTANA) vistos.shift();
+      // Con confianza baja (umbral propio de la clase) se exige verlo en varios cuadros: menos falsas alarmas.
+      const confirmado =
+        candidato !== null && (candidato.conf >= CONF_MINIMA || vistos.filter(Boolean).length >= CONFIRMAR_EN);
+      const objetivoVisto = confirmado ? candidato : null;
 
       const peligros = confiables.filter(
         (d) => esObstaculo(d.clase, objetivo) && cercania(d.caja) === "cerca" && direccion(d.caja) === "al frente",

@@ -20,3 +20,13 @@ export type Tono = { pan: number; intervaloMs: number };
 
 /** `urgente`: la frase es de un obstáculo y corta la que se esté diciendo. */
 export type Mensaje = { frase: string | null; tono: Tono | null; urgente?: boolean };
+
+/** Confianza mínima para anunciar algo (la misma que `vision/vocabulario.py`). */
+export const CONF_MINIMA = 0.35;
+/**
+ * Umbral propio, más bajo, para clases difíciles: la puerta de madera lejana da ~0,15–0,3.
+ * Con confianza bajo `CONF_MINIMA`, la guía confirma la puerta en 2 de 3 cuadros antes de anunciarla.
+ */
+export const CONF_POR_CLASE: Readonly<Record<string, number>> = { puerta: 0.15 };
+
+export const confMinima = (clase: string): number => CONF_POR_CLASE[clase] ?? CONF_MINIMA;

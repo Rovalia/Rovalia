@@ -150,3 +150,32 @@ test("nunca da órdenes de movimiento", () => {
   expect(frases.length).toBeGreaterThan(50);
   for (const f of frases) expect(f).not.toMatch(/\b(cruza|baja|sube|camina|avanza|gira|dobla|sigue)\b/i);
 });
+
+test("puerta con confianza baja: se anuncia solo si se ve en 2 de 3 cuadros", () => {
+  const g = crearGuia("puerta");
+  const debil: Deteccion[] = [{ clase: "puerta", conf: 0.2, caja: caja(0.2, 0.3) }];
+  const m1 = g.decidir(debil, 0);
+  expect(m1.frase).toBe("No veo la puerta.");
+  expect(m1.tono).toBeNull();
+  const m2 = g.decidir(debil, 2000);
+  expect(m2.frase).toBe("Puerta a la izquierda, a unos pasos.");
+  expect(m2.tono).not.toBeNull();
+});
+
+test("puerta con confianza alta se anuncia al primer cuadro", () => {
+  const m = crearGuia("puerta").decidir([{ clase: "puerta", conf: 0.5, caja: caja(0.2, 0.3) }], 0);
+  expect(m.frase).toBe("Puerta a la izquierda, a unos pasos.");
+});
+
+test("puerta bajo su umbral propio (0,15) se ignora", () => {
+  const g = crearGuia("puerta");
+  const muyDebil: Deteccion[] = [{ clase: "puerta", conf: 0.1, caja: caja(0.2, 0.3) }];
+  g.decidir(muyDebil, 0);
+  expect(g.decidir(muyDebil, 6000).frase).toBe("No veo la puerta.");
+});
+
+test("el umbral bajo es solo de la puerta: una silla con 0,2 no es obstáculo", () => {
+  const m = crearGuia("ascensor").decidir([{ clase: "silla", conf: 0.2, caja: caja(0.5, 0.7) }], 0);
+  expect(m.urgente).toBe(false);
+  expect(m.frase).toBe("No veo el ascensor.");
+});

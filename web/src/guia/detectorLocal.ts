@@ -1,5 +1,5 @@
 // Detector de respaldo en el celular: el mismo vocabulario exportado a ONNX (onnxruntime-web).
-import { OBJETIVOS, type Cuadro, type Deteccion, type Detector } from "./tipos";
+import { OBJETIVOS, confMinima, type Cuadro, type Deteccion, type Detector } from "./tipos";
 
 export const LADO = 320;
 const GRIS = 114;
@@ -21,20 +21,21 @@ const recortar = (v: number) => Math.min(1, Math.max(0, v));
  * clase y, en YOLOE-seg, 32 coeficientes de máscara que se ignoran (columnas = 38).
  * Deshace el letterbox y normaliza a 0..1 respecto de la imagen original.
  * `clases[i]` vacío o nulo: índice que la guía no usa (respaldo COCO).
+ * `conf`: un umbral para todas las clases, o por defecto el de cada clase (`confMinima`).
  */
 export function parsearSalida(
   datos: Float32Array,
   lb: Letterbox,
   clases: readonly (string | null | undefined)[],
-  conf = 0.35,
+  conf: number | ((clase: string) => number) = confMinima,
   columnas = 6,
 ): Deteccion[] {
   const dets: Deteccion[] = [];
   for (let i = 0; i + 6 <= datos.length; i += columnas) {
     const score = datos[i + 4];
-    if (!(score >= conf)) continue;
     const clase = clases[Math.round(datos[i + 5])];
     if (!clase) continue;
+    if (!(score >= (typeof conf === "number" ? conf : conf(clase)))) continue;
     const x = (v: number) => recortar((v - lb.padX) / lb.escala / lb.ancho);
     const y = (v: number) => recortar((v - lb.padY) / lb.escala / lb.alto);
     dets.push({ clase, conf: score, caja: [x(datos[i]), y(datos[i + 1]), x(datos[i + 2]), y(datos[i + 3])] });
@@ -120,6 +121,6 @@ export class DetectorLocal implements Detector {
     const r = await this.sesion.run({ [this.sesion.inputNames[0]]: entrada });
     const salida = r[this.sesion.outputNames[0]];
     const columnas = salida.dims[salida.dims.length - 1] ?? 6;
-    return parsearSalida(salida.data as Float32Array, lb, this.clases, 0.35, columnas);
+    return parsearSalida(salida.data as Float32Array, lb, this.clases, confMinima, columnas);
   }
 }
