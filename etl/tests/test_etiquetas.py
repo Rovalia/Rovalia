@@ -59,6 +59,11 @@ def test_textos_trae_nombre_y_detalle_del_curado(db):
     assert r["nombre"] == "Lugar test"
 
 
+def test_textos_incluye_curado_con_solo_detalle(db):
+    _lugar(db, -205, "test:c-205", '{"accesibilidad":{"detalle":"Acceso por rampa."}}')
+    assert _textos(db, True)["test:c-205"]["detalle"] == "Acceso por rampa."
+
+
 def test_textos_completo_incluye_osm_y_curado(db):
     _lugar(db, -201, "test:c-201", '{"description":"Tiene rampa","wheelchair:description":"Baño amplio"}')
     _lugar(db, -202, "test:c-202", '{"fuente_url":"https://example.org/protocolo"}')
