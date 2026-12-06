@@ -89,10 +89,14 @@
     </style>
   </head>
   <body>
+    <div id="viaje"></div>
     <div id="guia"></div>
     <script type="module">
       import { iniciar } from "/src/guia/guia.ts";
+      import { iniciarViaje } from "/src/guia/viaje.ts";
       iniciar(document.getElementById("guia"));
+      // Si se llegó desde un trayecto de Cerca, arriba van las indicaciones del camino.
+      iniciarViaje(document.getElementById("viaje"));
     </script>
   </body>
 </html>

@@ -1465,3 +1465,203 @@ body.readable[data-proposal="2"] .intro .hero-art {
   overflow-y: auto;
   padding-right: 4px;
 }
+
+/* Panel principal: dos pestañas, búsqueda, guía, peligros, encuesta y contactos */
+.appbar.panels button {
+  flex: 1 1 0;
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+.appbar.panels #orientation-shortcut {
+  flex: 0 1 auto;
+}
+
+.search-form {
+  margin: 0 0 10px;
+}
+
+.search-row {
+  display: flex;
+  gap: 8px;
+}
+
+.search-row #search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.results h3 {
+  margin-top: 6px;
+}
+
+.trip-form {
+  margin: 10px 0 14px;
+  border-left: 3px solid var(--tone);
+}
+
+.trip-form h3 {
+  margin: 0;
+}
+
+.guide-position {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #e6f0f2;
+  color: #12333a;
+  font-size: 1.08rem;
+  font-weight: 650;
+}
+
+.guide-position:empty {
+  display: none;
+}
+
+.guide-actions {
+  margin: 10px 0;
+}
+
+.guide-actions > * {
+  flex: 1 1 calc(50% - 8px);
+  text-align: center;
+}
+
+.alert-button {
+  border-color: #8a3d0a;
+  background: #fbe9d7;
+  color: #6b2d06;
+  font-weight: 700;
+}
+
+.alert-button[aria-expanded=true] {
+  background: #8a3d0a;
+  color: #fff9ed;
+}
+
+.hazard-form {
+  border: 1px solid #d9a77c;
+  background: #fff6ec;
+}
+
+.hazard-form h3 {
+  margin: 0;
+  color: #6b2d06;
+}
+
+.hazard-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 12px;
+  width: 100%;
+}
+
+.hazard-point {
+  background: #b45309;
+}
+
+.hazard-popup p {
+  margin: 0 0 8px;
+  font-size: .95rem;
+}
+
+.hazard-popup button {
+  font-size: .85rem;
+  padding: .45rem .6rem;
+}
+
+.rating-scale label.check {
+  min-width: 7.5rem;
+}
+
+.contacts-list {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
+.contact-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  align-items: end;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #cdbfa5;
+}
+
+.contact-row .link-button {
+  min-height: 44px;
+}
+
+.contacts-settings > p {
+  width: 100%;
+  margin: 0;
+}
+
+.contact-links {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contact-links .actions {
+  margin-top: 4px;
+}
+
+.contact-links .button {
+  min-height: 44px;
+}
+
+.own-contacts {
+  margin: 0 0 14px;
+  border: 1px solid #cfaca7;
+  border-radius: 12px;
+}
+
+.own-contacts p {
+  margin: 8px 0 0;
+}
+
+@media(max-width:620px) {
+  .contact-row {
+    grid-template-columns: 1fr;
+  }
+
+  .guide-actions > * {
+    flex-basis: 100%;
+  }
+}
+
+/* Guía por cámara incrustada en la pantalla de la guía */
+.camera-guide {
+  margin: 10px 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #111;
+  box-shadow: 0 0 0 2px #1d3c43;
+}
+
+.camera-guide iframe {
+  display: block;
+  width: 100%;
+  height: 720px;
+  border: 0;
+  background: #111;
+}
+
+/* En pantallas anchas el mapa acompaña el scroll y no se estira con la columna de la izquierda. */
+@media(min-width:781px) {
+  .map-column {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .map-column .map-area {
+    min-height: 0;
+  }
+}

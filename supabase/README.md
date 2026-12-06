@@ -225,3 +225,15 @@ Etiquetas inferidas por un modelo (Claude, `claude-haiku-5-5`) a partir de comen
 - **Rótulo obligatorio:** muéstralas **aparte** de los datos verificados, rotuladas **"según comentarios"** y con la frase de evidencia. No cambian `accesible_silla` ni los costos de ruta.
 
 **Job.** Edge Function `clasificar` (`verify_jwt = false`, valida `x-cron-token`), jobs `clasificar` (cada 15 min, lugares con comentarios nuevos desde la última pasada) y `clasificar-completo` (04:00 UTC, todos los lugares con texto; body `{"completo": true}` con la sobrecarga `programar_job(nombre, cron, funcion, cuerpo jsonb)`). Sin el secreto `ANTHROPIC_API_KEY` (Supabase → Edge Functions → Secrets) responde `{"omitido": "sin_clave"}` y no hace nada. Funciones internas, solo `service_role`: `textos_a_clasificar(completo)`, `guardar_etiquetas(clave, fuentes, etiquetas, modelo)`, `clasificador_marcar_pasada(hasta)`. La marca de la última pasada vive en `privado.clasificador_estado` (no expuesta).
+
+## Panel principal de Cerca: peligros, encuestas y contactos
+
+Migración `20261206000015_panel_principal.sql`. Las funciones que escriben piden sesión (anónima sirve) y lanzan `no_autenticado` si no la hay.
+
+- `avisar_peligro(lat, lon, tipo, descripcion) → jsonb`: `tipo ∈ obstaculo | vereda_rota | sin_rampa | obra | agua | poca_luz | transito | otro`, `descripcion` ≤ 200 (opcional). Vence a los 7 días (30 si es `obra`). Máximo 20 avisos por persona en 24 h (`demasiados_avisos`). Errores: `peligro_invalido`, `coordenadas_invalidas`.
+- `peligros(min_lat, min_lon, max_lat, max_lon) → jsonb`: GeoJSON de los vigentes en el recuadro (hasta 300, los más nuevos primero). `properties`: `id, tipo, descripcion, creado_en, propio` (si lo avisó quien consulta). Nunca devuelve `usuario_id`. Valida el recuadro como `capas`.
+- `quitar_peligro(id) → boolean`: borra un aviso propio; `false` si no es tuyo o no existe.
+- `valorar_trayecto(perfil, o_lat, o_lon, d_lat, d_lon, destino_clave, largo_m, llego, valoracion, accesible, ruido, comentario) → jsonb`: `llego ∈ si | con_dificultad | no`, `valoracion` 1–5, `accesible ∈ si | en_parte | no | null`, `ruido` 1–3 o `null`, `comentario` ≤ 500. Cada persona solo ve sus encuestas (RLS). Error: `encuesta_invalida`.
+- `fichas` suma `contactos` (jsonb, hasta 5 `{nombre ≤ 50, telefono: dígitos, espacios y + inicial (3–20), relacion? ≤ 40}`) y `perfil_ruta` (`silla | neuro | mayor | normal`, por defecto `normal`).
+
+Tests: `etl/tests/test_panel.py`.

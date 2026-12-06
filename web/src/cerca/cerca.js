@@ -1,6 +1,8 @@
-// Cerca (de miru-crami), conectado al backend de Rovalia: lugares (capas, lugar, etiquetas, calificaciones,
-// estado de Metro), trayectos (ruta, puntos_falla), pausa más cercana (safepoint_cercano) y ficha de apoyo (fichas).
-// La red de voluntariado, los dispositivos y el seguimiento con tutor siguen simulados.
+// Cerca (de miru-crami), conectado al backend de Rovalia. Dos paneles:
+// · Ir a un lugar: buscar un lugar habilitado (capas) o una dirección (Nominatim) → ficha del destino →
+//   guía con el trazado (ruta), avisos de peligro (peligros) y pausa cercana (safepoint_cercano) → encuesta del trayecto.
+// · Mi perfil: ficha de apoyo y contactos de emergencia (fichas), carnet y seguimiento con tutor (simulado).
+// "Pedir apoyo" está siempre a mano: 131/132/133, mis contactos con mi ubicación, mensajes, cámara y pausa.
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import QrCreator from "qr-creator";
@@ -8,11 +10,14 @@ import "./cerca.css";
 import { assistance } from "./asistencia.js";
 import { drawPlacesPreview, drawRoutePreview } from "./route-preview.js";
 import * as rovalia from "./backend";
+import { CLAVE_VIAJE } from "../guia/viaje";
 import {
-  cajaParaCapas, describirEstadoMetro, describirProtocolo, describirResumen, ErrorRovalia, mensajeDeError, textoEtiqueta
+  cajaParaCapas, describirEstadoMetro, describirPeligro, describirProtocolo, describirResumen, distanciaARuta,
+  distanciaMetros, ErrorRovalia, mensajeDeApoyo, mensajeDeError, PERFILES_RUTA, textoEtiqueta, validarContactos
 } from "./textos";
 
 const routeColor = "#235660";
+const hazardColor = "#b45309";
 const profileStorageKey = "cerca.support-profile.v1";
 const profileFields = { alias: 50, condition: 100, communication: 80, needs: 300, avoid: 200, directAlertLocation: 100, guardianName: 50 };
 
@@ -20,22 +25,11 @@ const profileFields = { alias: 50, condition: 100, communication: 80, needs: 300
 const start = [-70.64454, -33.43675];
 const crossing = [-70.64455, -33.43579];
 const samplePlaces = [
-  {
-    name: "Parque Forestal",
-    path: [start, crossing, [-70.64395, -33.43569], [-70.64355, -33.43555]],
-    steps: "Sal del entorno de Metro Bellas Artes por Mosqueto hacia el norte. Sigue hacia el sector del parque."
-  },
-  {
-    name: "Sector Museo de Bellas Artes",
-    path: [start, crossing, [-70.64408, -33.43588]],
-    steps: "Desde Metro Bellas Artes, avanza hacia el norte por Mosqueto hasta el entorno del museo."
-  },
-  {
-    name: "Plaza Mulato Gil de Castro",
-    path: [start, [-70.64453, -33.43705], [-70.64231, -33.43731], [-70.64171, -33.43783]],
-    steps: "Desde el entorno del metro, sigue hacia el este por Merced. Continúa hacia el sector de calle Lastarria."
-  }
+  { name: "Parque Forestal", path: [start, crossing, [-70.64395, -33.43569], [-70.64355, -33.43555]] },
+  { name: "Sector Museo de Bellas Artes", path: [start, crossing, [-70.64408, -33.43588]] },
+  { name: "Plaza Mulato Gil de Castro", path: [start, [-70.64453, -33.43705], [-70.64231, -33.43731], [-70.64171, -33.43783]] }
 ];
+const sampleSelected = 0;
 
 // Puntos de partida conocidos (estaciones de Metro de la zona, posición de la base de Rovalia).
 const presetPoints = [
@@ -54,17 +48,16 @@ const typeNames = {
   ascensor: "Ascensor de Metro", biblioteca: "Biblioteca", municipal: "Oficina municipal", safepoint: "Lugar de pausa"
 };
 const unrated = new Set(["ascensor", "parada", "banca"]);
-
-const volunteers = [
-  { name: "Daniela", area: "Bellas Artes", position: [-70.64528, -33.43624], support: "Puede comunicarse por texto y acompañarte a un lugar de pausa." },
-  { name: "Simón", area: "Lastarria", position: [-70.64106, -33.43853], support: "Puede ayudarte a ubicar una salida o un punto de encuentro." },
-  { name: "Camila", area: "Parque Forestal", position: [-70.64098, -33.43520], support: "Puede ofrecer acompañamiento y comunicarse en lengua de señas chilena." }
-];
+// Cada vista pertenece a un panel; las pestañas marcan el panel, no la vista.
+const panelOf = { mapa: "viaje", lugar: "viaje", guia: "viaje", encuesta: "viaje", perfil: "perfil", carnet: "perfil", tutores: "perfil" };
+const mapViews = new Set(["mapa", "lugar", "guia"]);
+const ARRIVAL_M = 25;
+const OFF_ROUTE_M = 40;
+const HAZARD_ROUTE_M = 50;
 
 const byId = id => document.getElementById(id);
 const screens = [...document.querySelectorAll(".sidebar > section")];
-const tabButtons = [...document.querySelectorAll("[data-view]")];
-let sampleSelected = 0;
+const tabButtons = [...document.querySelectorAll("#app-navigation [data-view]")];
 let filter = "all";
 let map;
 let mapReady = false;
@@ -72,27 +65,11 @@ let mapBaseFailed = false;
 let currentView;
 let guardianJourney;
 const guardianNotices = [];
-let selectedVolunteer = 0;
-let routeVisible = false;
-let backendRoute;
-let backendRequest;
 let registered = false;
 let profileCompleted = false;
 let profile = {};
 let hasSavedProfile = false;
 let mapInitialized = false;
-let pendingAlert;
-let currentAlert = {
-  alias: "Alex",
-  location: "Metro Bellas Artes · junto al acceso",
-  needs: "Dame espacio y dime por escrito dónde puedo sentarme.",
-  communication: "Por texto",
-  device: "Reloj inteligente simulado"
-};
-let volunteered = false;
-let ownRequest = false;
-let requestClosed = false;
-let communicationMessage = "write";
 // Lugares del backend.
 let placesInView = [];
 let listedPlaces = [];
@@ -100,38 +77,47 @@ let selectedPlace;
 let placeRequest;
 let layersRequest;
 let barriersRequest;
-let mapPoint;
-let mapPointMarker;
-const volunteerMarkers = [];
+let hazardsRequest;
+let addressRequest;
+// Viaje: destino elegido, trayecto en curso y lo que pasa durante la guía.
+let destination;
+let originPoint;
+let originMarker;
+let hazardPoint;
+let hazardMarker;
+let tripRequest;
+let trip;
+let lastSurveyTrip;
+let watchId;
+let lastPosition;
+let routeHazards = [];
+let communicationMessage = "write";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 const normalize = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
 const meters = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 0 });
-const errorText = error => error instanceof ErrorRovalia ? error.message : mensajeDeError("otro");
+const errorText = error => error instanceof ErrorRovalia ? error.message : error?.message || mensajeDeError("otro");
+const roundMeters = value => value < 100 ? Math.max(5, Math.round(value / 5) * 5) : Math.round(value / 50) * 50;
 
 function showView(view, focus = true) {
   if (!registered || (!profileCompleted && view !== "perfil")) return;
-  const changedMapMode = ["red", "tutores"].includes(currentView) || ["red", "tutores"].includes(view);
+  const changedMapMode = currentView === "tutores" || view === "tutores";
   currentView = view;
   assistance.showView(view);
   for (const screen of screens) screen.hidden = screen.id !== view;
   for (const button of tabButtons) {
-    button.setAttribute("aria-pressed", button.dataset.view === view);
+    const active = button.dataset.panel ? button.dataset.panel === panelOf[view] : button.dataset.view === view;
+    button.setAttribute("aria-pressed", active);
   }
-  const showMap = ["mapa", "rutas", "pausas", "lugar", "red"].includes(view)
-    || (view === "tutores" && profile.guardianConsent);
+  const showMap = mapViews.has(view) || (view === "tutores" && profile.guardianConsent);
   byId("map-area").hidden = !showMap;
   byId("workspace").classList.toggle("full-width", !showMap);
   byId("status").textContent = "";
-  if (view === "lugar") showPlaceDetail();
-  if (view === "rutas") updateRouteOptions();
+  if (view === "lugar") showDestination();
   if (view === "comunicar") updateCommunicationCard();
   if (view === "carnet") updateSupportCard();
-  if (view === "red") {
-    updateVolunteerSelection();
-    if (ownRequest && !requestClosed) byId("volunteer-request").open = true;
-  }
   if (view === "tutores") updateGuardianView();
+  if (view !== "guia") closeHazardForm();
   if (showMap) updateMapMode();
   if (showMap && !mapInitialized) {
     mapInitialized = true;
@@ -139,8 +125,9 @@ function showView(view, focus = true) {
   } else if (map && showMap) {
     requestAnimationFrame(() => {
       map.resize();
-      if (changedMapMode && currentView === view && mapReady) focusMapMode();
-      if (view === "rutas" && currentView === view && mapReady && backendRoute) focusBackendRoute();
+      if (currentView !== view || !mapReady) return;
+      if (changedMapMode) focusMapMode();
+      if (view === "guia" && trip) focusTrip();
     });
   }
   if (focus) {
@@ -170,6 +157,7 @@ function bindRegistration() {
     byId("profile-guardian-consent").checked = guardianConsent;
     byId("profile-guardian-name").value = guardianName;
     updateGuardianFields("profile");
+    renderContacts([]);
     byId("registro").hidden = true;
     byId("vista").hidden = false;
     showView("perfil");
@@ -177,7 +165,7 @@ function bindRegistration() {
   });
 }
 
-function unlockApp(destination = profile.startWithOrientation ? "orientacion" : "mapa") {
+function unlockApp(destinationView = profile.startWithOrientation ? "orientacion" : "mapa") {
   profileCompleted = true;
   byId("vista").hidden = false;
   byId("returning").hidden = true;
@@ -186,11 +174,11 @@ function unlockApp(destination = profile.startWithOrientation ? "orientacion" : 
   byId("help-trigger").hidden = false;
   byId("profile-step").hidden = true;
   byId("profile-gate").hidden = true;
-  byId("open-card").hidden = false;
+  byId("profile-links").hidden = false;
   byId("save-profile").textContent = "Guardar cambios";
   updateOrientationShortcut();
-  showView(destination);
-  byId(destination).scrollIntoView({ block: "start" });
+  showView(destinationView);
+  byId(destinationView).scrollIntoView({ block: "start" });
 }
 
 function normalizeProfile(data) {
@@ -204,8 +192,123 @@ function normalizeProfile(data) {
     ...fields,
     guardianConsent,
     directAlert: data?.directAlert === true || data?.directAlert === "on",
-    startWithOrientation: data?.startWithOrientation === true || data?.startWithOrientation === "on"
+    startWithOrientation: data?.startWithOrientation === true || data?.startWithOrientation === "on",
+    contacts: Array.isArray(data?.contacts) ? validarContactos(data.contacts).contactos : [],
+    routeProfile: PERFILES_RUTA.includes(data?.routeProfile) ? data.routeProfile : "normal"
   };
+}
+
+// ---------- Contactos de emergencia (en el perfil y en "Pedir apoyo") ----------
+
+function addContactRow(contact = {}) {
+  const list = byId("contacts-list");
+  if (list.children.length >= 5) return;
+  const row = document.createElement("div");
+  row.className = "contact-row";
+  const field = (label, className, value, attrs) => {
+    const wrapper = document.createElement("label");
+    wrapper.append(label + " ");
+    const input = document.createElement("input");
+    input.className = className;
+    input.value = value || "";
+    for (const [key, attr] of Object.entries(attrs)) input.setAttribute(key, attr);
+    wrapper.append(input);
+    return wrapper;
+  };
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "link-button";
+  remove.textContent = "Quitar";
+  remove.addEventListener("click", () => {
+    row.remove();
+    if (!list.children.length) addContactRow();
+    updateContactLabels();
+    list.querySelector("input")?.focus();
+  });
+  row.append(
+    field("Nombre", "contact-name", contact.nombre, { maxlength: 50, autocomplete: "off" }),
+    field("Teléfono", "contact-phone", contact.telefono, { maxlength: 24, type: "tel", inputmode: "tel", autocomplete: "off", placeholder: "+56 9 1234 5678" }),
+    field("Relación (opcional)", "contact-relation", contact.relacion, { maxlength: 40, placeholder: "Ej. Hermana" }),
+    remove
+  );
+  list.append(row);
+  updateContactLabels();
+}
+
+function updateContactLabels() {
+  const rows = [...byId("contacts-list").children];
+  rows.forEach((row, index) => {
+    row.querySelector(".link-button").setAttribute("aria-label", "Quitar el contacto " + (index + 1));
+  });
+  byId("contact-add").disabled = rows.length >= 5;
+}
+
+function renderContacts(contacts) {
+  byId("contacts-list").replaceChildren();
+  for (const contact of contacts.length ? contacts : [{}]) addContactRow(contact);
+}
+
+function readContacts() {
+  return [...byId("contacts-list").children].map(row => ({
+    nombre: row.querySelector(".contact-name").value,
+    telefono: row.querySelector(".contact-phone").value,
+    relacion: row.querySelector(".contact-relation").value
+  }));
+}
+
+function contactLink(text, href, label) {
+  const link = document.createElement("a");
+  link.className = "button";
+  link.href = href;
+  link.textContent = text;
+  link.setAttribute("aria-label", label);
+  return link;
+}
+
+function renderHelpContacts(position) {
+  const contacts = profile.contacts || [];
+  const message = mensajeDeApoyo(profile.alias || "", profile.needs || "", position);
+  byId("help-contacts").replaceChildren(...contacts.map(contact => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = contact.nombre + (contact.relacion ? " · " + contact.relacion : "");
+    const phone = contact.telefono.replace(/\s/g, "");
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.append(
+      contactLink("Llamar", "tel:" + phone, "Llamar a " + contact.nombre),
+      contactLink("Mensaje con mi ubicación", "sms:" + phone + "?&body=" + encodeURIComponent(message),
+        "Enviar un mensaje con mi ubicación a " + contact.nombre)
+    );
+    if (phone.startsWith("+")) {
+      const whatsapp = contactLink("WhatsApp", "https://wa.me/" + phone.slice(1) + "?text=" + encodeURIComponent(message),
+        "Enviar mi ubicación por WhatsApp a " + contact.nombre);
+      whatsapp.target = "_blank";
+      whatsapp.rel = "noopener";
+      actions.append(whatsapp);
+    }
+    item.append(name, actions);
+    return item;
+  }));
+  byId("help-contacts").hidden = !contacts.length;
+  byId("help-contacts-empty").hidden = Boolean(contacts.length);
+}
+
+async function openHelp() {
+  byId("help-dialog").showModal();
+  renderHelpContacts(lastPosition || null);
+  if (!profile.contacts?.length || lastPosition) {
+    byId("help-location").textContent = lastPosition ? "Los mensajes incluyen tu ubicación." : "";
+    return;
+  }
+  byId("help-location").textContent = "Buscando tu ubicación para los mensajes.";
+  try {
+    const position = await geolocate();
+    renderHelpContacts(position);
+    byId("help-location").textContent = "Los mensajes incluyen tu ubicación.";
+  } catch {
+    byId("help-location").textContent = "No se pudo obtener tu ubicación: los mensajes van sin ella.";
+  }
 }
 
 // La ficha se guarda en línea (tabla fichas, solo la dueña la lee). Si no se puede, queda en este navegador.
@@ -289,9 +392,8 @@ async function bindSavedProfile() {
       if (input.type === "checkbox") input.checked = value;
       else input.value = value;
     }
-    updateDirectAlertFields();
     updateGuardianFields("profile");
-    updateHelpTrigger();
+    renderContacts(profile.contacts);
     savedProfile = null;
     unlockApp(destination);
   }
@@ -442,7 +544,7 @@ function downloadSupportCard() {
   link.click();
 }
 
-// ---------- Lugares (capas) ----------
+// ---------- Buscar: lugares (capas) y direcciones (Nominatim) ----------
 
 const placePosition = feature => feature.geometry.coordinates;
 const placeName = props => props.nombre || typeNames[props.tipo] || "Lugar sin nombre";
@@ -452,7 +554,7 @@ const isListed = props => !(props.tipo === "banca" || (props.tipo === "parada" &
 
 function placeLabel(props) {
   const parts = [typeNames[props.tipo] || props.tipo];
-  if (props.es_safepoint) parts.push("posible pausa");
+  if (props.es_safepoint) parts.push("lugar de pausa");
   if (props.estado) parts.push("información municipal o pública");
   else if (props.wheelchair === "yes" || props.wheelchair_boarding === "accessible") parts.push("acceso en silla informado");
   return parts.join(" · ");
@@ -490,7 +592,6 @@ async function loadPlaces() {
     byId("place-status").textContent = box.recortada ? "Se muestran los lugares del centro del mapa. Acerca el mapa para ver otra zona." : "";
     if (mapReady) map.getSource("places").setData(result);
     updatePlaces();
-    updateQuietList();
   } catch (error) {
     if (layersRequest !== request) return;
     byId("place-status").textContent = errorText(error);
@@ -514,11 +615,41 @@ async function loadBarriers() {
   }
 }
 
+/** Peligros vigentes en la zona del mapa (y, durante la guía, los del trayecto). */
+async function loadHazards() {
+  hazardsRequest?.abort();
+  if (!mapReady) return;
+  const request = new AbortController();
+  hazardsRequest = request;
+  try {
+    const result = await rovalia.peligros(currentBox(), request.signal);
+    if (hazardsRequest !== request) return;
+    const ids = new Set(result.features.map(feature => feature.properties.id));
+    const features = [...result.features, ...routeHazards.filter(feature => !ids.has(feature.properties.id))];
+    map.getSource("hazards").setData({ type: "FeatureCollection", features });
+  } catch {
+    // Los peligros son un apoyo: si no cargan, el mapa sigue funcionando.
+  }
+}
+
 function matchesPlace(props, query) {
   if (!isListed(props)) return false;
   if (filter === "quiet" && !props.es_safepoint) return false;
   if (filter === "access" && !isAccess(props)) return false;
   return !query || normalize([props.nombre, typeNames[props.tipo], props.categoria].filter(Boolean).join(" ")).includes(query);
+}
+
+function resultButton(icon, title, detail, onClick, key) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "place";
+  if (key) button.dataset.place = key;
+  button.innerHTML = '<span class="place-icon" aria-hidden="true"></span><strong></strong><small></small>';
+  button.children[0].textContent = icon;
+  button.children[1].textContent = title;
+  button.children[2].textContent = detail;
+  button.addEventListener("click", onClick);
+  return button;
 }
 
 function updatePlaces() {
@@ -528,22 +659,13 @@ function updatePlaces() {
     .filter(feature => matchesPlace(feature.properties, query))
     .sort((a, b) => distance2(placePosition(a), center) - distance2(placePosition(b), center))
     .slice(0, listLimit);
-  byId("places").replaceChildren();
-  listedPlaces.forEach((feature, index) => {
-    const props = feature.properties;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "place";
-    button.dataset.place = props.clave;
-    button.innerHTML = '<span class="place-icon" aria-hidden="true"></span><strong></strong><small></small>';
-    button.children[0].textContent = String(index + 1);
-    button.children[1].textContent = placeName(props);
-    button.children[2].textContent = placeLabel(props);
-    button.addEventListener("click", () => choosePlace(feature, "lugar"));
-    byId("places").append(button);
-  });
+  byId("places").replaceChildren(...listedPlaces.map((feature, index) =>
+    resultButton(String(index + 1), placeName(feature.properties), placeLabel(feature.properties),
+      () => choosePlace(feature), feature.properties.clave)));
   if (!listedPlaces.length && placesInView.length) {
-    byId("place-status").textContent = "No hay lugares para esta búsqueda en esta zona. Prueba otro filtro, otro nombre o mueve el mapa.";
+    byId("place-status").textContent = query
+      ? "No hay lugares con ese nombre en esta zona. Pulsa «Buscar» para buscarlo como dirección, o mueve el mapa."
+      : "No hay lugares con este filtro en esta zona. Prueba otro filtro o mueve el mapa.";
   }
   if (mapReady) {
     const visible = new Set(listedPlaces.map(feature => feature.properties.clave));
@@ -564,33 +686,521 @@ function updatePlaceButtons() {
   }
 }
 
-function choosePlace(feature, view) {
-  selectedPlace = feature;
-  updatePlaceButtons();
-  if (view) showView(view);
-  if (mapReady) map.easeTo({ center: placePosition(feature), zoom: Math.max(map.getZoom(), 15.2), duration: reducedMotion.matches ? 0 : 350 });
+async function searchAddresses() {
+  const text = byId("search").value.trim();
+  addressRequest?.abort();
+  byId("address-results").hidden = true;
+  if (text.length < 3) {
+    byId("address-status").textContent = text ? "Escribe al menos 3 letras para buscar una dirección." : "";
+    return;
+  }
+  const request = new AbortController();
+  addressRequest = request;
+  byId("address-status").textContent = "Buscando la dirección.";
+  try {
+    const results = await rovalia.buscarDireccion(text, request.signal);
+    if (addressRequest !== request) return;
+    byId("addresses").replaceChildren(...results.map(result =>
+      resultButton("→", result.nombre, result.detalle || "Dirección", () => chooseAddress(result))));
+    byId("address-results").hidden = !results.length;
+    byId("address-status").textContent = results.length
+      ? results.length + (results.length === 1 ? " dirección encontrada." : " direcciones encontradas.")
+      : mensajeDeError("sin_direccion");
+  } catch (error) {
+    if (addressRequest === request) byId("address-status").textContent = errorText(error);
+  }
 }
 
-function updateQuietList() {
-  const center = currentCenter();
-  const quiet = placesInView
-    .filter(feature => feature.properties.es_safepoint)
-    .sort((a, b) => distance2(placePosition(a), center) - distance2(placePosition(b), center))
-    .slice(0, 20);
-  byId("quiet-list").replaceChildren();
-  for (const feature of quiet) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "quiet-place";
-    const title = document.createElement("strong");
-    title.textContent = placeName(feature.properties);
-    const detail = document.createElement("small");
-    detail.textContent = placeLabel(feature.properties);
-    button.append(title, detail);
-    button.addEventListener("click", () => choosePlace(feature, "lugar"));
-    byId("quiet-list").append(button);
+// ---------- Destino ----------
+
+function setDestination(next) {
+  destination = next;
+  selectedPlace = next.kind === "lugar" ? next.feature : undefined;
+  updatePlaceButtons();
+  showView("lugar");
+  if (mapReady) map.easeTo({ center: next.position, zoom: Math.max(map.getZoom(), 15.2), duration: reducedMotion.matches ? 0 : 350 });
+}
+
+function choosePlace(feature) {
+  setDestination({
+    kind: "lugar", feature, clave: feature.properties.clave, position: placePosition(feature),
+    name: placeName(feature.properties), detail: placeLabel(feature.properties)
+  });
+}
+
+function chooseAddress(result) {
+  setDestination({ kind: "direccion", name: result.nombre, detail: result.detalle, position: result.posicion });
+}
+
+function choosePoint(position) {
+  setDestination({
+    kind: "punto", name: "Punto marcado en el mapa", position,
+    detail: position[1].toFixed(5) + ", " + position[0].toFixed(5)
+  });
+}
+
+function showDestination() {
+  const kinds = { lugar: "Lugar de Rovalia", direccion: "Dirección", punto: "Punto en el mapa", pausa: "Lugar de pausa" };
+  byId("destination-kind").textContent = destination ? "Destino · " + kinds[destination.kind] : "Destino";
+  byId("place-title").textContent = destination?.name || "Elige un destino";
+  byId("place-description").textContent = destination?.detail || "Busca un lugar o una dirección, o toca el mapa.";
+  byId("trip-form").hidden = !destination;
+  byId("trip-status").textContent = "";
+  byId("place-content").hidden = destination?.kind !== "lugar";
+  byId("place-detail-status").textContent = "";
+  updateTripOptions();
+  if (destination?.kind === "lugar") showPlaceDetail();
+}
+
+function updateTripOptions() {
+  const select = byId("trip-origin");
+  const previous = select.value;
+  const options = [
+    ["ubicacion", "Mi ubicación"],
+    ...(originPoint ? [["mapa", "Punto marcado en el mapa"]] : []),
+    ...presetPoints.map((point, index) => ["p" + index, point.name])
+  ];
+  select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
+  select.value = options.some(([value]) => value === previous) ? previous : "ubicacion";
+  byId("trip-profile").value = byId("trip-profile").dataset.touched ? byId("trip-profile").value : profile.routeProfile || "normal";
+}
+
+async function resolveOrigin(value) {
+  if (value === "ubicacion") return { name: "Mi ubicación", position: await geolocate() };
+  if (value === "mapa" && originPoint) return { name: "Punto marcado en el mapa", position: originPoint };
+  return presetPoints[Number(value.slice(1))] || presetPoints[0];
+}
+
+function setOriginPoint(position) {
+  originPoint = position;
+  originMarker ??= new maplibregl.Marker({ element: markerElement("map-point") });
+  originMarker.setLngLat(position).addTo(map);
+  updateTripOptions();
+  byId("trip-origin").value = "mapa";
+  byId("trip-status").textContent = "Punto de partida marcado en el mapa.";
+}
+
+function markerElement(className) {
+  const element = document.createElement("div");
+  element.className = className;
+  element.setAttribute("aria-hidden", "true");
+  return element;
+}
+
+// ---------- Guía: trayecto, posición, peligros ----------
+
+function geolocate() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Este navegador no comparte la ubicación. Elige una estación o toca el mapa."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      position => resolve([position.coords.longitude, position.coords.latitude]),
+      () => reject(new Error("No se pudo obtener tu ubicación. Elige una estación o toca el mapa.")),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  });
+}
+
+const routeLines = route => route.geojson.features.map(feature => feature.geometry.coordinates);
+
+function focusTrip() {
+  const bounds = new maplibregl.LngLatBounds(trip.origin, trip.origin);
+  for (const line of routeLines(trip)) for (const coordinate of line) bounds.extend(coordinate);
+  bounds.extend(trip.destination);
+  map.fitBounds(bounds, { padding: 60, maxZoom: 17, duration: reducedMotion.matches ? 0 : 450 });
+}
+
+/** Calcula un trayecto y abre la guía. `query` devuelve la ruta con origen y destino. */
+async function startTrip(statusId, query) {
+  tripRequest?.abort();
+  const request = new AbortController();
+  tripRequest = request;
+  for (const id of ["trip-start", "nearest-pause", "help-pause"]) byId(id).disabled = true;
+  byId(statusId).textContent = "Consultando a Rovalia.";
+  const timeout = setTimeout(() => request.abort(), 20000);
+  try {
+    const result = await query(request.signal);
+    if (tripRequest !== request) return;
+    endTrip();
+    trip = result;
+    routeHazards = [];
+    byId(statusId).textContent = "";
+    renderTrip();
+    showView("guia");
+    byId("guia").scrollIntoView({ block: "start" });
+    if (mapReady) focusTrip();
+    openCameraGuide();
+    loadRouteHazards();
+    startWatch();
+  } catch (error) {
+    if (tripRequest === request) byId(statusId).textContent = errorText(error);
+  } finally {
+    clearTimeout(timeout);
+    if (tripRequest === request) {
+      tripRequest = undefined;
+      for (const id of ["trip-start", "nearest-pause", "help-pause"]) byId(id).disabled = false;
+    }
   }
-  byId("quiet-status").textContent = quiet.length ? "" : "No hay lugares de pausa en esta zona del mapa.";
+}
+
+function renderTrip() {
+  const profileName = rovalia.PERFILES[trip.perfil] || trip.perfil;
+  byId("guide-title").textContent = "Hacia " + trip.destinationName;
+  byId("guide-summary").textContent = "Desde " + trip.originName + " · " + meters.format(trip.largo_m) + " m · " + profileName + ".";
+  const notes = [];
+  if (trip.reference && trip.perfil !== "normal") {
+    const extra = trip.largo_m - trip.reference.largo_m;
+    notes.push(extra > 20
+      ? "Es " + meters.format(extra) + " m más largo que el camino directo (línea gris), para evitar tramos difíciles con este perfil."
+      : "Coincide casi con el camino directo.");
+  }
+  if (trip.tramos_desconocidos) notes.push(trip.tramos_desconocidos + " tramos sin datos de accesibilidad: confírmalos en terreno.");
+  if (trip.ruido_medio != null) {
+    notes.push("Ruido estimado del trayecto: " + (trip.ruido_medio < .35 ? "bajo" : trip.ruido_medio < .6 ? "medio" : "alto") + ".");
+  }
+  notes.push("Ruido y aglomeración son estimaciones, no mediciones en vivo.");
+  byId("guide-coverage").textContent = notes.join(" ");
+  renderSafepoints(byId("guide-safepoints"), trip.safepoints);
+  renderRouteHazards();
+  byId("guide-finish").textContent = "Terminar recorrido";
+  byId("guide-status").textContent = "";
+  updateMapMode();
+}
+
+async function loadRouteHazards() {
+  if (!trip) return;
+  const current = trip;
+  const lines = routeLines(trip);
+  const points = [trip.origin, trip.destination, ...lines.flat()];
+  const lons = points.map(point => point[0]);
+  const lats = points.map(point => point[1]);
+  const box = cajaParaCapas({
+    oeste: Math.min(...lons) - .001, este: Math.max(...lons) + .001,
+    sur: Math.min(...lats) - .001, norte: Math.max(...lats) + .001
+  }, .09);
+  try {
+    const result = await rovalia.peligros(box);
+    if (trip !== current) return;
+    routeHazards = result.features.filter(feature =>
+      distanciaARuta(feature.geometry.coordinates, lines.length ? lines : [[trip.origin, trip.destination]]) <= HAZARD_ROUTE_M);
+  } catch {
+    if (trip !== current) return;
+    byId("guide-hazards").replaceChildren(listItem("No se pudieron cargar los avisos de peligro."));
+    return;
+  }
+  updateGuideHazards();
+  updateProgress();
+  loadHazards();
+}
+
+function listItem(text) {
+  const item = document.createElement("li");
+  item.textContent = text;
+  return item;
+}
+
+function renderRouteHazards() {
+  const list = byId("guide-hazards");
+  list.replaceChildren(...routeHazards.map(feature => {
+    const item = listItem(describirPeligro(feature.properties));
+    if (lastPosition) item.append(" · a unos " + meters.format(roundMeters(distanciaMetros(lastPosition, feature.geometry.coordinates))) + " m");
+    return item;
+  }));
+  if (!routeHazards.length) list.append(listItem("Nadie ha avisado peligros junto a este camino en los últimos días."));
+}
+
+function updateGuideHazards() {
+  renderRouteHazards();
+  sendHazardsToGuide();
+}
+
+// La posición en Cerca sirve para el mapa, la distancia a los peligros y marcar avisos; las indicaciones
+// habladas las da la guía por cámara (src/guia/viaje.ts), que sigue su propia posición y la brújula.
+function startWatch() {
+  if (!navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition(onPosition, () => undefined,
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+
+// ---------- Guía por cámara incrustada, con el trayecto ----------
+
+const guideHazards = () => routeHazards.map(feature => ({
+  id: feature.properties.id, punto: feature.geometry.coordinates,
+  texto: describirPeligro({ tipo: feature.properties.tipo, descripcion: feature.properties.descripcion })
+}));
+
+function saveTripForGuide() {
+  if (!trip) return;
+  try {
+    sessionStorage.setItem(CLAVE_VIAJE, JSON.stringify({
+      destino: trip.destinationName, puntoDestino: trip.destination, origen: trip.origin, tramos: routeLines(trip),
+      peligros: guideHazards(), largo_m: trip.largo_m
+    }));
+  } catch {
+    // Sin sessionStorage la guía por cámara abre sin trayecto: sigue describiendo lo que ve.
+  }
+}
+
+function openCameraGuide() {
+  saveTripForGuide();
+  const frame = byId("guide-frame");
+  frame.style.height = "";
+  frame.src = "guia.html?viaje=" + Date.now();
+  byId("camera-guide").hidden = false;
+}
+
+function closeCameraGuide() {
+  const frame = byId("guide-frame");
+  // Descargar la página apaga la cámara, el GPS y la voz de la guía.
+  frame.removeAttribute("src");
+  frame.src = "about:blank";
+  byId("camera-guide").hidden = true;
+  try {
+    sessionStorage.removeItem(CLAVE_VIAJE);
+  } catch {
+    // Nada que borrar.
+  }
+}
+
+function sendHazardsToGuide() {
+  saveTripForGuide();
+  byId("guide-frame").contentWindow?.postMessage({ tipo: "cerca-peligros", peligros: guideHazards() }, location.origin);
+}
+
+function bindCameraGuide() {
+  window.addEventListener("message", event => {
+    const frame = byId("guide-frame");
+    if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+    const message = event.data;
+    if (message?.tipo === "cerca-guia-alto" && Number.isFinite(message.alto)) {
+      frame.style.height = Math.min(Math.max(message.alto, 320), 2400) + "px";
+    } else if (message?.tipo === "cerca-guia-llegada") {
+      byId("guide-finish").textContent = "Terminar y valorar el camino";
+    } else if (message?.tipo === "cerca-guia-terminar") {
+      finishTrip();
+    }
+  });
+}
+
+function stopWatch() {
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = undefined;
+}
+
+function onPosition(event) {
+  if (!trip) return;
+  lastPosition = [event.coords.longitude, event.coords.latitude];
+  if (mapReady) {
+    map.getSource("me").setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: lastPosition } }] });
+  }
+  updateProgress();
+}
+
+/** Describe el avance: distancia a la llegada, si te alejaste del trayecto y los peligros que tienes cerca. */
+function updateProgress() {
+  if (!trip || !lastPosition) return;
+  const toEnd = distanciaMetros(lastPosition, trip.destination);
+  const lines = routeLines(trip);
+  const offRoute = lines.length ? distanciaARuta(lastPosition, lines) : 0;
+  if (toEnd <= ARRIVAL_M && !trip.arrived) {
+    trip.arrived = true;
+    byId("guide-finish").textContent = "Terminar y valorar el camino";
+  }
+  byId("map-note").textContent = offRoute > OFF_ROUTE_M
+    ? "Estás a unos " + meters.format(roundMeters(offRoute)) + " m del trayecto marcado"
+    : "Tu trayecto · faltan unos " + meters.format(roundMeters(toEnd)) + " m en línea recta · naranja: peligros avisados";
+  renderRouteHazards();
+}
+
+function endTrip() {
+  stopWatch();
+  closeCameraGuide();
+  trip = undefined;
+  routeHazards = [];
+  lastPosition = undefined;
+  closeHazardForm();
+  if (mapReady) {
+    map.getSource("me").setData({ type: "FeatureCollection", features: [] });
+    loadHazards();
+  }
+  updateMapMode();
+}
+
+function finishTrip() {
+  if (!trip) return;
+  lastSurveyTrip = { ...trip, destinationInfo: destination };
+  endTrip();
+  if (canSpeak) window.speechSynthesis.cancel();
+  const profileName = rovalia.PERFILES[lastSurveyTrip.perfil] || lastSurveyTrip.perfil;
+  byId("survey-trip").textContent = lastSurveyTrip.originName + " → " + lastSurveyTrip.destinationName
+    + " · " + meters.format(lastSurveyTrip.largo_m) + " m · " + profileName + ".";
+  byId("survey").reset();
+  byId("survey").hidden = false;
+  byId("survey-next").hidden = true;
+  byId("survey-status").textContent = "";
+  showView("encuesta");
+  byId("encuesta").scrollIntoView({ block: "start" });
+}
+
+function runNearestPause(statusId) {
+  return startTrip(statusId, async signal => {
+    let origin;
+    try {
+      origin = { name: "Mi ubicación", position: lastPosition || await geolocate() };
+    } catch {
+      origin = { name: "Centro del mapa", position: currentCenter() };
+    }
+    const { safepoint, ruta } = await rovalia.safepointCercano(origin.position, signal);
+    const name = safepoint.nombre || typeNames[safepoint.tipo] || "Lugar de pausa";
+    destination = { kind: "pausa", name, position: [safepoint.lon, safepoint.lat], detail: typeNames[safepoint.tipo] || "Lugar de pausa" };
+    selectedPlace = undefined;
+    updatePlaceButtons();
+    return {
+      ...ruta, safepoints: [safepoint, ...ruta.safepoints.filter(place => place.id !== safepoint.id)],
+      origin: origin.position, destination: destination.position, originName: origin.name, destinationName: name
+    };
+  });
+}
+
+function openHazardForm() {
+  byId("hazard-form").hidden = false;
+  byId("hazard-open").setAttribute("aria-expanded", "true");
+  byId("hazard-status").textContent = "";
+  byId("hazard-where").textContent = lastPosition
+    ? "Se marca donde estás ahora. Si el peligro está en otro punto, tócalo en el mapa."
+    : "Toca el mapa en el lugar del peligro. Si no lo marcas, Cerca intentará usar tu ubicación.";
+  updateMapMode();
+  byId("hazard-form").querySelector("input").focus();
+}
+
+function closeHazardForm() {
+  byId("hazard-form").hidden = true;
+  byId("hazard-open").setAttribute("aria-expanded", "false");
+  hazardPoint = undefined;
+  hazardMarker?.remove();
+}
+
+function setHazardPoint(position) {
+  hazardPoint = position;
+  hazardMarker ??= new maplibregl.Marker({ element: markerElement("map-point hazard-point") });
+  hazardMarker.setLngLat(position).addTo(map);
+  byId("hazard-where").textContent = "Peligro marcado en el mapa. Puedes tocar otro punto para corregirlo.";
+}
+
+function bindTrip() {
+  const profileSelect = byId("trip-profile");
+  profileSelect.replaceChildren(...Object.entries(rovalia.PERFILES).map(([value, text]) => new Option(text, value)));
+  profileSelect.addEventListener("change", () => { profileSelect.dataset.touched = "1"; });
+  byId("trip-form").addEventListener("submit", event => {
+    event.preventDefault();
+    if (!destination) return;
+    const profileValue = profileSelect.value;
+    const target = destination;
+    startTrip("trip-status", async signal => {
+      const origin = await resolveOrigin(byId("trip-origin").value);
+      if (distanciaMetros(origin.position, target.position) < ARRIVAL_M) throw new Error("Ya estás en el destino o muy cerca de él.");
+      const [result, reference] = await Promise.all([
+        rovalia.ruta(origin.position, target.position, profileValue, signal),
+        profileValue === "normal" ? null : rovalia.ruta(origin.position, target.position, "normal", signal).catch(() => null)
+      ]);
+      return {
+        ...result, reference, origin: origin.position, destination: target.position,
+        originName: origin.name, destinationName: target.name
+      };
+    });
+  });
+  byId("nearest-pause").addEventListener("click", () => runNearestPause("guide-status"));
+  byId("help-pause").addEventListener("click", () => {
+    byId("help-dialog").close();
+    if (!profileCompleted) return;
+    showView(trip ? "guia" : "mapa");
+    runNearestPause(trip ? "guide-status" : "place-status");
+  });
+  byId("guide-finish").addEventListener("click", finishTrip);
+  byId("hazard-open").addEventListener("click", () => {
+    if (byId("hazard-form").hidden) openHazardForm();
+    else closeHazardForm();
+  });
+  byId("hazard-cancel").addEventListener("click", () => {
+    closeHazardForm();
+    byId("hazard-open").focus();
+  });
+  byId("hazard-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const type = form.get("tipo");
+    if (!type) {
+      byId("hazard-status").textContent = mensajeDeError("peligro_invalido");
+      return;
+    }
+    byId("hazard-submit").disabled = true;
+    byId("hazard-status").textContent = "Enviando el aviso.";
+    try {
+      const position = hazardPoint || lastPosition || await geolocate().catch(() => {
+        throw new Error("No se pudo obtener tu ubicación. Toca el mapa en el lugar del peligro y vuelve a enviar.");
+      });
+      await rovalia.avisarPeligro(position, type, String(form.get("descripcion") || ""));
+      formElement.reset();
+      byId("hazard-status").textContent = "";
+      closeHazardForm();
+      byId("guide-status").textContent = "Aviso enviado. Gracias: otras personas lo verán en el mapa.";
+      byId("hazard-open").focus();
+      loadRouteHazards();
+    } catch (error) {
+      byId("hazard-status").textContent = errorText(error);
+    } finally {
+      byId("hazard-submit").disabled = false;
+    }
+  });
+}
+
+function bindSurvey() {
+  byId("survey").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!lastSurveyTrip) return;
+    const form = new FormData(event.currentTarget);
+    const noise = Number(form.get("ruido"));
+    const survey = {
+      perfil: lastSurveyTrip.perfil, origen: lastSurveyTrip.origin, destino: lastSurveyTrip.destination,
+      destino_clave: lastSurveyTrip.destinationInfo?.clave || null, largo_m: lastSurveyTrip.largo_m,
+      llego: form.get("llego"), valoracion: Number(form.get("valoracion")), accesible: form.get("accesible") || null,
+      ruido: noise >= 1 && noise <= 3 ? noise : null, comentario: String(form.get("comentario") || "").trim() || null
+    };
+    if (!survey.llego || !survey.valoracion) {
+      byId("survey-status").textContent = "Responde si llegaste y qué nota le das al trayecto.";
+      return;
+    }
+    byId("survey-submit").disabled = true;
+    byId("survey-status").textContent = "Guardando tu valoración.";
+    try {
+      await rovalia.valorarTrayecto(survey);
+      byId("survey").hidden = true;
+      byId("survey-next").hidden = false;
+      const info = lastSurveyTrip.destinationInfo;
+      byId("survey-rate-place").hidden = !(info?.kind === "lugar" && !unrated.has(info.feature.properties.tipo));
+      byId("survey-trip").textContent = "Gracias. Tu valoración quedó guardada y ayuda a mejorar los trayectos de Rovalia.";
+      byId("survey-status").textContent = "";
+      byId("survey-next").querySelector("button:not([hidden])").focus();
+    } catch (error) {
+      byId("survey-status").textContent = errorText(error);
+    } finally {
+      byId("survey-submit").disabled = false;
+    }
+  });
+  byId("survey-skip").addEventListener("click", () => {
+    lastSurveyTrip = undefined;
+    showView("mapa");
+  });
+  byId("survey-rate-place").addEventListener("click", () => {
+    destination = lastSurveyTrip.destinationInfo;
+    selectedPlace = destination.feature;
+    showView("lugar");
+    byId("rate-panel").open = true;
+    byId("rate-panel").scrollIntoView({ block: "start" });
+  });
 }
 
 // ---------- Ficha del lugar (lugar, etiquetas, calificaciones, estado de Metro) ----------
@@ -667,7 +1277,6 @@ async function showPlaceDetail() {
   placeRequest?.abort();
   const feature = selectedPlace;
   byId("place-content").hidden = !feature;
-  byId("place-empty").hidden = Boolean(feature);
   if (!feature) {
     byId("place-title").textContent = "Elige un lugar";
     return;
@@ -731,7 +1340,8 @@ function bindRating() {
   byId("rate").addEventListener("submit", async event => {
     event.preventDefault();
     if (!selectedPlace) return;
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const answer = name => form.get(name) || null;
     const noise = Number(form.get("ruido"));
     const rating = {
@@ -749,7 +1359,7 @@ function bindRating() {
     byId("rate-status").textContent = "Guardando tu calificación.";
     try {
       await rovalia.calificar(selectedPlace.properties.clave, rating);
-      event.currentTarget.reset();
+      formElement.reset();
       byId("rate-panel").open = false;
       byId("rate-status").textContent = "";
       await showPlaceDetail();
@@ -760,55 +1370,6 @@ function bindRating() {
       byId("rate-submit").disabled = false;
     }
   });
-}
-
-// ---------- Trayectos (ruta) y pausa más cercana (safepoint_cercano) ----------
-
-function geolocate() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Este navegador no comparte la ubicación. Elige un punto de la lista o del mapa."));
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      position => resolve([position.coords.longitude, position.coords.latitude]),
-      () => reject(new Error("No se pudo obtener tu ubicación. Elige un punto de la lista o del mapa.")),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
-  });
-}
-
-function updateRouteOptions() {
-  for (const id of ["backend-origin", "backend-destination"]) {
-    const select = byId(id);
-    const previous = select.value;
-    const options = [
-      ["ubicacion", "Mi ubicación"],
-      ...(selectedPlace ? [["lugar", "Lugar elegido · " + placeName(selectedPlace.properties)]] : []),
-      ...(mapPoint ? [["mapa", "Punto marcado en el mapa"]] : []),
-      ...presetPoints.map((point, index) => ["p" + index, point.name])
-    ];
-    select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
-    const fallback = id === "backend-origin" ? "p0" : selectedPlace ? "lugar" : "p6";
-    select.value = options.some(([value]) => value === previous) ? previous : fallback;
-  }
-}
-
-async function resolvePoint(value) {
-  if (value === "ubicacion") return { name: "Mi ubicación", position: await geolocate() };
-  if (value === "lugar" && selectedPlace) return { name: placeName(selectedPlace.properties), position: placePosition(selectedPlace) };
-  if (value === "mapa" && mapPoint) return { name: "Punto marcado en el mapa", position: mapPoint };
-  return presetPoints[Number(value.slice(1))] || presetPoints[0];
-}
-
-function focusBackendRoute() {
-  const bounds = new maplibregl.LngLatBounds();
-  for (const feature of backendRoute.geojson.features) {
-    for (const coordinate of feature.geometry.coordinates) bounds.extend(coordinate);
-  }
-  bounds.extend(backendRoute.origin);
-  bounds.extend(backendRoute.destination);
-  map.fitBounds(bounds, { padding: 60, maxZoom: 17, duration: reducedMotion.matches ? 0 : 450 });
 }
 
 function renderSafepoints(list, safepoints) {
@@ -833,268 +1394,6 @@ function renderSafepoints(list, safepoints) {
     item.textContent = "Rovalia no encontró lugares de pausa junto a este trayecto.";
     list.append(item);
   }
-}
-
-function renderBackendRoute(result) {
-  const profileName = rovalia.PERFILES[result.perfil] || result.perfil;
-  byId("backend-route-summary").textContent = result.originName + " → " + result.destinationName
-    + " · " + meters.format(result.largo_m) + " m · " + profileName + ".";
-  const notes = [];
-  if (result.reference && result.perfil !== "normal") {
-    const extra = result.largo_m - result.reference.largo_m;
-    notes.push(extra > 20
-      ? "Es " + meters.format(extra) + " m más largo que el camino directo (línea gris), para evitar tramos difíciles con este perfil."
-      : "Coincide casi con el camino directo.");
-  }
-  if (result.tramos_desconocidos) notes.push(result.tramos_desconocidos + " tramos sin datos de accesibilidad: confírmalos en terreno.");
-  if (result.ruido_medio != null) {
-    notes.push("Ruido estimado del trayecto: " + (result.ruido_medio < .35 ? "bajo" : result.ruido_medio < .6 ? "medio" : "alto") + ".");
-  }
-  notes.push("Ruido y aglomeración son estimaciones, no mediciones en vivo.");
-  byId("backend-route-coverage").textContent = notes.join(" ");
-  renderSafepoints(byId("backend-safepoints"), result.safepoints);
-  byId("backend-route-result").hidden = false;
-}
-
-function clearBackendRoute() {
-  backendRequest?.abort();
-  backendRequest = undefined;
-  backendRoute = undefined;
-  byId("backend-submit").disabled = false;
-  byId("nearest-pause").disabled = false;
-  byId("backend-route-result").hidden = true;
-  byId("backend-route-status").textContent = "";
-  updateMapMode();
-}
-
-/** Corre una consulta de trayecto con tiempo máximo y muestra el resultado en Trayectos. */
-async function runRouteRequest(statusId, query) {
-  routeVisible = false;
-  clearBackendRoute();
-  const request = new AbortController();
-  backendRequest = request;
-  byId("backend-submit").disabled = true;
-  byId("nearest-pause").disabled = true;
-  byId(statusId).textContent = "Consultando a Rovalia.";
-  const timeout = setTimeout(() => request.abort(), 20000);
-  try {
-    const result = await query(request.signal);
-    if (backendRequest !== request) return;
-    backendRoute = result;
-    if (currentView !== "rutas") showView("rutas");
-    renderBackendRoute(result);
-    byId("backend-route-status").textContent = "Trayecto calculado por Rovalia.";
-    if (statusId !== "backend-route-status") byId(statusId).textContent = "";
-    updateMapMode();
-    if (mapReady) focusBackendRoute();
-  } catch (error) {
-    if (backendRequest !== request) return;
-    byId(statusId).textContent = error instanceof ErrorRovalia ? error.message : error.message || mensajeDeError("otro");
-  } finally {
-    clearTimeout(timeout);
-    if (backendRequest === request) {
-      backendRequest = undefined;
-      byId("backend-submit").disabled = false;
-      byId("nearest-pause").disabled = false;
-    }
-  }
-}
-
-function bindBackendRoutes() {
-  const profileSelect = byId("backend-profile");
-  profileSelect.replaceChildren(...Object.entries(rovalia.PERFILES).map(([value, text]) => new Option(text, value)));
-  profileSelect.value = "silla";
-  updateRouteOptions();
-  for (const id of ["backend-origin", "backend-destination", "backend-profile"]) {
-    byId(id).addEventListener("change", clearBackendRoute);
-  }
-  byId("place-backend-route").addEventListener("click", () => {
-    routeVisible = false;
-    clearBackendRoute();
-    showView("rutas");
-    byId("backend-destination").value = "lugar";
-    byId("rutas").scrollIntoView({ block: "start" });
-  });
-  byId("backend-route-form").addEventListener("submit", event => {
-    event.preventDefault();
-    const profileValue = profileSelect.value;
-    runRouteRequest("backend-route-status", async signal => {
-      const [origin, destination] = await Promise.all([
-        resolvePoint(byId("backend-origin").value),
-        resolvePoint(byId("backend-destination").value)
-      ]);
-      if (origin.position.join() === destination.position.join()) throw new Error("Elige un origen y un destino distintos.");
-      const [result, reference] = await Promise.all([
-        rovalia.ruta(origin.position, destination.position, profileValue, signal),
-        profileValue === "normal" ? null : rovalia.ruta(origin.position, destination.position, "normal", signal).catch(() => null)
-      ]);
-      return {
-        ...result, reference, origin: origin.position, destination: destination.position,
-        originName: origin.name, destinationName: destination.name
-      };
-    });
-  });
-  byId("nearest-pause").addEventListener("click", () => {
-    runRouteRequest("nearest-pause-status", async signal => {
-      let origin;
-      try {
-        origin = { name: "Mi ubicación", position: await geolocate() };
-      } catch {
-        origin = mapPoint
-          ? { name: "Punto marcado en el mapa", position: mapPoint }
-          : { name: "Centro del mapa", position: currentCenter() };
-      }
-      const { safepoint, ruta } = await rovalia.safepointCercano(origin.position, signal);
-      return {
-        ...ruta, safepoints: [safepoint, ...ruta.safepoints.filter(place => place.id !== safepoint.id)],
-        origin: origin.position, destination: [safepoint.lon, safepoint.lat],
-        originName: origin.name, destinationName: safepoint.nombre || typeNames[safepoint.tipo] || "Lugar de pausa"
-      };
-    });
-  });
-}
-
-function setMapPoint(position) {
-  mapPoint = position;
-  if (!mapPointMarker) {
-    const element = document.createElement("div");
-    element.className = "map-point";
-    element.setAttribute("aria-hidden", "true");
-    mapPointMarker = new maplibregl.Marker({ element });
-  }
-  mapPointMarker.setLngLat(position).addTo(map);
-  updateRouteOptions();
-  byId("backend-route-status").textContent = "Punto marcado. Elígelo como origen o destino.";
-}
-
-// ---------- Mapa ----------
-
-function updateRoute() {
-  const place = samplePlaces[sampleSelected];
-
-  byId("route").textContent = "Metro Bellas Artes → " + place.name + ".";
-  byId("route-steps").textContent = place.steps;
-  byId("draw").setAttribute("aria-pressed", routeVisible);
-  byId("draw").textContent = routeVisible ? "Ocultar recorrido" : "Trazar recorrido";
-  if (!mapReady) return;
-  const sharedPath = guardianJourney && samplePlaces[guardianJourney.place].path;
-  const path = currentView === "tutores" ? sharedPath : routeVisible && currentView !== "red" ? place.path : null;
-  const features = path ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: path } }] : [];
-  if (currentView === "tutores" && sharedPath) {
-    features.push({
-      type: "Feature",
-      properties: {},
-      geometry: { type: "Point", coordinates: sharedPath[guardianJourney.step] }
-    });
-  }
-  map.getSource("route").setData({ type: "FeatureCollection", features });
-}
-
-function updateMapMode() {
-  const network = currentView === "red";
-  const tracking = currentView === "tutores";
-  const liveRoute = currentView === "rutas" && backendRoute;
-  byId("map-note").textContent = liveRoute
-    ? "Trayecto de Rovalia · verde: lugares de pausa · gris: camino directo"
-    : tracking ? "Seguimiento simulado · sin ubicación en vivo"
-    : network ? "Sectores de voluntariado · demostración"
-    : currentView === "rutas" ? "Toca el mapa para marcar un punto de origen o destino"
-    : "Providencia y Las Condes · verde: posibles pausas · granate: acceso informado";
-  byId("map").setAttribute("aria-label", tracking ? "Mapa del trayecto compartido de prueba" : network ? "Mapa de voluntariado de ejemplo" : "Mapa de Santiago");
-  updateRoutePreview();
-  if (!mapReady) return;
-  volunteerMarkers.forEach(marker => { marker.getElement().hidden = !network; });
-  const showPlaces = !network && !tracking ? "visible" : "none";
-  for (const layer of ["places-dots", "selected-place"]) map.setLayoutProperty(layer, "visibility", showPlaces);
-  if (mapPointMarker) mapPointMarker.getElement().hidden = currentView !== "rutas";
-  updateRoute();
-  const features = liveRoute ? [
-    ...(backendRoute.reference?.geojson.features || []).map(feature => ({ ...feature, properties: { reference: true } })),
-    ...backendRoute.geojson.features.map(feature => ({ ...feature, properties: { reference: false } })),
-    ...backendRoute.safepoints.map(place => ({ type: "Feature", properties: { kind: "pause" }, geometry: { type: "Point", coordinates: [place.lon, place.lat] } })),
-    { type: "Feature", properties: { kind: "end", label: "A" }, geometry: { type: "Point", coordinates: backendRoute.origin } },
-    { type: "Feature", properties: { kind: "end", label: "B" }, geometry: { type: "Point", coordinates: backendRoute.destination } }
-  ] : [];
-  map.getSource("backend-route").setData({ type: "FeatureCollection", features });
-}
-
-function updateRoutePreview() {
-  const unavailable = !mapReady || mapBaseFailed;
-  const hasPreview = unavailable && currentView === "rutas" && backendRoute
-    && drawRoutePreview(byId("route-preview-canvas"), backendRoute);
-  if (hasPreview) {
-    byId("route-preview-canvas").setAttribute("aria-label", "Ruta desde " + backendRoute.originName + " hasta " + backendRoute.destinationName);
-    byId("route-preview-caption").textContent = "Trayecto de Rovalia sin mapa base. A: " + backendRoute.originName
-      + " · B: " + backendRoute.destinationName + " · Puntos verdes: lugares de pausa.";
-  }
-  let hasPlaces = false;
-  if (unavailable && ["mapa", "pausas", "lugar"].includes(currentView)) {
-    const shown = currentView === "lugar" ? listedPlaces.filter(feature => feature === selectedPlace) : listedPlaces;
-    const points = shown.map(feature => ({
-      position: placePosition(feature),
-      number: listedPlaces.indexOf(feature) + 1,
-      access: !feature.properties.es_safepoint
-    }));
-    hasPlaces = drawPlacesPreview(byId("places-preview-canvas"), points);
-  }
-  byId("route-preview").hidden = !hasPreview;
-  byId("places-preview").hidden = !hasPlaces;
-  byId("map-message").hidden = Boolean(hasPreview || hasPlaces);
-  byId("fallback").hidden = !unavailable;
-}
-
-function markMapUnavailable() {
-  mapBaseFailed = true;
-  byId("map-message").textContent = "No se pudo cargar la cartografía de Santiago.";
-  updateRoutePreview();
-}
-
-function focusMapMode() {
-  if (currentView === "tutores" && guardianJourney) {
-    const bounds = new maplibregl.LngLatBounds();
-    samplePlaces[guardianJourney.place].path.forEach(point => bounds.extend(point));
-    map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 0 });
-  } else if (currentView === "red") {
-    const bounds = new maplibregl.LngLatBounds();
-    volunteers.forEach(volunteer => bounds.extend(volunteer.position));
-    map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 0 });
-  } else {
-    map.jumpTo({ center: selectedPlace ? placePosition(selectedPlace) : mapCenter, zoom: 15.1 });
-  }
-}
-
-function updateVolunteerSelection() {
-  const person = volunteers[selectedVolunteer];
-  byId("volunteer-selection").textContent = person.name + " · " + person.area + ". " + person.support;
-  for (const button of document.querySelectorAll("[data-volunteer]")) {
-    button.setAttribute("aria-pressed", Number(button.dataset.volunteer) === selectedVolunteer);
-  }
-}
-
-function selectVolunteer(index) {
-  selectedVolunteer = index;
-  updateVolunteerSelection();
-  if (mapReady) {
-    map.easeTo({ center: volunteers[index].position, duration: reducedMotion.matches ? 0 : 350 });
-  }
-}
-
-function renderVolunteerList() {
-  volunteers.forEach((volunteer, index) => {
-    const entry = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.volunteer = index;
-    const name = document.createElement("strong");
-    name.textContent = volunteer.name;
-    const area = document.createElement("small");
-    area.textContent = volunteer.area + " · Disponible de ejemplo";
-    button.append(name, area);
-    button.addEventListener("click", () => selectVolunteer(index));
-    entry.append(button);
-    byId("volunteer-list").append(entry);
-  });
-  updateVolunteerSelection();
 }
 
 function updateGuardianFields(form) {
@@ -1207,6 +1506,118 @@ function placeColor() {
     "#59646b"];
 }
 
+// ---------- Mapa ----------
+
+/** Trayecto de muestra compartido con el tutor (solo en la vista del tutor). */
+function updateRoute() {
+  if (!mapReady) return;
+  const sharedPath = currentView === "tutores" && guardianJourney && samplePlaces[guardianJourney.place].path;
+  const features = sharedPath ? [
+    { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: sharedPath } },
+    { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: sharedPath[guardianJourney.step] } }
+  ] : [];
+  map.getSource("route").setData({ type: "FeatureCollection", features });
+}
+
+function updateMapMode() {
+  const tracking = currentView === "tutores";
+  const guiding = currentView === "guia" && trip;
+  byId("map-note").textContent = guiding
+    ? byId("hazard-form").hidden
+      ? "Tu trayecto · verde: lugares de pausa · naranja: peligros avisados · gris: camino directo"
+      : "Toca el mapa en el lugar del peligro"
+    : tracking ? "Seguimiento simulado · sin ubicación en vivo"
+    : currentView === "lugar" ? "Toca el mapa para marcar desde dónde sales"
+    : "Providencia y Las Condes · verde: lugares de pausa · granate: acceso informado · naranja: peligros";
+  byId("map").setAttribute("aria-label", tracking ? "Mapa del trayecto compartido de prueba" : "Mapa de Santiago");
+  updateRoutePreview();
+  if (!mapReady) return;
+  const showPlaces = !tracking && !guiding ? "visible" : "none";
+  for (const layer of ["places-dots", "selected-place"]) map.setLayoutProperty(layer, "visibility", showPlaces);
+  map.setLayoutProperty("hazards-dots", "visibility", tracking ? "none" : "visible");
+  if (originMarker) originMarker.getElement().hidden = currentView !== "lugar";
+  updateRoute();
+  const features = guiding ? [
+    ...(trip.reference?.geojson.features || []).map(feature => ({ ...feature, properties: { reference: true } })),
+    ...trip.geojson.features.map(feature => ({ ...feature, properties: { reference: false } })),
+    ...trip.safepoints.map(place => ({ type: "Feature", properties: { kind: "pause" }, geometry: { type: "Point", coordinates: [place.lon, place.lat] } })),
+    { type: "Feature", properties: { kind: "end", label: "A" }, geometry: { type: "Point", coordinates: trip.origin } },
+    { type: "Feature", properties: { kind: "end", label: "B" }, geometry: { type: "Point", coordinates: trip.destination } }
+  ] : [];
+  map.getSource("backend-route").setData({ type: "FeatureCollection", features });
+}
+
+function updateRoutePreview() {
+  const unavailable = !mapReady || mapBaseFailed;
+  const hasPreview = unavailable && currentView === "guia" && trip && drawRoutePreview(byId("route-preview-canvas"), trip);
+  if (hasPreview) {
+    byId("route-preview-canvas").setAttribute("aria-label", "Ruta desde " + trip.originName + " hasta " + trip.destinationName);
+    byId("route-preview-caption").textContent = "Trayecto de Rovalia sin mapa base. A: " + trip.originName
+      + " · B: " + trip.destinationName + " · Puntos verdes: lugares de pausa.";
+  }
+  let hasPlaces = false;
+  if (unavailable && ["mapa", "lugar"].includes(currentView)) {
+    const shown = currentView === "lugar" ? listedPlaces.filter(feature => feature === selectedPlace) : listedPlaces;
+    const points = shown.map(feature => ({
+      position: placePosition(feature),
+      number: listedPlaces.indexOf(feature) + 1,
+      access: !feature.properties.es_safepoint
+    }));
+    hasPlaces = drawPlacesPreview(byId("places-preview-canvas"), points);
+  }
+  byId("route-preview").hidden = !hasPreview;
+  byId("places-preview").hidden = !hasPlaces;
+  byId("map-message").hidden = Boolean(hasPreview || hasPlaces);
+  byId("fallback").hidden = !unavailable;
+}
+
+function markMapUnavailable() {
+  mapBaseFailed = true;
+  byId("map-message").textContent = "No se pudo cargar la cartografía de Santiago.";
+  updateRoutePreview();
+}
+
+function focusMapMode() {
+  if (currentView === "tutores" && guardianJourney) {
+    const bounds = new maplibregl.LngLatBounds();
+    samplePlaces[guardianJourney.place].path.forEach(point => bounds.extend(point));
+    map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 0 });
+  } else if (currentView === "guia" && trip) {
+    focusTrip();
+  } else {
+    map.jumpTo({ center: destination ? destination.position : mapCenter, zoom: 15.1 });
+  }
+}
+
+function hazardPopup(feature, lngLat) {
+  const props = feature.properties;
+  const content = document.createElement("div");
+  content.className = "hazard-popup";
+  const text = document.createElement("p");
+  text.textContent = describirPeligro(props);
+  content.append(text);
+  if (props.propio === true || props.propio === "true") {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Ya no está: quitar mi aviso";
+    remove.addEventListener("click", async () => {
+      remove.disabled = true;
+      try {
+        await rovalia.quitarPeligro(Number(props.id));
+        popup.remove();
+        routeHazards = routeHazards.filter(hazard => hazard.properties.id !== Number(props.id));
+        updateGuideHazards();
+        loadHazards();
+      } catch (error) {
+        text.textContent = errorText(error);
+        remove.disabled = false;
+      }
+    });
+    content.append(remove);
+  }
+  const popup = new maplibregl.Popup({ closeButton: true, maxWidth: "260px" }).setLngLat(lngLat).setDOMContent(content).addTo(map);
+}
+
 function initMap() {
   try {
     map = new maplibregl.Map({
@@ -1223,7 +1634,7 @@ function initMap() {
     });
     map.on("load", () => {
       const empty = { type: "FeatureCollection", features: [] };
-      for (const source of ["route", "backend-route", "places", "selected-place", "barriers"]) {
+      for (const source of ["route", "backend-route", "places", "selected-place", "barriers", "hazards", "me"]) {
         map.addSource(source, { type: "geojson", data: empty });
       }
       map.addLayer({
@@ -1292,113 +1703,80 @@ function initMap() {
           "circle-stroke-color": "#fffaf0", "circle-stroke-width": 2
         }
       });
-      map.on("click", "places-dots", event => {
-        if (currentView === "rutas") return;
-        const clave = event.features[0]?.properties.clave;
-        const feature = placesInView.find(item => item.properties.clave === clave);
-        if (feature) choosePlace(feature, "lugar");
+      map.addLayer({
+        id: "hazards-dots", type: "circle", source: "hazards",
+        paint: { "circle-radius": 8, "circle-color": hazardColor, "circle-stroke-color": "#1f1a14", "circle-stroke-width": 2 }
+      });
+      map.addLayer({
+        id: "me-halo", type: "circle", source: "me",
+        paint: { "circle-radius": 16, "circle-color": "#146283", "circle-opacity": .18 }
+      });
+      map.addLayer({
+        id: "me-dot", type: "circle", source: "me",
+        paint: { "circle-radius": 7, "circle-color": "#146283", "circle-stroke-color": "#ffffff", "circle-stroke-width": 3 }
       });
       map.on("click", event => {
-        if (currentView === "rutas") setMapPoint([event.lngLat.lng, event.lngLat.lat]);
+        const [hazard] = map.queryRenderedFeatures(event.point, { layers: ["hazards-dots"] });
+        if (currentView === "guia" && !byId("hazard-form").hidden) {
+          setHazardPoint([event.lngLat.lng, event.lngLat.lat]);
+          return;
+        }
+        if (hazard) {
+          hazardPopup(hazard, event.lngLat);
+          return;
+        }
+        if (currentView === "lugar") {
+          setOriginPoint([event.lngLat.lng, event.lngLat.lat]);
+          return;
+        }
+        if (currentView !== "mapa") return;
+        const [dot] = map.queryRenderedFeatures(event.point, { layers: ["places-dots"] });
+        const feature = dot && placesInView.find(item => item.properties.clave === dot.properties.clave);
+        if (feature) choosePlace(feature);
+        else choosePoint([event.lngLat.lng, event.lngLat.lat]);
       });
-      map.on("mouseenter", "places-dots", () => { map.getCanvas().style.cursor = "pointer"; });
-      map.on("mouseleave", "places-dots", () => { map.getCanvas().style.cursor = ""; });
+      for (const layer of ["places-dots", "hazards-dots"]) {
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
+      }
       let moveTimer;
       map.on("moveend", () => {
         clearTimeout(moveTimer);
         moveTimer = setTimeout(() => {
-          if (!["mapa", "pausas", "lugar", "rutas"].includes(currentView)) return;
+          if (!mapViews.has(currentView)) return;
           loadPlaces();
           loadBarriers();
+          loadHazards();
         }, 350);
-      });
-      volunteers.forEach((volunteer, index) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "marker volunteer-marker";
-        button.dataset.volunteer = index;
-        button.textContent = volunteer.name[0];
-        button.setAttribute("aria-label", volunteer.name + ", voluntariado de ejemplo en " + volunteer.area);
-        button.addEventListener("click", () => selectVolunteer(index));
-        volunteerMarkers.push(new maplibregl.Marker({ element: button }).setLngLat(volunteer.position).addTo(map));
       });
       mapReady = true;
       map.getSource("places").setData({ type: "FeatureCollection", features: placesInView });
       updateMapMode();
       updatePlaces();
-      updateVolunteerSelection();
       loadPlaces();
-      if (["red", "tutores"].includes(currentView)) focusMapMode();
-      if (currentView === "rutas" && backendRoute) focusBackendRoute();
+      loadHazards();
+      if (currentView === "tutores" || (currentView === "guia" && trip)) focusMapMode();
     });
   } catch {
     markMapUnavailable();
   }
 }
 
-function renderAlert(container, notice) {
-  const fields = [["Persona", notice.alias], ["Ubicación", notice.location], ["Necesita", notice.needs], ["Comunicación", notice.communication], ["Origen", notice.device]];
-  if (notice.avoid) fields.splice(3, 0, ["Qué evitar", notice.avoid]);
-  if (notice.condition) fields.splice(2, 0, ["Condición compartida", notice.condition]);
-  container.replaceChildren();
-  for (const [label, value] of fields) {
-    if (!value) continue;
-    const paragraph = document.createElement("p");
-    const title = document.createElement("strong");
-    title.textContent = label + " · ";
-    paragraph.append(title, value);
-    container.append(paragraph);
-  }
-}
-
-function refreshNetwork() {
-  renderAlert(byId("network-text"), currentAlert);
-  byId("offer").disabled = volunteered || requestClosed;
-  byId("offer").textContent = volunteered ? "Apoyo ofrecido en la simulación" : "Ofrecer apoyo de prueba";
-  byId("request-state").textContent = requestClosed ? "Cerrado" : volunteered ? "Apoyo ofrecido" : "A la espera de apoyo";
-  byId("request-actions").hidden = !ownRequest || requestClosed;
-  byId("open-current").hidden = !ownRequest;
-  byId("back-to-request").hidden = !ownRequest;
-  byId("help-follow-up").hidden = !ownRequest;
-  byId("tracking-state").textContent = byId("request-state").textContent;
-  renderAlert(byId("tracking-text"), currentAlert);
-}
+// ---------- Navegación, perfil y apoyo ----------
 
 function bindNavigation() {
   for (const button of tabButtons) {
     button.addEventListener("click", () => {
-      byId("app-menu").open = false;
-      showView(button.dataset.view);
+      // "Ir a un lugar" vuelve a la guía si hay un trayecto en curso.
+      showView(button.dataset.view === "mapa" && trip ? "guia" : button.dataset.view);
     });
   }
   const helpDialog = byId("help-dialog");
-  byId("help-trigger").addEventListener("click", () => {
-    if (!profile.directAlert) {
-      helpDialog.showModal();
-      return;
-    }
-    if (ownRequest && !requestClosed) {
-      showView("seguimiento");
-      byId("seguimiento").scrollIntoView({ block: "start" });
-      return;
-    }
-    activateAlert({
-      alias: profile.alias,
-      location: profile.directAlertLocation
-        ? "Referencia guardada · " + profile.directAlertLocation
-        : "Ubicación no indicada",
-      needs: profile.needs,
-      communication: profile.communication,
-      avoid: profile.avoid,
-      device: "Botón web · un toque"
-    });
-  });
-  byId("open-help-menu").addEventListener("click", () => helpDialog.showModal());
+  byId("help-trigger").addEventListener("click", openHelp);
   for (const button of helpDialog.querySelectorAll("[data-help-view]")) {
     button.addEventListener("click", () => {
       const view = button.dataset.helpView;
       helpDialog.close();
-      byId("app-menu").open = false;
       showView(view);
       byId(view).scrollIntoView({ block: "start" });
     });
@@ -1422,107 +1800,47 @@ function bindNavigation() {
   byId("download-card").addEventListener("click", downloadSupportCard);
 }
 
-function bindMapAndPlaces() {
-  byId("route-destination").addEventListener("change", event => {
-    sampleSelected = Number(event.currentTarget.value);
-    routeVisible = false;
-    updateRoute();
+function bindSearch() {
+  byId("search").addEventListener("input", () => {
+    updatePlaces();
+    addressRequest?.abort();
+    byId("address-results").hidden = true;
+    byId("address-status").textContent = "";
   });
-  byId("search").addEventListener("input", updatePlaces);
+  byId("search-form").addEventListener("submit", event => {
+    event.preventDefault();
+    updatePlaces();
+    searchAddresses();
+  });
   byId("show-barriers").addEventListener("change", loadBarriers);
   document.querySelectorAll("[data-filter]").forEach(button => button.addEventListener("click", () => {
     filter = button.dataset.filter;
     document.querySelectorAll("[data-filter]").forEach(option => option.setAttribute("aria-pressed", option === button));
     updatePlaces();
   }));
-  byId("draw").addEventListener("click", () => {
-    if (backendRoute || backendRequest) clearBackendRoute();
-    routeVisible = !routeVisible;
-    updateRoute();
-    if (mapReady && routeVisible) {
-      const bounds = samplePlaces[sampleSelected].path.reduce((box, point) => box.extend(point), new maplibregl.LngLatBounds(start, start));
-      map.fitBounds(bounds, { padding: 65, maxZoom: 16.5, duration: reducedMotion.matches ? 0 : 450 });
-    }
-  });
-  byId("speak").hidden = !canSpeak;
-  byId("speak").addEventListener("click", () => {
-    if (!canSpeak) return;
-    const place = samplePlaces[sampleSelected];
-    const speech = new SpeechSynthesisUtterance("Trayecto de muestra. Desde Metro Bellas Artes hasta " + place.name + ". " + place.steps);
-    speech.lang = "es-CL";
-    speech.rate = 0.9;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(speech);
-  });
-  samplePlaces.forEach((place, index) => byId("route-destination").append(new Option(place.name, String(index))));
-}
-
-function clearDraft() {
-  pendingAlert = undefined;
-  byId("draft").hidden = true;
 }
 
 function updateOrientationShortcut() {
-  const navigation = byId("app-navigation");
   const shortcut = byId("orientation-shortcut");
-  if (profile.startWithOrientation) {
-    navigation.prepend(shortcut);
-  } else {
-    navigation.querySelector('[data-view="mapa"]').after(shortcut);
-  }
+  shortcut.hidden = !profile.startWithOrientation;
   shortcut.classList.toggle("orientation-priority", profile.startWithOrientation);
 }
 
-function updateDirectAlertFields() {
-  const enabled = byId("direct-alert").checked;
-  byId("direct-alert-location-field").hidden = !enabled;
-  byId("direct-alert-location").disabled = !enabled;
-}
-
-function updateHelpTrigger() {
-  const trigger = byId("help-trigger");
-  const direct = Boolean(profile.directAlert);
-  const active = ownRequest && !requestClosed;
-  trigger.setAttribute("aria-haspopup", direct ? "false" : "dialog");
-  trigger.setAttribute("aria-controls", direct ? "seguimiento" : "help-dialog");
-  byId("help-trigger-label").textContent = direct && active ? "Ver mi aviso" : "Pedir apoyo";
-  byId("open-help-menu").hidden = !direct;
-}
-
-function activateAlert(notice) {
-  currentAlert = notice;
-  clearDraft();
-  volunteered = false;
-  ownRequest = true;
-  requestClosed = false;
-  notifyGuardian("Aviso de crisis · " + profile.alias + " pidió apoyo · " + notice.location + ".");
-  refreshNetwork();
-  updateHelpTrigger();
-  showView("seguimiento");
-  byId("seguimiento").scrollIntoView({ block: "start" });
-  byId("status").textContent = "Aviso simulado. Ya aparece en la red de voluntariado.";
-}
-
-function bindSupport() {
-  byId("direct-alert").addEventListener("change", updateDirectAlertFields);
-  for (const button of document.querySelectorAll("[data-device]")) {
-    button.addEventListener("click", () => {
-      if (ownRequest && !requestClosed) {
-        showView("seguimiento");
-        byId("status").textContent = "Ya tienes un aviso abierto.";
-        return;
-      }
-      byId("alert-source").value = button.dataset.device;
-      byId("alert-form").dispatchEvent(new Event("input"));
-      showView("alerta");
-      byId("status").textContent = "Señal de prueba recibida. Confirma tu ubicación y lo que necesitas.";
-    });
-  }
-
+function bindProfile() {
+  byId("contact-add").addEventListener("click", () => {
+    addContactRow();
+    const rows = byId("contacts-list").children;
+    rows[rows.length - 1]?.querySelector("input").focus();
+  });
   byId("profile").addEventListener("submit", async event => {
     event.preventDefault();
     if (!registered) return;
-    const nextProfile = normalizeProfile(Object.fromEntries(new FormData(event.currentTarget)));
+    const { contactos, error } = validarContactos(readContacts());
+    if (error) {
+      byId("status").textContent = error;
+      return;
+    }
+    const nextProfile = { ...normalizeProfile(Object.fromEntries(new FormData(event.currentTarget))), contacts: contactos };
     if (!nextProfile.alias || !nextProfile.needs) {
       byId("status").textContent = "Completa tu nombre o alias y qué apoyo necesitas.";
       return;
@@ -1534,15 +1852,15 @@ function bindSupport() {
     if (profile.guardianName !== nextProfile.guardianName || !nextProfile.guardianConsent) clearGuardianSession();
     const enableOrientation = nextProfile.startWithOrientation && !profile.startWithOrientation;
     profile = nextProfile;
-    updateHelpTrigger();
+    delete byId("trip-profile").dataset.touched;
+    renderContacts(profile.contacts);
     const remember = byId("remember-profile").checked;
     byId("save-profile").disabled = true;
-    if (remember) byId("status").textContent = "Guardando tu ficha.";
+    if (remember) byId("status").textContent = "Guardando tu perfil.";
     const stored = remember || hasSavedProfile ? await writeSavedProfile(remember ? profile : null) : "session";
     byId("save-profile").disabled = false;
     updateStorageControls();
     byId("card-share-condition").checked = true;
-    clearDraft();
     if (!profileCompleted) {
       unlockApp();
     } else {
@@ -1553,71 +1871,24 @@ function bindSupport() {
       }
     }
     byId("status").textContent = {
-      online: remember ? "Ficha guardada en Cerca. Solo tú puedes leerla." : "Ficha guardada durante esta sesión. Se borró la copia guardada.",
-      local: "No se pudo guardar en línea: la ficha quedó guardada en este navegador.",
-      session: "Ficha guardada durante esta sesión.",
-      false: "Ficha actualizada para esta sesión. No se pudo guardar una copia."
+      online: remember ? "Perfil guardado en Cerca. Solo tú puedes leerlo." : "Perfil guardado durante esta sesión. Se borró la copia guardada.",
+      local: "No se pudo guardar en línea: el perfil quedó guardado en este navegador.",
+      session: "Perfil guardado durante esta sesión.",
+      false: "Perfil actualizado para esta sesión. No se pudo guardar una copia."
     }[stored];
-  });
-  byId("alert-form").addEventListener("input", () => {
-    clearDraft();
-  });
-  byId("alert-form").addEventListener("submit", event => {
-    event.preventDefault();
-    if (ownRequest && !requestClosed) {
-      showView("seguimiento");
-      byId("status").textContent = "Ya tienes un aviso abierto. Ciérralo para enviar otro.";
-      return;
-    }
-    const form = new FormData(event.currentTarget);
-    if (!form.get("location").trim()) {
-      byId("status").textContent = "Escribe una ubicación para compartir.";
-      return;
-    }
-    pendingAlert = {
-      alias: profile.alias?.trim() || "Persona de prueba",
-      location: form.get("location").trim(),
-      needs: form.get("needs")?.trim() || profile.needs?.trim() || "Acércate con calma y pregúntame cómo puedes ayudar.",
-      avoid: profile.avoid?.trim(),
-      communication: profile.communication,
-      device: form.get("device"),
-      condition: form.has("share") ? profile.condition?.trim() : ""
-    };
-    renderAlert(byId("draft-text"), pendingAlert);
-    byId("draft").hidden = false;
-    showView("revision");
-  });
-  byId("cancel").addEventListener("click", () => {
-    clearDraft();
-    showView("alerta");
-  });
-  byId("send").addEventListener("click", () => {
-    if (pendingAlert) activateAlert(pendingAlert);
-  });
-  byId("end-request").addEventListener("click", () => {
-    requestClosed = true;
-    refreshNetwork();
-    updateHelpTrigger();
-    showView("seguimiento");
-    byId("status").textContent = "Aviso de prueba cerrado.";
-  });
-  byId("offer").addEventListener("click", () => {
-    volunteered = true;
-    refreshNetwork();
-    byId("status").textContent = "Respuesta de voluntariado registrada en la simulación.";
   });
 }
 
 bindRegistration();
 bindGuardian();
 bindNavigation();
-bindMapAndPlaces();
-bindBackendRoutes();
+bindSearch();
+bindTrip();
+bindSurvey();
+bindCameraGuide();
 bindRating();
-bindSupport();
+bindProfile();
 assistance.bind();
-updateRoute();
-renderVolunteerList();
-refreshNetwork();
+renderContacts([]);
 loadPlaces();
 bindSavedProfile();

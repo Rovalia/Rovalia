@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   cajaParaCapas,
+  describirPeligro,
+  distanciaARuta,
+  distanciaMetros,
+  leerNominatim,
+  mensajeDeApoyo,
+  normalizarTelefono,
+  validarContactos,
   describirDetecciones,
   describirEstadoMetro,
   describirProtocolo,
@@ -106,12 +113,16 @@ describe("ficha", () => {
   const ficha = {
     alias: "Alex", condition: "", communication: "Por texto", needs: "Dame espacio.", avoid: "",
     directAlertLocation: "", guardianName: "", guardianConsent: false, directAlert: false, startWithOrientation: true,
+    contacts: [{ nombre: "Ana", telefono: "+56 9 1234 5678", relacion: "Hermana" }, { nombre: "Sam", telefono: "226543162", relacion: "" }],
+    routeProfile: "silla" as const,
   };
   it("va y vuelve de la fila de Supabase sin perder datos", () => {
     const fila = fichaAFila(ficha);
     expect(fila).toEqual({
       alias: "Alex", condicion: null, comunicacion: "Por texto", necesidades: "Dame espacio.", evitar: null,
       ubicacion_aviso: null, permiso_tutor: false, nombre_tutor: null, aviso_directo: false, abrir_orientacion: true,
+      contactos: [{ nombre: "Ana", telefono: "+56 9 1234 5678", relacion: "Hermana" }, { nombre: "Sam", telefono: "226543162" }],
+      perfil_ruta: "silla",
     });
     const deSupabase = { ...fila, usuario_id: "x", actualizado_en: "hoy" };
     expect(filaAFicha(deSupabase)).toEqual(ficha);
@@ -119,6 +130,58 @@ describe("ficha", () => {
   it("sin permiso no manda el nombre del tutor", () => {
     expect(fichaAFila({ ...ficha, guardianName: "Sam" }).nombre_tutor).toBeNull();
     expect(fichaAFila({ ...ficha, guardianName: "Sam", guardianConsent: true }).nombre_tutor).toBe("Sam");
+  });
+});
+
+describe("contactos de emergencia", () => {
+  it("descarta filas vacías y normaliza el teléfono", () => {
+    expect(validarContactos([{ nombre: " Ana ", telefono: "+56 (9) 1234-5678" }, { nombre: "", telefono: "" }]))
+      .toEqual({ contactos: [{ nombre: "Ana", telefono: "+56 9 1234 5678", relacion: "" }] });
+  });
+  it("avisa si falta el nombre o el teléfono no sirve", () => {
+    expect(validarContactos([{ nombre: "", telefono: "12345" }]).error).toMatch(/nombre/);
+    expect(validarContactos([{ nombre: "Ana", telefono: "llámame" }]).error).toMatch(/Ana/);
+    expect(validarContactos(Array(6).fill({ nombre: "Ana", telefono: "123456" })).error).toMatch(/5/);
+  });
+  it("normalizarTelefono deja un solo + al inicio", () => {
+    expect(normalizarTelefono("+56+9 1234")).toBe("+569 1234");
+    expect(normalizarTelefono("12")).toBeNull();
+  });
+  it("el mensaje de apoyo lleva la ubicación como enlace, o dice que no la hay", () => {
+    expect(mensajeDeApoyo("Alex", "Dame espacio.", [-70.6, -33.42]))
+      .toBe("Soy Alex y necesito apoyo. Dame espacio. Estoy aquí: https://www.openstreetmap.org/?mlat=-33.42000&mlon=-70.60000#map=18/-33.42000/-70.60000 (Enviado desde Cerca)");
+    expect(mensajeDeApoyo("", "", null)).toBe("Soy yo y necesito apoyo. No pude compartir mi ubicación. (Enviado desde Cerca)");
+  });
+});
+
+describe("peligros", () => {
+  it("describe el tipo, la nota y hace cuánto", () => {
+    const ahora = Date.parse("2026-12-06T12:00:00Z");
+    expect(describirPeligro({ tipo: "obra", descripcion: " Vereda cerrada ", creado_en: "2026-12-06T10:00:00Z" }, ahora))
+      .toBe("Obra o desvío · Vereda cerrada (hace 2 h)");
+    expect(describirPeligro({ tipo: "x", descripcion: null })).toBe("Peligro");
+  });
+  it("distancias en metros", () => {
+    expect(distanciaMetros([-70.6, -33.42], [-70.6, -33.421])).toBeCloseTo(111, 0);
+    const linea: [number, number][] = [[-70.6, -33.42], [-70.599, -33.42]];
+    expect(distanciaARuta([-70.5995, -33.4201], [linea])).toBeCloseTo(11, 0);
+    expect(distanciaARuta([-70.598, -33.42], [linea])).toBeCloseTo(93, 0);
+  });
+});
+
+describe("leerNominatim", () => {
+  it("toma nombre y detalle, y descarta lo que está fuera de la zona", () => {
+    const r = leerNominatim([
+      { lat: "-33.4255", lon: "-70.6140", name: "", display_name: "1234, Avenida Providencia, Providencia, Región Metropolitana de Santiago, 7500000, Chile" },
+      { lat: "-33.45", lon: "-70.66", name: "Plaza de Armas", display_name: "Plaza de Armas, Santiago, Chile" },
+      { lat: "x", lon: "y" },
+    ]);
+    expect(r).toEqual([{
+      nombre: "1234 Avenida Providencia",
+      detalle: "1234, Avenida Providencia, Providencia, Región Metropolitana de Santiago",
+      posicion: [-70.614, -33.4255],
+    }]);
+    expect(leerNominatim({ error: "x" })).toEqual([]);
   });
 });
 

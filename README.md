@@ -6,13 +6,13 @@ Proyecto para la hackathon.
 
 `web/index.html` es Cerca, el front de miru-crami conectado al backend de Rovalia (Supabase, proyecto `kfysmokfvcqryupexher`):
 
-- **Explorar:** lugares de Providencia y Las Condes desde `capas` (OSM, Metro y curados); "Mostrar barreras" dibuja `puntos_falla`.
-- **Ficha del lugar:** `lugar`, `resumen_calificaciones`, `etiquetas_de_lugar` y, en Metro, `estado_metro_estacion`. Desde ahí se califica (`calificar`) y se reportan comentarios (`reportar_calificacion`).
-- **Trayectos:** `ruta` con el perfil elegido, comparada con la ruta `normal`; origen y destino desde tu ubicación, el lugar elegido, un punto tocado en el mapa o una estación de Metro.
-- **Lugares de pausa:** "Buscar la pausa más cercana" usa `safepoint_cercano`.
-- **Mi ficha:** se guarda en la tabla `fichas` (RLS: solo la dueña la lee) con una sesión anónima; si no hay sesión, queda en el navegador.
-- **Identificar objetos:** el mismo modelo del celular que la guía por cámara.
-- La red de voluntariado, los dispositivos y el seguimiento con tutor siguen siendo una demostración.
+Dos paneles y un botón de apoyo siempre a mano:
+
+- **Ir a un lugar:** buscas un lugar habilitado (`capas`: OSM, Metro y curados; filtros de pausa y acceso) o una dirección (Nominatim de OpenStreetMap, acotado a Providencia y Las Condes), o tocas el mapa. La ficha del destino muestra `lugar`, `resumen_calificaciones`, `etiquetas_de_lugar` y, en Metro, `estado_metro_estacion`; ahí eliges desde dónde sales y el perfil de ruta.
+- **Guía:** `ruta` con el perfil elegido (comparada con la `normal`), tu posición en vivo, la distancia a la llegada y si te alejaste del trayecto. "Alertar un peligro" guarda un aviso anónimo (`avisar_peligro`) que todos ven en el mapa (`peligros`) durante 7 días (30 si es una obra); la guía avisa, también en voz si lo pides, al acercarte a uno. Desde la guía: guía por cámara y "Buscar una pausa cercana" (`safepoint_cercano`).
+- **Encuesta:** al terminar el recorrido valoras el camino (`valorar_trayecto`): si llegaste, nota de 1 a 5, accesibilidad, ruido y comentario.
+- **Mi perfil:** la ficha de apoyo, el perfil de ruta preferido y hasta 5 contactos de emergencia (tabla `fichas`, RLS: solo la dueña la lee) con una sesión anónima; si no hay sesión, queda en el navegador. Desde ahí, el carnet con QR y el seguimiento con tutor (demostración).
+- **Pedir apoyo:** 131/132/133, tus contactos (llamar, SMS o WhatsApp con tu ubicación), mostrar o decir un mensaje, identificar objetos con la cámara y la pausa más cercana.
 
 ```bash
 cd web
@@ -20,7 +20,7 @@ npm install
 npx vite --host        # http://localhost:5173/
 ```
 
-La clave publicable de Supabase va en `web/src/cerca/backend.ts` (se puede cambiar con `VITE_SUPABASE_URL` y `VITE_SUPABASE_KEY`). **Calificar y guardar la ficha en línea necesitan las sesiones anónimas activadas** en Supabase (Authentication → Sign In / Providers → Allow anonymous sign-ins); sin ellas, Cerca lo avisa y guarda la ficha en el navegador.
+La clave publicable de Supabase va en `web/src/cerca/backend.ts` (se puede cambiar con `VITE_SUPABASE_URL` y `VITE_SUPABASE_KEY`). **Calificar, avisar peligros, valorar trayectos y guardar la ficha en línea necesitan las sesiones anónimas activadas** en Supabase (Authentication → Sign In / Providers → Allow anonymous sign-ins); sin ellas, Cerca lo avisa y guarda la ficha en el navegador.
 
 `cerca-android/` envuelve el build (`npm run build`, carpeta `web/dist`) en un WebView: copia `dist/` a los assets de la app. Todavía no tiene proyecto de Gradle.
 
