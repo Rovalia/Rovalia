@@ -103,10 +103,9 @@ const DESTINO_LANDING: Destino | null = (() => {
   const nombre = parametros.get("destino");
   return nombre && Number.isFinite(lat) && Number.isFinite(lon) && lat && lon ? { codigo: "landing", nombre, lat, lon } : null;
 })();
+/** Sin destino de la landing (con destino, la intro es la del recorrido). */
 const bienvenida = () =>
-  DESTINO_LANDING
-    ? `Vamos ${conA(DESTINO_LANDING.nombre)}. Busco tu ubicación. Con dos golpecitos en la parte de atrás del celular puedes hablar conmigo.`
-    : "Estás en el campus de la UDD. Con dos golpecitos en la parte de atrás del celular, dime adónde quieres ir.";
+  "Estás en el campus de la UDD. Con dos golpecitos en la parte de atrás del celular, dime adónde quieres ir.";
 
 const boton = document.querySelector<HTMLButtonElement>("#boton")!;
 const frase = document.querySelector<HTMLElement>("#frase")!;
@@ -1008,6 +1007,13 @@ function empezar() {
       referenciaDeBienvenida();
       partir();
     };
+    if (DESTINO_LANDING && conMovimiento) {
+      // Con el destino de la landing no hay bienvenida: la intro es la del recorrido («Vamos a X, a N metros. El camino
+      // parte hacia…»). Antes se decía también «Vamos a X. Busco tu ubicación…» y la intro salía dos veces.
+      referenciaDeBienvenida();
+      partir();
+      return;
+    }
     decir(conMovimiento ? bienvenida() : SIN_SENSOR, { cortar: true, alTerminar: alTerminarBienvenida });
     setTimeout(partir, RESPALDO_REFERENCIA_MS);
     setTimeout(referenciaDeBienvenida, RESPALDO_REFERENCIA_MS);
