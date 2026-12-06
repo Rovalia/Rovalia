@@ -75,7 +75,7 @@ const SE_DESPEJO = "Se despejó un pasillo.";
 const RESPALDO_RESPUESTA_MS = 10_000;
 
 const NO_CONOZCO =
-  "No conozco ese lugar del salón. Puedes pedir la zona silenciosa, la peluquería, el escenario o un puesto, como el A 47.";
+  "No conozco ese lugar del salón. Puedes pedir un local por su nombre o por lo que vende, como la peluquería, el cajero o la enfermería; la zona silenciosa, el escenario, o un puesto por su número, como el A 47.";
 const SIN_SENSOR = "Sin permiso para el sensor de movimiento no puedo contar tus pasos ni oír los golpecitos.";
 const CAMARA_NO_FUNCIONA = "La cámara no está funcionando; sigo con los pasos.";
 const LISTA_REFERENCIA = "Listo: ahora miras hacia el fondo del salón.";

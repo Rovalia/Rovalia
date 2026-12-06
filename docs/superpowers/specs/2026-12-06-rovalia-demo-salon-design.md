@@ -183,6 +183,14 @@ En R1 → peluquería (A13): 15,6 m al frente hasta R4, giro a la izquierda y 4,
 - **Otra ruta** recién a 2,5 m (antes 2): entre la alerta y el cambio hay margen para corregir.
 - **Escucha.** Tras cortar la voz se esperan 0,3 s antes de abrir el micrófono; si el reconocedor termina sin nada en menos de 4 s, se abre de nuevo (hasta 2 veces).
 
+## 5 terdecies. Locales con nombre
+
+El plano del salón cambió (`plano_recinto`, 2026-12-06): 19 puestos tienen nombre y rubro; la peluquería pasó de A13 a A5 y la zona silenciosa de A46 a A47 (hay otra en A60). Reemplaza la lista de destinos de §3.
+
+- **Tabla en `destinos.ts`**, a mano (si el plano cambia, se cambia): A3 Taller de Robótica, A5 Peluquería Calma, A7 Librería Página Viva, A16 Café Aromo, A20 Panadería La Espiga, A24 Empanadas La Fonda, A26 Libros del Sur, A28 Pan de Masa Madre, A30 Completos El Andén, A34 Electro Chispa, A36 Enfermería, A39 Óptica Mirada, A45 Perfumería Brisa, A48 Cajero automático, A54 Joyería Cuarzo, A56 Tienda Patitas, A59 Punto de carga de celulares, A61 Zapatería Paso Firme, A63 Arcade Ficha; y la mesa del staff, que no es un puesto: se va a R12, el punto con código que tiene al lado.
+- **Cómo se pide.** Por las palabras del nombre (valen 2 cada una) o por el rubro y sinónimos (1): «la panadería» es La Espiga y «pan de masa madre» la otra; «quiero comer» va a la primera de comida. Las palabras de 5 letras o más valen por su comienzo («peluquero», «cargar el celular»). Con empate, la primera de la tabla. La respuesta dice el nombre del local, así la persona sabe cuál entendió.
+- **Sin cambios:** zona silenciosa (ahora A47), la del escenario (R13), el escenario (R1) y los puestos por número.
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».
