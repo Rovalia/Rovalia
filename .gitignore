@@ -1,0 +1,9 @@
+etl/.env
+etl/cache/
+web/.dev.vars
+__pycache__/
+.venv/
+node_modules/
+dist/
+.wrangler/
+.superpowers/
