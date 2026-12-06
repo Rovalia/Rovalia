@@ -16,6 +16,12 @@ def _url():
     url = os.environ.get("DATABASE_URL")
     if not url:
         pytest.skip("DATABASE_URL no está en etl/.env")
+    # Los tests escriben y bloquean tablas (aunque reviertan): por defecto solo
+    # corren contra una base local. Contra otra base hay que pedirlo explícito.
+    host = psycopg.conninfo.conninfo_to_dict(url).get("host") or "localhost"
+    if host not in ("localhost", "127.0.0.1", "::1") and os.environ.get("ROVALIA_TESTS_EN_PRODUCCION") != "1":
+        pytest.skip(f"DATABASE_URL apunta a {host}, no a una base local: se omiten los tests con base. "
+                    "Usa una base local (ver supabase/README.md) o ROVALIA_TESTS_EN_PRODUCCION=1.")
     return url
 
 
