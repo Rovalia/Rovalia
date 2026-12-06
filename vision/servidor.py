@@ -37,14 +37,17 @@ def crear_app(detector) -> FastAPI:
         await socket.accept()
         try:
             while True:
-                datos = await socket.receive_bytes()
-                if len(datos) < 4:
-                    continue
+                mensaje = await socket.receive()
+                if mensaje["type"] == "websocket.disconnect":
+                    break
+                datos = mensaje.get("bytes")
+                if not datos or len(datos) < 4:
+                    continue  # mensajes de texto o vacíos: se ignoran
                 id_ = int.from_bytes(datos[:4], "big")
                 try:
                     imagen = Image.open(io.BytesIO(datos[4:]))
                     imagen.load()
-                except (UnidentifiedImageError, OSError, ValueError):
+                except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
                     await socket.send_text(json.dumps({"id": id_, "error": "imagen_invalida"}))
                     continue
                 inicio = time.perf_counter()

@@ -41,6 +41,24 @@ def test_jpeg_corrupto_no_corta_la_conexion():
         assert ws.receive_json()["id"] == 2
 
 
+def test_mensaje_de_texto_se_ignora_y_la_conexion_sigue():
+    with TestClient(crear_app(DetectorFalso())).websocket_connect("/ws") as ws:
+        ws.send_text("hola")
+        ws.send_bytes((3).to_bytes(4, "big") + jpeg_de_prueba())
+        assert ws.receive_json()["id"] == 3
+
+
+def test_bomba_de_descompresion_es_imagen_invalida(monkeypatch):
+    # Con un límite de 100 píxeles, la imagen de prueba (64×48) cuenta como bomba.
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    with TestClient(crear_app(DetectorFalso())).websocket_connect("/ws") as ws:
+        ws.send_bytes((4).to_bytes(4, "big") + jpeg_de_prueba())
+        assert ws.receive_json() == {"id": 4, "error": "imagen_invalida"}
+        monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10_000_000)
+        ws.send_bytes((5).to_bytes(4, "big") + jpeg_de_prueba())
+        assert ws.receive_json()["id"] == 5
+
+
 @pytest.mark.modelo  # lento: descarga pesos; se corre con -m modelo
 def test_detector_real_ve_una_persona():
     from ultralytics.utils import ASSETS
