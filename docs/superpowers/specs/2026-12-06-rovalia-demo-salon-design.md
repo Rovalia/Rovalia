@@ -8,7 +8,8 @@ Una página aparte, `salon.html`, para **una** demo en el salón de la hackathon
 
 - **No toca la app.** Ningún archivo de la guía, de Cerca ni del backend cambia. La página solo *importa* módulos que ya existen (golpecitos, escucha, voz). Si la demo se borra, la app queda igual.
 - **No es un caso real.** El salón es grande y despejado, sus medidas son estimadas y no hay balizas físicas (ni QR ni nada que el celular vea). La posición sale de contar pasos y leer la brújula **sobre la ruta** que entrega `ruta_recinto`.
-- Fuera de alcance: cámara, GPS, re-pedir la ruta en vivo si cambian las zonas, corregir la posición por voz, mapa en pantalla.
+- Fuera de alcance: GPS, re-pedir la ruta en vivo si cambian las zonas, corregir la posición por voz, mapa en pantalla.
+- **La cámara va siempre encendida** durante la demo para avisar obstáculos (§5 bis), con el mismo modelo y la misma lógica de la guía.
 
 ## 2. El escenario de la demo
 
@@ -56,6 +57,23 @@ Los números llegan en cifras desde el reconocimiento de voz en español; los n�
 - `d` nunca pasa del largo de la ruta.
 
 **Pantalla.** La última frase en grande y una línea chica para el presentador: pasos, `d` / largo, rumbo.
+
+## 5 bis. Cámara: obstáculos mientras se camina (agregado tras la primera prueba en el iPhone)
+
+La cámara trasera se abre al tocar Empezar y queda encendida. Cada cuadro pasa por el modelo del celular (`DetectorLocal` con `modelos/guia.onnx`) y por `crearGuia().decidir` de la guía, importados sin modificarlos:
+
+- **Pitido de proximidad** (`crearTono`): suena siempre que `decidir` lo pida, salvo mientras escucha.
+- **Frases:** solo las de obstáculos que la guía marca `urgente` (algo en el camino, cerca, o algo que tapa la cámara); cortan lo que se esté diciendo. Las demás descripciones se callan para no tapar las indicaciones de la ruta.
+- Un cuadro que falla no detiene nada; tras varios fallos seguidos se dice una vez «La cámara no está funcionando; sigo con los pasos.» y se apaga.
+- Con el modelo corriendo, las lecturas del sensor llegan en ráfagas: pasos y golpecitos usan la hora reconstruida (`crearRelojLecturas`).
+
+## 5 ter. Lo que cambió tras la primera prueba en el iPhone
+
+En la prueba, la guía dijo «Vamos al puesto A 10…» y no dijo nada más: 33 pasos contados, 0,0 m avanzados, rumbo −103° (el camino salía a la derecha, +90°). Sin datos de qué pasó después, se corrigen las dos dependencias de cómo se sostiene el celular y se agrega diagnóstico:
+
+- **Pasos en cualquier posición:** la aceleración se proyecta sobre la vertical (la gravedad = `accelerationIncludingGravity − acceleration`) en vez de usar el eje y del celular, que solo es vertical con el celular parado.
+- **Rumbo de la cámara, no de la brújula:** el rumbo sale de `alpha`, `beta` y `gamma` (hacia dónde apunta la cámara trasera, proyectado al suelo; con el celular casi plano, hacia dónde apunta su borde de arriba). No depende del magnetómetro ni de `webkitCompassHeading`, que con el celular vertical no es confiable. Como el rumbo es relativo a la lectura al tocar Empezar, no importa que `alpha` no sea absoluto.
+- **Diagnóstico en la línea del presentador:** segundos desde la última lectura del sensor, pasos desde que se pidió la ruta (avanzados / desviados).
 
 ## 6. Frases (describen, no ordenan)
 
