@@ -7,8 +7,6 @@ export const VOCABULARIO = [
   "tranquilo", "sala_calma", "personal_capacitado", "hora_silenciosa",
 ];
 
-export const FUENTES = ["calificacion", "osm", "curado"];
-
 export type Texto = { fuente: string; texto: string };
 export type Etiqueta = { etiqueta: string; valor: "si" | "no"; evidencia: string; confianza: number; fuente: string };
 
