@@ -84,10 +84,10 @@ test("sin brújula (rumbo null) todo paso avanza", () => {
     r.paso(null);
     n++;
   }
-  expect(n).toBe(22); // 21 pasos de 0,65 m = 13,65 m, a menos de 1 m del final
+  expect(n).toBe(22); // 21 pasos = 13,65 m aún quedan más de 1 m hasta 14,7; llega en el paso 22 (14,3 m)
 });
 
-test("desde dónde pedir otra ruta: el origen, la última baliza pasada o el destino", () => {
+test("desde dónde pedir otra ruta: el punto con código más cercano o el destino", () => {
   const ruta: RutaSalon = {
     largo_m: 6,
     avisos: [],
@@ -100,7 +100,9 @@ test("desde dónde pedir otra ruta: el origen, la última baliza pasada o el des
   const r = nuevo(ruta);
   r.inicio(0);
   expect(r.codigoActual()).toBe("R1");
-  pasos(r, 5, 0); // 3,25 m
+  pasos(r, 3, 0); // 1,95 m: más cerca de R2 (3 m) que de R1 (0 m)
+  expect(r.codigoActual()).toBe("R2");
+  pasos(r, 2, 0); // 3,25 m
   expect(r.codigoActual()).toBe("R2");
 });
 

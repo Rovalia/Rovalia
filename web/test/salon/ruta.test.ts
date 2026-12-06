@@ -12,6 +12,17 @@ test("pide ruta_recinto con el recinto, origen, destino y perfil, y devuelve la 
   expect(JSON.parse(init.body as string)).toEqual({ recinto: RECINTO, origen: "R1", destino: "A47", perfil: "neuro" });
 });
 
+test("cuerpo nulo o JSON ilegible → otro", async () => {
+  expect(await pedirRuta("R1", "A47", "normal", responde(null))).toEqual({ error: "otro" });
+  const ilegible = vi.fn(async () => ({
+    ok: true,
+    json: async () => {
+      throw new SyntaxError("Unexpected token");
+    },
+  }));
+  expect(await pedirRuta("R1", "A47", "normal", ilegible)).toEqual({ error: "otro" });
+});
+
 test("errores del backend, HTTP y de red", async () => {
   expect(await pedirRuta("R1", "A47", "normal", responde({ error: "sin_ruta" }))).toEqual({ error: "sin_ruta" });
   expect(await pedirRuta("R1", "Z9", "normal", responde({ error: "punto_desconocido", codigo: "Z9" }))).toEqual({ error: "punto_desconocido" });

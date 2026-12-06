@@ -32,12 +32,13 @@ export async function pedirRuta(origen: string, destino: string, perfil: string,
     return { error: "red" };
   }
   if (!respuesta.ok) return { error: "otro" };
-  let cuerpo: { error?: string; puntos?: unknown };
+  let cuerpo: { error?: string; puntos?: unknown } | null;
   try {
     cuerpo = (await respuesta.json()) as typeof cuerpo;
   } catch {
     return { error: "otro" };
   }
+  if (!cuerpo || typeof cuerpo !== "object") return { error: "otro" };
   if (cuerpo.error === "sin_ruta" || cuerpo.error === "punto_desconocido") return { error: cuerpo.error };
   if (cuerpo.error || !Array.isArray(cuerpo.puntos)) return { error: "otro" };
   return { ruta: cuerpo as RutaSalon };

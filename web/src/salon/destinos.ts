@@ -8,8 +8,8 @@ const normalizar = (t: string) => t.toLowerCase().normalize("NFD").replace(/\p{M
 
 export function destinoDe(texto: string): Destino | null {
   const t = normalizar(texto);
-  if (t.includes("silencios") && t.includes("escenario")) return { codigo: "R13", nombre: "la zona silenciosa del escenario" };
-  if (t.includes("silencios")) return { codigo: "A46", nombre: "la zona silenciosa" };
+  if (t.includes("silencio") && t.includes("escenario")) return { codigo: "R13", nombre: "la zona silenciosa del escenario" };
+  if (t.includes("silencio")) return { codigo: "A46", nombre: "la zona silenciosa" };
   if (t.includes("peluquer")) return { codigo: "A13", nombre: "la peluquería" };
   if (/\b(escenario|inicio|partida)\b/.test(t)) return { codigo: "R1", nombre: "el escenario" };
   const m = /\b(?:puesto ?(?:a ?)?|a ?)(\d{1,2})\b/.exec(t);

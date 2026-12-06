@@ -110,10 +110,13 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
     get llegado() {
       return llegado;
     },
-    /** Desde dónde pedir otra ruta: el destino si se llegó; si no, la última baliza pasada, o el origen. */
+    /** Desde dónde pedir otra ruta: el destino si se llegó; si no, el punto con código más cercano a lo recorrido
+     * (en un empate, el de adelante), o el origen si la ruta no tiene ninguno. */
     codigoActual(): string {
       if (llegado) return destino;
-      return codigos.filter((c) => c.en <= d).at(-1)?.codigo ?? origen;
+      let mejor: { en: number; codigo: string } | undefined;
+      for (const c of codigos) if (!mejor || Math.abs(c.en - d) <= Math.abs(mejor.en - d)) mejor = c;
+      return mejor?.codigo ?? origen;
     },
   };
 }

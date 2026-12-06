@@ -35,5 +35,6 @@ test("lectura de brújula: iOS (webkitCompassHeading), absoluta (360 − alpha) 
   expect(lecturaBrujula({ webkitCompassHeading: 45, alpha: 10 })).toBe(45);
   expect(lecturaBrujula({ alpha: 90, absolute: true })).toBe(270);
   expect(lecturaBrujula({ alpha: 90, absolute: false })).toBeNull();
+  expect(lecturaBrujula({ alpha: NaN, absolute: true })).toBeNull();
   expect(lecturaBrujula({})).toBeNull();
 });
