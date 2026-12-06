@@ -113,7 +113,8 @@ class Manejador(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def log_message(self, fmt, *args):
-        if "/api/" in (args[0] if args else ""):
+        # Solo las llamadas a la API y los errores; args[0] no siempre es texto (send_error pasa un HTTPStatus).
+        if fmt.startswith("code ") or "/api/" in str(args[0] if args else ""):
             super().log_message(fmt, *args)
 
 
