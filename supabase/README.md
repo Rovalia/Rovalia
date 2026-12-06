@@ -10,7 +10,7 @@ const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon,
 
 **Reglas para el front**
 
-- Los `id` de tramos y lugares **cambian en cada carga** del ETL: no los guardes entre sesiones; sirven solo dentro de una respuesta.
+- Los `id` de tramos y lugares **cambian en cada carga** del ETL: no los guardes entre sesiones; sirven solo dentro de una respuesta. Para referirte a un lugar entre sesiones usa su `clave` (ver `capas`).
 - Los errores "de negocio" vuelven como `200` con `{"error": "..."}`. Los de validación (`perfil_invalido`, `bbox_muy_grande`) vuelven como error de PostgREST (HTTP 400, `error.message` con ese texto).
 - Ruido y aglomeración son **estimados** (`ruido_fuente = 'estimado_tipo_via'`): rotúlalos así.
 - `accesible_silla = 'desconocido'` **no** significa accesible. Hoy es el 96,5 % de los tramos (ver Cobertura).
@@ -73,7 +73,9 @@ Errores:
 
 ## `capas(min_lat, min_lon, max_lat, max_lon) → jsonb`
 
-FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id`.
+FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, clave, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id`.
+
+- `clave`: identificador **estable entre cargas** (no cambia si el lugar cambia de nombre o de tipo en OSM). Es lo que guardan calificaciones y etiquetas. Formato: `osm:<node|way|relation>/<id>` para lugares de OSM; `metro:<stop_id>` para estaciones de Metro (código de Croma tal cual, p. ej. `metro:TB-TOB`).
 
 - `tipo ∈ parada | banca | bano | parque | biblioteca | templo`.
 - Paradas: las de Metro vienen de Croma (`wheelchair_boarding` real); las de bus, de OSM (`highway=bus_stop`; casi todas `unknown`).
@@ -119,6 +121,7 @@ Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"
 ## Migraciones y carga
 
 - Las migraciones están en `migrations/` y se aplican con `apply_migration` (MCP). La versión remota es la hora en que se aplicó, no el prefijo del archivo.
+- Jobs periódicos (`clave_y_jobs`): `pg_cron` + `pg_net` llaman a Edge Functions con el header `x-cron-token` (secreto de Vault `cron_token`, generado en SQL; nadie lo ve). Para programar uno, en una migración: `select programar_job('<nombre>', '<cron>', '<funcion>')`. La Edge Function valida el header con `cron_token_valido(token)` usando la service role. Ninguna de las dos es llamable con `anon`/`authenticated`.
 - `esquema_grants` se aplicó aparte; su SQL está al final de `20261205000001_esquema.sql`.
 - Recargar los datos: `cd etl && .venv/Scripts/python -m rovalia_etl.main`, o con `--sin-red` para usar solo `etl/cache/`. La escritura va en una sola transacción: si falla, queda la carga anterior.
 - Tests: `cd etl && .venv/Scripts/python -m pytest`. Corren contra la base real: los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`.

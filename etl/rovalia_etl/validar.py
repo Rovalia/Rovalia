@@ -53,6 +53,10 @@ def validar(nodos, tramos, lugares, relaciones: pd.DataFrame, bbox=BBOX) -> list
         n = _fuera(gdf, bbox)
         if n:
             p.append(f"{nombre}: {n} geometrías fuera del BBOX (+{MARGEN_BBOX}°)")
+    if len(lugares):
+        n = int(lugares["clave"].duplicated().sum())
+        if n:
+            p.append(f"lugares.clave: {n} duplicadas")
     if len(relaciones):
         a_nodo = relaciones[relaciones["destino_tipo"] == "nodo"]
         n = int((~a_nodo["destino_id"].isin(ids)).sum())

@@ -1,3 +1,5 @@
+import json
+
 import geopandas as gpd
 import pytest
 from shapely.geometry import Point, box
@@ -8,9 +10,18 @@ from rovalia_etl.lugares import lugares_osm, marcar_banca_cerca, paradas_croma, 
 
 
 def features(filas):
+    """Como el caché de OSM: cada feature trae element e id (por defecto node/1, node/2, ...)."""
+    filas = [({"element": "node", "id": i + 1, **f}, g) for i, (f, g) in enumerate(filas)]
     cols = sorted({k for f, _ in filas for k in f})
     return gpd.GeoDataFrame({c: [f.get(c) for f, _ in filas] for c in cols},
                             geometry=[g for _, g in filas], crs="EPSG:4326")
+
+
+@pytest.fixture
+def features_osm_min():
+    return features([({"element": "node", "id": 1, "amenity": "bench", "name": "Banca"}, Point(a_lonlat(0, 0))),
+                     ({"element": "way", "id": 2, "leisure": "park", "name": "Parque"},
+                      box(*a_lonlat(0, 0), *a_lonlat(100, 100)))])
 
 
 def test_paradas_croma():
@@ -60,3 +71,22 @@ def test_banca_cerca(mini_red):
     assert bool(by[1]) is True                 # primary a 50 m
     assert bool(by[4]) is False                # vereda a 100 m
     assert t["banca_cerca"].dtype == bool
+
+
+def test_lugares_osm_clave(features_osm_min):
+    g = lugares_osm(features_osm_min)
+    assert set(g["clave"]) == {"osm:node/1", "osm:way/2"}
+
+
+def test_paradas_croma_clave(tmp_path):
+    ruta = tmp_path / "paradas.json"
+    ruta.write_text(json.dumps([{"stop_id": "TB-TOB", "name": "Tobalaba", "latitude": -33.418,
+                                 "longitude": -70.601, "route_codes": ["L1", "L4"]}]), "utf-8")
+    assert paradas_croma(ruta).iloc[0]["clave"] == "metro:TB-TOB"
+
+
+def test_clave_estable_entre_cargas(features_osm_min):
+    otra = features_osm_min.copy()
+    otra.loc[0, "name"] = "Nuevo nombre"
+    otra.loc[0, "amenity"] = "toilets"   # cambió de tipo en OSM
+    assert list(lugares_osm(features_osm_min)["clave"]) == list(lugares_osm(otra)["clave"])

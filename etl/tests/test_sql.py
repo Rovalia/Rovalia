@@ -19,7 +19,22 @@ def test_anon_puede_leer_pero_no_escribir(db):
     db.execute("set local role anon")
     db.execute("select count(*) from tramos")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        db.execute("insert into lugares(id,tipo,geom,fuente) values (-1,'banca','SRID=4326;POINT(-70.00 -34.50)','test')")
+        db.execute("insert into lugares(id,clave,tipo,geom,fuente) values (-1,'test:-1','banca','SRID=4326;POINT(-70.00 -34.50)','test')")
+
+
+def test_cron_token_valido_no_es_publico(db):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        db.execute("set local role anon; select cron_token_valido('x')")
+
+
+def test_cron_token_valido_rechaza_token_falso(db):
+    db.execute("set local role service_role")
+    assert db.execute("select cron_token_valido('x')").fetchone()[0] is False
+
+
+def test_programar_job_no_es_publico(db):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        db.execute("set local role authenticated; select programar_job('x', '* * * * *', 'x')")
 
 
 def test_esquema_de_test_existe(db):
@@ -120,15 +135,16 @@ def test_ruta_devuelve_costo(db, grafo_dos_caminos):
 
 
 def test_capas_filtra_por_bbox(db):
-    db.execute("insert into lugares(id,tipo,nombre,geom,es_safepoint,atributos,fuente) values "
-               "(-201,'parada','Dentro',%s,false,'{\"wheelchair_boarding\":\"accessible\"}','test'),"
-               "(-202,'banca','Fuera',%s,false,'{}','test')",
+    db.execute("insert into lugares(id,clave,tipo,nombre,geom,es_safepoint,atributos,fuente) values "
+               "(-201,'test:-201','parada','Dentro',%s,false,'{\"wheelchair_boarding\":\"accessible\"}','test'),"
+               "(-202,'test:-202','banca','Fuera',%s,false,'{}','test')",
                (_pt((LAT0, LON0)), _pt((LAT0 + 0.02, LON0))))
     fc = rpc(db, "capas", *CAJA)
     assert fc["type"] == "FeatureCollection"
     props = [f["properties"] for f in fc["features"]]
     assert [p["nombre"] for p in props] == ["Dentro"]
     assert props[0]["wheelchair_boarding"] == "accessible" and props[0]["id"] == -201
+    assert props[0]["clave"] == "test:-201"
 
 
 def test_puntos_falla_excluye_si(db):
@@ -158,8 +174,8 @@ def test_safepoint_cercano_elige_por_ruta(db):
     db.execute("insert into nodos(id,geom) values (-401,%s),(-402,%s),(-403,%s)", (_pt(O), _pt(N1), _pt(N2)))
     insertar_tramo(db, -401, -401, -402, O, N1, 100, {"ruido": 1.0, "aglomeracion": 1.0})
     insertar_tramo(db, -402, -401, -403, O, N2, 200, {"ruido": 0.0})
-    db.execute("insert into lugares(id,tipo,nombre,geom,es_safepoint,fuente) values "
-               "(-401,'parque','Ruidoso',%s,true,'test'),(-402,'biblioteca','Tranquila',%s,true,'test')",
+    db.execute("insert into lugares(id,clave,tipo,nombre,geom,es_safepoint,fuente) values "
+               "(-401,'test:-401','parque','Ruidoso',%s,true,'test'),(-402,'test:-402','biblioteca','Tranquila',%s,true,'test')",
                (_pt((N1[0] + 20 * M_LAT, N1[1])), _pt((N2[0] + 20 * M_LAT, N2[1]))))
     r = rpc(db, "safepoint_cercano", *O)
     assert r["safepoint"]["nombre"] == "Tranquila" and r["safepoint"]["tipo"] == "biblioteca"

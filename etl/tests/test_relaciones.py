@@ -13,7 +13,7 @@ def nodos(pos):
 
 
 def lugar(geom, **tags):
-    f = gpd.GeoDataFrame({k: [v] for k, v in tags.items()}, geometry=[geom], crs="EPSG:4326")
+    f = gpd.GeoDataFrame({k: [v] for k, v in {"element": "node", "id": 1, **tags}.items()}, geometry=[geom], crs="EPSG:4326")
     return unir_lugares(lugares_osm(f))
 
 

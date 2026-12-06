@@ -21,7 +21,7 @@ TIPOS_OSM = [
 ]
 TAGS_OSM = {"amenity": ["library", "bench", "toilets", "place_of_worship"],
             "leisure": ["park", "garden"], "highway": ["bus_stop"]}
-COLUMNAS = ["tipo", "nombre", "es_safepoint", "atributos", "fuente", "google_place_id"]
+COLUMNAS = ["clave", "tipo", "nombre", "es_safepoint", "atributos", "fuente", "google_place_id"]
 SILLA_OSM = {"yes": "accessible", "limited": "accessible", "no": "not_accessible"}
 
 
@@ -46,7 +46,9 @@ def lugares_osm(features: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
                 atributos = {}
                 if tipo == "parada":
                     atributos["wheelchair_boarding"] = SILLA_OSM.get(_texto(f.get("wheelchair")), "unknown")
-                filas.append({"tipo": tipo, "nombre": _texto(f.get("name")), "es_safepoint": safe,
+                # Clave estable entre cargas: no depende del tipo ni del nombre, solo del objeto OSM.
+                filas.append({"clave": f"osm:{f['element']}/{int(f['id'])}", "tipo": tipo,
+                              "nombre": _texto(f.get("name")), "es_safepoint": safe,
                               "atributos": atributos, "fuente": "osm", "google_place_id": None})
                 geoms.append(f.geometry)
                 break
@@ -62,7 +64,7 @@ def lugares_osm(features: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 def paradas_croma(path: Path) -> gpd.GeoDataFrame:
     datos = json.loads(Path(path).read_text("utf-8"))
     filas = [{
-        "tipo": "parada", "nombre": p["name"], "es_safepoint": False,
+        "clave": f"metro:{p['stop_id']}", "tipo": "parada", "nombre": p["name"], "es_safepoint": False,
         "atributos": {"stop_id": p["stop_id"],
                       "wheelchair_boarding": p.get("wheelchair_boarding") or "unknown",
                       "lineas": p.get("route_codes", []), "sistemas": p.get("systems", [])},
