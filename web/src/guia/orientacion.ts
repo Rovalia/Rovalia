@@ -16,6 +16,12 @@ export const CONFIRMAR_EN = 2;
 export const NO_REPETIR_MS = 3000;
 export const NO_VEO_CADA_MS = 5000;
 export const HUECO_MINIMO_MS = 1500;
+/** "Pasaste la puerta.": cuadros seguidos sin verla, plazo desde la última vez cerca y al frente, etc. */
+export const FRASE_PASASTE = "Pasaste la puerta.";
+export const CUADROS_SIN_PUERTA = 4;
+export const PASO_PLAZO_MS = 2000;
+export const PASO_PENDIENTE_MS = 3000;
+export const SILENCIO_NO_VEO_TRAS_PASO_MS = 5000;
 
 export type Direccion = "a la izquierda" | "al frente" | "a la derecha";
 export type Cercania = "cerca" | "a unos pasos" | "lejos";
@@ -71,6 +77,13 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
   const cerc = conHisteresis<Cercania>();
   /** Si se vio el objetivo (con su umbral de clase) en cada uno de los últimos cuadros. */
   const vistos: boolean[] = [];
+  // Paso por la puerta (solo cuando el objetivo es "puerta").
+  let puertaCercaEn = -Infinity; // última vez confirmada cerca y al frente
+  let armado = false; // estuvo cerca y al frente y todavía no se dijo "Pasaste"
+  let sinPuerta = 0; // cuadros seguidos sin verla
+  let desaparecioEn = -Infinity; // primer cuadro de la racha sin verla
+  let pasoPendienteDesde: number | null = null;
+  let pasoDichoEn = -Infinity;
 
   return {
     decidir(dets, ahoraMs) {
@@ -100,13 +113,39 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
         cerc.olvidar();
       }
 
+      if (objetivo === "puerta") {
+        if (objetivoVisto) {
+          sinPuerta = 0;
+          if (cercania(objetivoVisto.caja) === "cerca" && direccion(objetivoVisto.caja) === "al frente") {
+            puertaCercaEn = ahoraMs;
+            armado = true;
+          }
+        } else {
+          if (sinPuerta === 0) desaparecioEn = ahoraMs;
+          sinPuerta++;
+          if (armado && sinPuerta >= CUADROS_SIN_PUERTA && desaparecioEn - puertaCercaEn <= PASO_PLAZO_MS) {
+            armado = false;
+            pasoPendienteDesde = ahoraMs;
+          }
+        }
+        if (pasoPendienteDesde !== null && ahoraMs - pasoPendienteDesde > PASO_PENDIENTE_MS) {
+          pasoPendienteDesde = null;
+        }
+      }
+
       let frase: string | null = null;
       let esNoVeo = false;
       if (urgente) {
         frase = fraseObjeto(mejor(peligros).clase, "al frente", "cerca");
       } else if (dirObjetivo && cercObjetivo) {
         frase = fraseObjeto(objetivo, dirObjetivo, cercObjetivo);
-      } else if (!objetivoVisto && ahoraMs - ultimoNoVeo >= NO_VEO_CADA_MS) {
+      } else if (pasoPendienteDesde !== null) {
+        frase = FRASE_PASASTE;
+      } else if (
+        !objetivoVisto &&
+        ahoraMs - ultimoNoVeo >= NO_VEO_CADA_MS &&
+        ahoraMs - pasoDichoEn >= SILENCIO_NO_VEO_TRAS_PASO_MS
+      ) {
         frase = fraseNoVeo(objetivo);
         esNoVeo = true;
       }
@@ -122,6 +161,10 @@ export function crearGuia(objetivo: Objetivo): { decidir(dets: Deteccion[], ahor
         ultimaFrase = frase;
         ultimaVez = ahoraMs;
         if (esNoVeo) ultimoNoVeo = ahoraMs;
+        if (frase === FRASE_PASASTE) {
+          pasoPendienteDesde = null;
+          pasoDichoEn = ahoraMs;
+        }
       }
 
       let tono: Mensaje["tono"] = null;
@@ -167,5 +210,6 @@ export function todasLasFrasesPosibles(): string[] {
   const frases: string[] = [];
   for (const c of clases) for (const d of DIRECCIONES) for (const k of CERCANIAS) frases.push(fraseObjeto(c, d, k));
   for (const o of OBJETIVOS) frases.push(fraseNoVeo(o));
+  frases.push(FRASE_PASASTE);
   return frases;
 }

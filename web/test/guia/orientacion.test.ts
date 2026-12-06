@@ -187,3 +187,55 @@ test("obstáculos nuevos: mesa, mostrador, macetero y columna cerca al frente", 
     expect(m.frase).toBe(`${clase[0].toUpperCase()}${clase.slice(1)} al frente, cerca.`);
   }
 });
+
+/** Corre la guía cuadro a cuadro (cada 250 ms desde `desde`) y devuelve las frases dichas con su tiempo. */
+function correr(g: ReturnType<typeof crearGuia>, cuadros: Deteccion[][], desde = 0) {
+  return cuadros
+    .map((dets, i) => ({ t: desde + i * 250, frase: g.decidir(dets, desde + i * 250).frase }))
+    .filter((x) => x.frase !== null);
+}
+const puertaCercaFrente: Deteccion[] = [{ clase: "puerta", conf: 0.8, caja: caja(0.5, 0.7) }];
+const nada: Deteccion[] = [];
+
+test("dice 'Pasaste la puerta.' una vez tras tenerla cerca al frente y dejar de verla", () => {
+  const g = crearGuia("puerta");
+  const dichas = correr(g, [puertaCercaFrente, ...Array(12).fill(nada)]);
+  expect(dichas[0]).toEqual({ t: 0, frase: "Puerta al frente, cerca." });
+  const pasos = dichas.filter((x) => x.frase === "Pasaste la puerta.");
+  expect(pasos).toHaveLength(1);
+  // 4 cuadros sin puerta (hasta t=1000) y el hueco de 1,5 s desde la última frase: se dice a los 1500 ms.
+  expect(pasos[0].t).toBe(1500);
+});
+
+test("después de 'Pasaste la puerta.' no dice 'No veo la puerta.' por 5 s", () => {
+  const g = crearGuia("puerta");
+  const dichas = correr(g, [puertaCercaFrente, ...Array(30).fill(nada)]);
+  const noVeo = dichas.filter((x) => x.frase === "No veo la puerta.");
+  expect(noVeo.length).toBeGreaterThan(0);
+  expect(noVeo[0].t).toBeGreaterThanOrEqual(1500 + 5000);
+});
+
+test("no dice 'Pasaste' si la puerta nunca estuvo cerca al frente", () => {
+  const g = crearGuia("puerta");
+  const aUnosPasos: Deteccion[] = [{ clase: "puerta", conf: 0.8, caja: caja(0.5, 0.3) }];
+  const dichas = correr(g, [aUnosPasos, aUnosPasos, ...Array(12).fill(nada)]);
+  expect(dichas.map((x) => x.frase)).not.toContain("Pasaste la puerta.");
+});
+
+test("no dice 'Pasaste' si deja de verla más de 2 s después de tenerla cerca", () => {
+  const g = crearGuia("puerta");
+  const lejos: Deteccion[] = [{ clase: "puerta", conf: 0.8, caja: caja(0.5, 0.1) }];
+  // cerca al frente en t=0; después se ve lejos 2,25 s (9 cuadros); recién ahí desaparece.
+  const dichas = correr(g, [puertaCercaFrente, ...Array(9).fill(lejos), ...Array(12).fill(nada)]);
+  expect(dichas.map((x) => x.frase)).not.toContain("Pasaste la puerta.");
+});
+
+test("solo buscando la puerta", () => {
+  const g = crearGuia("ascensor");
+  const dichas = correr(g, [puertaCercaFrente, ...Array(12).fill(nada)]);
+  expect(dichas.map((x) => x.frase)).not.toContain("Pasaste la puerta.");
+});
+
+test("'Pasaste la puerta.' está entre las frases posibles", () => {
+  expect(todasLasFrasesPosibles()).toContain("Pasaste la puerta.");
+});
