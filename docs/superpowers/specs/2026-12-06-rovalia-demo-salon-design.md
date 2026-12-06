@@ -1,0 +1,108 @@
+# Demo del salón: de un punto fijo a varios destinos, con pasos y brújula
+
+Fecha: 2026-12-06 · Rama: `demo-salon` (sale de `guia-trayecto`) · Backend: `ruta_recinto` (PR #14, ya en Supabase)
+
+## 1. Qué es y qué no es
+
+Una página aparte, `salon.html`, para **una** demo en el salón de la hackathon (`recinto = 'auditorio-demo'`). La persona lleva el celular pegado al pecho, pide un destino con dos golpecitos y la voz, y la página la acompaña por los pasillos hasta llegar. Desde ahí puede pedir otro destino.
+
+- **No toca la app.** Ningún archivo de la guía, de Cerca ni del backend cambia. La página solo *importa* módulos que ya existen (golpecitos, escucha, voz). Si la demo se borra, la app queda igual.
+- **No es un caso real.** El salón es grande y despejado, sus medidas son estimadas y no hay balizas físicas (ni QR ni nada que el celular vea). La posición sale de contar pasos y leer la brújula **sobre la ruta** que entrega `ruta_recinto`.
+- Fuera de alcance: cámara, GPS, re-pedir la ruta en vivo si cambian las zonas, corregir la posición por voz, mapa en pantalla.
+
+## 2. El escenario de la demo
+
+- **Partida fija:** R1, en el pasillo junto al escenario, mirando hacia el fondo del salón. Se puede cambiar con `?desde=<código>` (baliza `R1`…`R15` o puesto `A1`…`A63`).
+- **Varios destinos encadenados:** al llegar, la posición pasa a ser el destino (un código que `ruta_recinto` entiende) y el siguiente pedido sale desde ahí. "Llévame al escenario" vuelve a R1.
+- **Distintos escenarios para probar la lógica:**
+  - destinos distintos (tabla §4);
+  - perfil por URL: `?perfil=normal|neuro|silla|mayor|ciego` (por defecto `normal`); con `neuro` la ruta esquiva la congestión y pasa por la peluquería;
+  - el accidente (`accidente-a10`) se prende o apaga desde el panel **entre** dos pedidos: como la ruta se pide en cada pedido, el siguiente ya lo toma en cuenta.
+
+## 3. Flujo
+
+1. **Empezar** (botón grande, el único toque obligatorio): pide en el mismo toque los permisos de movimiento y de orientación (iOS), toma la lectura de la brújula como "mirando al fondo" y dice: «Estás junto al escenario, mirando hacia el fondo del salón. Con dos golpecitos en la parte de atrás del celular, dime adónde quieres ir.»
+2. **Dos golpecitos** (o el botón "Hablar", respaldo para el presentador) abren la escucha de 6 s (`crearEscucha` de la guía).
+3. **Destino:** el texto se pasa por la tabla de §4. Si no calza: «No conozco ese lugar del salón. Puedes pedir la zona silenciosa, la peluquería, el escenario o un puesto, como el A 47.»
+4. **Ruta:** `ruta_recinto(recinto, origen, destino, perfil)` por `fetch` a la RPC de Supabase (misma URL y clave publicable que `cerca/backend.ts`, sin importarlo). Dice: «Vamos a {nombre}, a {largo} metros. {primer tramo}.» Errores: `sin_ruta` → «No encontré un camino hasta ahí.»; red → «No pude pedir la ruta. Intenta de nuevo.»
+5. **Seguimiento** (§5) con frases (§6) hasta llegar.
+6. **Llegada:** «Llegaste a {nombre}.» La posición pasa a ser el código del destino. Se puede pedir otro destino en cualquier momento: un pedido nuevo reemplaza la ruta actual y sale desde el punto de la ruta más cercano a `d` que tenga código (el origen de la ruta si no hay otro). Dos golpecitos mientras escucha cancelan la escucha, igual que en la guía.
+
+## 4. Destinos (tabla solo de la demo)
+
+El texto reconocido se pasa a minúsculas y sin tildes. Se prueba en este orden:
+
+| Si el texto tiene… | Destino | Código para `ruta_recinto` | Nombre que dice |
+|---|---|---|---|
+| "silencios" y "escenario" | zona silenciosa del escenario | `R13` | la zona silenciosa del escenario |
+| "silencios" | zona silenciosa | `A46` | la zona silenciosa |
+| "peluquer" | peluquería con protocolo | `A13` | la peluquería |
+| "escenario", "inicio" o "partida" | punto de partida | `R1` | el escenario |
+| "puesto" o "a" seguido de un número 1–63 ("a 47", "a47", "puesto 47") | ese puesto | `A<n>` | el puesto A {n} |
+
+Los números llegan en cifras desde el reconocimiento de voz en español; los números escritos en palabras no se interpretan.
+
+## 5. Seguimiento: pasos y brújula sobre la ruta
+
+**Plano.** `ruta_recinto` devuelve `puntos` con `x` (del escenario hacia el fondo) e `y` (hacia abajo en el plano), en metros. Mirando al fondo, `+y` queda a la derecha. El rumbo de un tramo en el plano es `atan2(dy, dx)` en grados, en sentido horario desde "hacia el fondo".
+
+**Brújula.** `deviceorientation`: en iOS `webkitCompassHeading`; en otros, `deviceorientationabsolute` con `360 − alpha`. Rumbo de la persona en el plano = lectura actual − lectura al tocar Empezar. Se suaviza con un promedio circular de las últimas lecturas (~0,5 s).
+
+**Pasos.** Con `devicemotion` (aceleración sin gravedad; si no viene, con gravedad y restando un filtro paso bajo): magnitud, filtro paso bajo ~3 Hz y un paso en cada máximo sobre 1,2 m/s², con al menos 300 ms entre pasos. Largo de paso 0,65 m, ajustable con `?paso=0.7`. Los umbrales se ajustan con la grabación real del iPhone al pecho (`test/guia/datos/golpes-iphone-20261206.json`, tramos "caminar" y "quieto").
+
+**Avance sobre la ruta.** No se calcula una posición libre: la persona está en algún punto de la ruta, a `d` metros del inicio.
+- Cada paso suma el largo de paso a `d` **si** el rumbo de la persona está a ≤ 60° del rumbo del tramo actual.
+- Si no, el paso no avanza y cuenta como desviado. Con 4 pasos desviados seguidos se describe hacia dónde sigue el camino (§6) y el conteo vuelve a cero.
+- `d` nunca pasa del largo de la ruta.
+
+**Pantalla.** La última frase en grande y una línea chica para el presentador: pasos, `d` / largo, rumbo.
+
+## 6. Frases (describen, no ordenan)
+
+Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».
+
+| Cuándo | Frase |
+|---|---|
+| Al recibir la ruta | «Vamos a {nombre}, a {largo} metros. El camino empieza {dirección}.» |
+| 1,5 m antes de un punto donde el camino gira más de 30° | «En el cruce, el camino sigue {a tu izquierda / a tu derecha}.» |
+| Al alcanzar el `a_m` de un aviso | «A la altura de {puesto}: {mensaje}» (`mensaje` tal cual viene de la ruta) |
+| 4 pasos desviados | «El camino sigue {dirección}.» |
+| `d` ≥ largo − 1 m | «Llegaste a {nombre}.» |
+
+Cada frase se dice una vez por ruta. Si dos coinciden, el giro va antes que el aviso.
+
+## 7. Código
+
+Archivos nuevos (nada más cambia, salvo una entrada en `vite.config.ts`):
+
+- `web/salon.html`: botón Empezar, botón Hablar, frase grande y línea del presentador.
+- `web/src/salon/destinos.ts`: la tabla de §4 (`destinoDe(texto) → {codigo, nombre} | null`).
+- `web/src/salon/pasos.ts`: detector de pasos (`crearDetectorPasos() → leer(t, x, y, z): boolean`).
+- `web/src/salon/rumbo.ts`: rumbo en el plano y dirección relativa (funciones puras).
+- `web/src/salon/recorrido.ts`: avance sobre la ruta y frases que tocan en cada paso (puro: entra un paso con su rumbo, salen frases).
+- `web/src/salon/salon.ts`: une sensores, escucha, voz, `fetch` de la ruta y pantalla.
+
+Importa sin modificar: `guia/golpecitos.ts` (`sensorGolpes`), `guia/escucha.ts` (`crearEscucha`, `fraseDeErrorEscucha`), `guia/audio.ts` (`crearVoz`).
+
+## 8. Pruebas
+
+- `destinos`: cada fila de la tabla, variantes ("llévame a la zona silenciosa", "puesto a 47", "A47"), y fuera de rango ("a 70") → null.
+- `pasos`: tramo "caminar" de la grabación real (45 s) → entre 55 y 100 pasos; "quieto" → como mucho 2.
+- `rumbo`: casos de cada cuadrante y el corte en ±180°.
+- `recorrido`: con la ruta real R1 → A47 (14,7 m: sale hacia la derecha por x = 2,2 hasta y = 9,0, ahí gira a la izquierda hacia el fondo; aviso de la zona silenciosa en A46 a 13,2 m):
+  - avanza solo con pasos alineados;
+  - dice el giro 1,5 m antes del cruce, una vez;
+  - dice el aviso de la zona silenciosa al alcanzar su `a_m`;
+  - 4 pasos desviados → «El camino sigue …»;
+  - llega y no pasa del largo.
+- Sin pruebas de pantalla: se verifica en el navegador con sensores simulados y luego en el iPhone.
+
+## 9. Publicación
+
+Preview de Cloudflare Pages: `npx wrangler@4 pages deploy dist --project-name rovalia-guia --branch salon` → `https://salon.rovalia-guia.pages.dev/salon`. Producción no se toca.
+
+## 10. Riesgos
+
+- **Brújula del iPhone en vertical:** si `webkitCompassHeading` no sigue a la cámara con el celular parado, el rumbo falla. La línea del presentador muestra el rumbo para verlo en el ensayo; respaldo: `?brujula=no` avanza con cada paso sin revisar el rumbo (sin avisos de desvío).
+- **Medidas estimadas del salón y largo de paso:** los avisos pueden caer uno o dos metros antes o después. Se ensaya una vez en el salón y se ajusta `?paso=`.
+- **Metal y equipos** desvían la brújula: el umbral de 60° y los 4 pasos dan margen.
