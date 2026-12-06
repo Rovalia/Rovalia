@@ -1,13 +1,13 @@
 // Edge Function `clasificar`: la disparan pg_cron + pg_net (header x-cron-token).
 // Incremental cada 15 min (lugares con comentarios nuevos); completo de noche ({"completo": true}).
-import { MODELO, cuerpoPeticion, entradaDeRespuesta, parsearSalida, textoPlano, type Texto } from "./clasificador.ts";
+import { MODELO, cuerpoPeticion, entradaDeRespuesta, parsearSalida, textoCurado, textoPlano, type Texto } from "./clasificador.ts";
 
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const USER_AGENT = "Mozilla/5.0 (compatible; RovaliaBot/0.1)";
 const PRESUPUESTO_MS = 120_000;
 
-type Lugar = { clave: string; textos: Texto[]; fuente_url: string | null };
+type Lugar = { clave: string; nombre: string | null; textos: Texto[]; fuente_url: string | null; detalle: string | null };
 
 const json = (cuerpo: unknown, status = 200) =>
   new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } });
@@ -33,11 +33,11 @@ async function textoDeUrl(url: string): Promise<string | null> {
   }
 }
 
-async function clasificar(clave_api: string, textos: Texto[]) {
+async function clasificar(clave_api: string, textos: Texto[], nombre: string | null) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": clave_api, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify(cuerpoPeticion(textos)),
+    body: JSON.stringify(cuerpoPeticion(textos, nombre)),
     signal: AbortSignal.timeout(60_000),
   });
   if (!r.ok) throw new Error(`anthropic: HTTP ${r.status}`);
@@ -61,14 +61,15 @@ Deno.serve(async (req) => {
   for (const l of lugares) {
     if (Date.now() - t0 > PRESUPUESTO_MS) break;
     const textos = [...l.textos];
-    if (l.fuente_url) {
-      const t = await textoDeUrl(l.fuente_url);
+    if (l.fuente_url || l.detalle) {
+      // Con detalle propio no se baja la página (puede describir varios lugares).
+      const t = textoCurado(l.detalle, l.detalle ? null : l.fuente_url ? await textoDeUrl(l.fuente_url) : null);
       if (t) textos.push({ fuente: "curado", texto: t });
     }
     procesados++;
     if (textos.length === 0) continue;
     try {
-      const resultado = await clasificar(claveApi, textos);
+      const resultado = await clasificar(claveApi, textos, l.nombre);
       // Se reemplazan calificacion y osm siempre (si un comentario se ocultó, su etiqueta cae);
       // curado solo si se pudo bajar la página (si no, quedan las de la última vez).
       const fuentes = ["calificacion", "osm", ...(textos.some((t) => t.fuente === "curado") ? ["curado"] : [])];
