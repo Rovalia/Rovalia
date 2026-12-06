@@ -90,6 +90,14 @@ export function todasLasFrasesNav(): string[] {
 /** Ranuras de la cola, en orden de prioridad (el inicio va primero tras la llegada). */
 const ORDEN = ["llegada", "inicio", "ruta", "giro", "aviso", "senal"] as const;
 type Ranura = (typeof ORDEN)[number];
+/** Qué espera en cada ranura. El texto se arma recién al decirlo, con el estado de ese momento. */
+type Pendiente =
+  | { r: "llegada" }
+  | { r: "inicio" }
+  | { r: "ruta"; que: "alejada" | "volviste" }
+  | { r: "giro"; k: number }
+  | { r: "aviso"; k: number }
+  | { r: "senal"; que: "sin" | "con" };
 
 export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean } = {}) {
   const linea = crearLinea(unirTramos(t.tramos, t.origen));
@@ -97,8 +105,7 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
   const giros = girosDe(linea);
   const dichoEnGiro = giros.map(() => false);
   const avisado = giros.map(() => false);
-  const cola = new Map<Ranura, string>();
-  let avisoDe = -1; // giro cuyo aviso espera en la cola
+  const cola = new Map<Ranura, Pendiente>();
   let avanceM = 0;
   let iniciado = false;
   let llego = false;
@@ -108,68 +115,117 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
   let alejadaDesde: number | null = null;
   let ultimaAlejadaEn = -Infinity;
   let ultimaFraseEn = -Infinity;
+  /** La última lectura buena y dónde quedó respecto de la ruta: con ella se arma "te alejaste". */
+  let ultima: { lectura: Lectura; cercano: Coordenada; alejamientoM: number } | null = null;
 
-  function sacar(ahoraMs: number): string | null {
-    if (ahoraMs - ultimaFraseEn < HUECO_NAV_MS) return null;
+  /** El texto de lo que espera en la ranura, o null si ya no vale (describe algo que pasó). */
+  function texto(x: Pendiente): string | null {
+    switch (x.r) {
+      case "llegada":
+        return fraseLlegada(t.destinoNombre);
+      case "inicio":
+        return fraseInicio(linea.largoM, t.destinoNombre, opciones.nueva);
+      case "ruta": {
+        if (x.que === "volviste") return alejadaDesde === null ? FRASE_VOLVISTE : null;
+        if (alejadaDesde === null || !ultima) return null;
+        const { lectura, cercano, alejamientoM } = ultima;
+        const rumbo = lectura.rumboMarcha ?? lectura.rumboBrujula;
+        return fraseAlejada(alejamientoM, rumbo === null ? null : ladoRelativo(rumbo, rumboEntre(lectura.punto, cercano)));
+      }
+      case "giro": {
+        const falta = giros[x.k].distanciaM - avanceM;
+        return alejadaDesde === null && falta > -PASADO_M ? fraseGiro(giros[x.k].lado) : null;
+      }
+      case "aviso": {
+        const falta = giros[x.k].distanciaM - avanceM;
+        return alejadaDesde === null && !dichoEnGiro[x.k] && falta > EN_GIRO_M ? fraseAviso(falta, giros[x.k].lado) : null;
+      }
+      case "senal":
+        return x.que === "sin" ? (senalPerdida ? FRASE_SIN_SENAL : null) : senalPerdida ? null : FRASE_CON_SENAL;
+    }
+  }
+
+  /** Quita lo que ya no vale y devuelve la primera frase por decir, por prioridad. */
+  function primera(): { r: Ranura; frase: string } | null {
     for (const r of ORDEN) {
-      const frase = cola.get(r);
-      if (!frase) continue;
+      const x = cola.get(r);
+      if (!x) continue;
+      const frase = texto(x);
+      if (frase) return { r, frase };
       cola.delete(r);
-      if (r === "aviso") avisoDe = -1;
-      ultimaFraseEn = ahoraMs;
-      return frase;
     }
     return null;
   }
-  const responder = (ahoraMs: number): MensajeNav => ({ frase: sacar(ahoraMs), alejadaDesde, llegada: llego });
+
+  function sacar(ahoraMs: number, puedeHablar: boolean): string | null {
+    if (!puedeHablar || ahoraMs - ultimaFraseEn < HUECO_NAV_MS) return null;
+    const p = primera();
+    if (!p) return null;
+    cola.delete(p.r);
+    if (p.r === "ruta" && alejadaDesde !== null) ultimaAlejadaEn = ahoraMs;
+    ultimaFraseEn = ahoraMs;
+    return p.frase;
+  }
+  const responder = (ahoraMs: number, puedeHablar: boolean): MensajeNav => ({
+    frase: sacar(ahoraMs, puedeHablar),
+    alejadaDesde,
+    llegada: llego,
+  });
 
   return {
-    /** `lectura` null: no llegó una lectura (se llama igual cada ~250 ms, para la señal y el ritmo). */
-    decidir(lectura: Lectura | null, ahoraMs: number): MensajeNav {
-      if (llego) return responder(ahoraMs);
+    /**
+     * `lectura` null: no llegó una lectura (se llama igual cada ~250 ms, para la señal y el ritmo).
+     * `puedeHablar`: la voz puede tomar una frase ahora (libre y con el hueco). Si no, lo por decir espera aquí.
+     */
+    decidir(lectura: Lectura | null, ahoraMs: number, puedeHablar = true): MensajeNav {
+      if (llego) return responder(ahoraMs, puedeHablar);
       if (!lectura || lectura.precisionM > PRECISION_MAX_M) {
         if (Number.isFinite(ultimaBuenaEn) && !senalPerdida && ahoraMs - ultimaBuenaEn >= SIN_SENAL_MS) {
           senalPerdida = true;
-          cola.set("senal", FRASE_SIN_SENAL);
+          cola.set("senal", { r: "senal", que: "sin" });
         }
-        return responder(ahoraMs);
+        return responder(ahoraMs, puedeHablar);
       }
       if (senalPerdida) {
         senalPerdida = false;
-        cola.set("senal", FRASE_CON_SENAL);
+        // Si "perdí la señal" no se alcanzó a decir, no hay nada que decir.
+        const senalEsperando = cola.get("senal");
+        if (senalEsperando?.r === "senal" && senalEsperando.que === "sin") cola.delete("senal");
+        else cola.set("senal", { r: "senal", que: "con" });
       }
       ultimaBuenaEn = ahoraMs;
       if (!iniciado) {
         iniciado = true;
-        cola.set("inicio", fraseInicio(linea.largoM, t.destinoNombre, opciones.nueva));
+        cola.set("inicio", { r: "inicio" });
       }
 
       const p = proyectar(linea, lectura.punto, avanceM);
       const enRuta = p.alejamientoM <= ALEJADO_M;
       if (enRuta) avanceM = p.distanciaM;
+      ultima = { lectura, cercano: p.puntoMasCercano, alejamientoM: p.alejamientoM };
 
       // Llegada: manda sobre todo y después no se dice nada más.
       if ((enRuta && linea.largoM - avanceM <= LLEGADA_M) || distanciaM(lectura.punto, fin) <= LLEGADA_M) {
         llego = true;
         alejadaDesde = null;
         cola.clear();
-        cola.set("llegada", fraseLlegada(t.destinoNombre));
-        return responder(ahoraMs);
+        cola.set("llegada", { r: "llegada" });
+        return responder(ahoraMs, puedeHablar);
       }
 
       // Alejada de la ruta.
-      const rumbo = lectura.rumboMarcha ?? lectura.rumboBrujula;
-      const lado = () => (rumbo === null ? null : ladoRelativo(rumbo, rumboEntre(lectura.punto, p.puntoMasCercano)));
       lejosSeguidas = enRuta ? 0 : lejosSeguidas + 1;
+      const rutaEsperando = cola.get("ruta");
       if (alejadaDesde === null && lejosSeguidas >= LECTURAS_ALEJADO) {
         alejadaDesde = ultimaAlejadaEn = ahoraMs;
-        cola.set("ruta", fraseAlejada(p.alejamientoM, lado()));
+        cola.set("ruta", { r: "ruta", que: "alejada" });
       } else if (alejadaDesde !== null && p.alejamientoM <= VUELTA_M) {
         alejadaDesde = null;
-        cola.set("ruta", FRASE_VOLVISTE);
-      } else if (alejadaDesde !== null && ahoraMs - ultimaAlejadaEn >= REPETIR_ALEJADO_MS) {
-        ultimaAlejadaEn = ahoraMs;
-        cola.set("ruta", fraseAlejada(p.alejamientoM, lado()));
+        // Si "te alejaste" no se alcanzó a decir, tampoco "volviste".
+        if (rutaEsperando?.r === "ruta" && rutaEsperando.que === "alejada") cola.delete("ruta");
+        else cola.set("ruta", { r: "ruta", que: "volviste" });
+      } else if (alejadaDesde !== null && !cola.has("ruta") && ahoraMs - ultimaAlejadaEn >= REPETIR_ALEJADO_MS) {
+        cola.set("ruta", { r: "ruta", que: "alejada" });
       }
 
       // Giros: solo sobre la ruta, de a uno (el aviso del siguiente espera a que se diga el anterior).
@@ -180,19 +236,18 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
           const falta = giros[k].distanciaM - avanceM;
           if (falta <= EN_GIRO_M) {
             dichoEnGiro[k] = avisado[k] = true;
-            if (avisoDe === k) {
-              cola.delete("aviso");
-              avisoDe = -1;
-            }
-            cola.set("giro", fraseGiro(giros[k].lado));
+            cola.set("giro", { r: "giro", k });
           } else if (falta <= AVISO_GIRO_M && !avisado[k]) {
             avisado[k] = true;
-            avisoDe = k;
-            cola.set("aviso", fraseAviso(falta, giros[k].lado));
+            cola.set("aviso", { r: "aviso", k });
           }
         }
       }
-      return responder(ahoraMs);
+      return responder(ahoraMs, puedeHablar);
+    },
+    /** Hay una frase de navegación esperando a la voz (la no urgente de la cámara le cede el paso). */
+    pendiente(): boolean {
+      return primera() !== null;
     },
   };
 }

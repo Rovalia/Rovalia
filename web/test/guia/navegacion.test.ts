@@ -183,3 +183,79 @@ test("ninguna frase de la navegación da órdenes", () => {
     expect(sinRuta).not.toMatch(/\b(cruza|baja|sube|camina|avanza|gira|dobla|sigue|vuelve|regresa)\b/i);
   }
 });
+
+// Hallazgo 1: la navegación suelta una frase solo cuando la voz puede tomarla, y la arma con el estado de ese momento.
+/** Como `caminar`, pero la voz solo está libre cuando `libre(t)`. */
+function caminarCon(nav: ReturnType<typeof crearNavegacion>, lecturas: (Lectura | null)[], libre: (t: number) => boolean, cadaMs = 2000) {
+  return lecturas
+    .map((l, i) => ({ t: i * cadaMs, frase: nav.decidir(l, i * cadaMs, libre(i * cadaMs)).frase }))
+    .filter((x) => x.frase !== null);
+}
+const caminoL = [...rango(0, 100).map((y) => p(0, y)), ...rango(5, 84).map((x) => p(x, 103)), p(84, 103)];
+
+test("con la voz ocupada mucho rato, el aviso de 30 m no se dice después del giro", () => {
+  // Ocupada hasta los 40 s: el aviso (a los 30 s) y el giro (a los 38 s) esperan.
+  const dichas = caminarCon(crearNavegacion(L), caminoL.map((q) => lectura(q)), (t) => t >= 40000);
+  expect(dichas.map((x) => x.frase)).not.toContain("En 30 metros, la ruta dobla a la derecha.");
+  expect(dichas.some((x) => x.frase!.startsWith("En "))).toBe(false);
+  expect(dichas).toEqual([
+    { t: 40000, frase: "Ruta de 190 metros hasta Biblioteca." },
+    { t: 42000, frase: "La ruta dobla a la derecha." },
+    { t: 68000, frase: "Llegaste a Biblioteca." },
+  ]);
+});
+
+test("el aviso dice la distancia del momento en que se dice, no la de cuando tocó", () => {
+  // El aviso toca a los 30 s (faltan 28 m), pero la voz está ocupada hasta los 34 s (faltan 18 m).
+  const dichas = caminarCon(crearNavegacion(L), caminoL.map((q) => lectura(q)), (t) => t < 29000 || t >= 34000);
+  expect(dichas.slice(0, 3)).toEqual([
+    { t: 0, frase: "Ruta de 190 metros hasta Biblioteca." },
+    { t: 34000, frase: "En 20 metros, la ruta dobla a la derecha." },
+    { t: 38000, frase: "La ruta dobla a la derecha." },
+  ]);
+});
+
+test("la llegada pasa antes que las frases viejas que esperaban, y después no se dice nada", () => {
+  const nav = crearNavegacion(L);
+  const ocupada = caminarCon(nav, caminoL.map((q) => lectura(q)), () => false);
+  expect(ocupada).toEqual([]);
+  expect(nav.pendiente()).toBe(true);
+  expect(nav.decidir(null, 70000, true).frase).toBe("Llegaste a Biblioteca.");
+  expect(nav.pendiente()).toBe(false);
+  expect(nav.decidir(null, 80000, true).frase).toBeNull();
+});
+
+test("'te alejaste' dice la distancia de la última lectura, y no se dice si ya volvió", () => {
+  const nav = crearNavegacion(L);
+  nav.decidir(lectura(p(0, 40)), 0, true);
+  nav.decidir(lectura(p(30, 40), { rumboMarcha: 0 }), 2000, false);
+  nav.decidir(lectura(p(32, 40), { rumboMarcha: 0 }), 4000, false); // toca "te alejaste" (30 m), la voz está ocupada
+  expect(nav.decidir(lectura(p(42, 40), { rumboMarcha: 0 }), 6000, true).frase).toBe(
+    "Te alejaste de la ruta. La ruta está a 40 metros, a tu izquierda.",
+  );
+
+  const otra = crearNavegacion(L);
+  otra.decidir(lectura(p(0, 40)), 0, true);
+  otra.decidir(lectura(p(30, 40)), 2000, false);
+  otra.decidir(lectura(p(32, 40)), 4000, false);
+  otra.decidir(lectura(p(2, 42)), 6000, false); // volvió antes de que se dijera
+  expect(otra.pendiente()).toBe(false);
+  expect(otra.decidir(lectura(p(0, 44)), 8000, true).frase).toBeNull();
+});
+
+test("'perdí la señal' que no se alcanzó a decir no se dice si la señal ya volvió", () => {
+  const nav = crearNavegacion(L);
+  nav.decidir(lectura(p(0, 0)), 0, true);
+  for (const t of rango(1000, 16000, 1000)) nav.decidir(null, t, false);
+  expect(nav.pendiente()).toBe(true);
+  expect(nav.decidir(lectura(p(0, 5)), 17000, true).frase).toBeNull();
+});
+
+test("la cámara puede saber si la navegación tiene algo por decir", () => {
+  const nav = crearNavegacion(L);
+  expect(nav.pendiente()).toBe(false);
+  nav.decidir(lectura(p(0, 0)), 0, false);
+  expect(nav.pendiente()).toBe(true);
+  expect(nav.decidir(null, 250, true).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
+  expect(nav.pendiente()).toBe(false);
+});

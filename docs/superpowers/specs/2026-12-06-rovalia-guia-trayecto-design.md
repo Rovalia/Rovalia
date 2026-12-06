@@ -82,7 +82,7 @@ Decisiones del equipo (2026-12-06):
 
 ## 5. Qué dice y cuándo (`web/src/guia/navegacion.ts`, puro)
 
-`crearNavegacion(trayecto)` devuelve `{ decidir(lectura, ahoraMs): MensajeNav }`:
+`crearNavegacion(trayecto)` devuelve `{ decidir(lectura, ahoraMs, puedeHablar): MensajeNav; pendiente(): boolean }`:
 - `lectura = { punto: Coordenada; precisionM: number; rumboMarcha: number | null; rumboBrujula: number | null }`;
 - `MensajeNav = { frase: string | null }`.
 
@@ -159,7 +159,10 @@ En `guia.ts`, las dos fuentes comparten la voz:
 
 1. **Una frase urgente de la cámara** se dice al tiro y corta lo que se esté diciendo: un obstáculo cerca en el camino, o "Algo muy cerca al frente.".
 2. **Una frase de navegación** espera a que la voz esté libre y a que pase el hueco de 1,5 s. Mientras espera, se mantiene: no se pierde.
-3. **Una frase no urgente de la cámara**, como algo nuevo a la vista, se dice solo si no hay una frase de navegación esperando. Si no, se descarta, como hoy se descartan las no urgentes cuando la voz está ocupada.
+   - La navegación guarda lo que tiene por decir y suelta una frase solo cuando la pantalla le dice que la voz puede tomarla (`puedeHablar`).
+   - El texto se arma al decirlo, con el estado de ese momento: la distancia del aviso sale del avance actual y la de "te alejaste", de la última lectura.
+   - Solo se descarta lo que ya no vale: un aviso cuyo giro ya está a 12 m o menos (o pasó), "te alejaste" si ya volvió a la ruta, "perdí la señal" si la señal ya volvió.
+3. **Una frase no urgente de la cámara**, como algo nuevo a la vista, se dice solo si no hay una frase de navegación esperando (`pendiente()`). Si no, se descarta, como hoy se descartan las no urgentes cuando la voz está ocupada.
 
 **El pitido de proximidad** no cambia: suena aparte y solo con la cámara encendida.
 

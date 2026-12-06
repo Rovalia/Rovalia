@@ -234,10 +234,9 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     if (!activo || !nav || !reparto) return;
     const ahora = performance.now();
     if (lectura) ultimaLectura = lectura;
-    const m = nav.decidir(lectura, ahora);
-    if (m.frase) reparto.navegacion(m.frase);
-    const dicha = reparto.avanzar(ahora);
-    if (dicha) mostrar(dicha);
+    // La navegación suelta una frase solo si la voz puede tomarla; si no, la guarda y la arma más tarde.
+    const m = nav.decidir(lectura, ahora, reparto.libre(ahora));
+    if (m.frase) mostrar(reparto.navegacion(m.frase, ahora));
     const enLinea = deps.enLinea ?? (() => navigator.onLine);
     if (deps.recalcular && debeRecalcular({ alejadaDesde: m.alejadaDesde, ahora, ultimoIntento: ultimoRecalculo, enCurso: recalculando, enLinea: enLinea() })) {
       void recalcular(ahora);
@@ -274,7 +273,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     ponerBotones();
 
     if (trayecto) {
-      reparto = crearReparto(voz);
+      reparto = crearReparto(voz, () => nav?.pendiente() ?? false);
       nav = crearNavegacion(trayecto);
       voz.decir(TEXTO_INICIO_TRAYECTO + avisoVoz, false);
       mostrar(TEXTO_INICIO_TRAYECTO);
