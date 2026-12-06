@@ -83,10 +83,21 @@ test("avisoDeRespaldo: solo si el modelo local no tiene todos los objetivos", ()
     avisoDeRespaldo({ modelo: "yoloe-26n", clases: [], objetivos_disponibles: ["puerta", "escalera", "ascensor", "banca", "salida"] }),
   ).toBeUndefined();
   expect(avisoDeRespaldo({ modelo: "yolo26n-coco", clases: {}, objetivos_disponibles: ["banca"] })).toBe(
-    "En modo sin conexión solo reconozco bancas y obstáculos.",
+    "Con este modelo solo reconozco bancas y obstáculos.",
   );
 });
 
 test("calcularLetterbox de 640×480 a 320", () => {
   expect(calcularLetterbox(640, 480, 320)).toEqual({ escala: 0.5, padX: 0, padY: 40, ancho: 640, alto: 480 });
+});
+
+test("parsearSalida usa el umbral propio de la puerta por defecto", () => {
+  const lista = ["puerta", "escalera"];
+  const lb = calcularLetterbox(320, 320);
+  const filas = [
+    [10, 10, 100, 200, 0.2, 0], // puerta 0,2: pasa (umbral 0,15)
+    [10, 10, 100, 200, 0.2, 1], // escalera 0,2: no pasa (0,35)
+  ].flat();
+  const dets = parsearSalida(new Float32Array(filas), lb, lista);
+  expect(dets.map((d) => d.clase)).toEqual(["puerta"]);
 });

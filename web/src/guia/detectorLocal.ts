@@ -1,5 +1,5 @@
-// Detector de respaldo en el celular: el mismo vocabulario exportado a ONNX (onnxruntime-web).
-import { OBJETIVOS, type Cuadro, type Deteccion, type Detector } from "./tipos";
+// Detector del celular: el mismo vocabulario exportado a ONNX (onnxruntime-web).
+import { OBJETIVOS, confMinima, type Cuadro, type Deteccion, type Detector } from "./tipos";
 
 export const LADO = 320;
 const GRIS = 114;
@@ -21,20 +21,21 @@ const recortar = (v: number) => Math.min(1, Math.max(0, v));
  * clase y, en YOLOE-seg, 32 coeficientes de máscara que se ignoran (columnas = 38).
  * Deshace el letterbox y normaliza a 0..1 respecto de la imagen original.
  * `clases[i]` vacío o nulo: índice que la guía no usa (respaldo COCO).
+ * `conf`: un umbral para todas las clases, o por defecto el de cada clase (`confMinima`).
  */
 export function parsearSalida(
   datos: Float32Array,
   lb: Letterbox,
   clases: readonly (string | null | undefined)[],
-  conf = 0.35,
+  conf: number | ((clase: string) => number) = confMinima,
   columnas = 6,
 ): Deteccion[] {
   const dets: Deteccion[] = [];
   for (let i = 0; i + 6 <= datos.length; i += columnas) {
     const score = datos[i + 4];
-    if (!(score >= conf)) continue;
     const clase = clases[Math.round(datos[i + 5])];
     if (!clase) continue;
+    if (!(score >= (typeof conf === "number" ? conf : conf(clase)))) continue;
     const x = (v: number) => recortar((v - lb.padX) / lb.escala / lb.ancho);
     const y = (v: number) => recortar((v - lb.padY) / lb.escala / lb.alto);
     dets.push({ clase, conf: score, caja: [x(datos[i]), y(datos[i + 1]), x(datos[i + 2]), y(datos[i + 3])] });
@@ -74,7 +75,7 @@ export type InfoModelo = {
 /** Si el modelo local no reconoce todos los objetivos (respaldo COCO), lo que hay que avisar. */
 export function avisoDeRespaldo(info: InfoModelo): string | undefined {
   if (info.objetivos_disponibles.length >= OBJETIVOS.length) return undefined;
-  return "En modo sin conexión solo reconozco bancas y obstáculos.";
+  return "Con este modelo solo reconozco bancas y obstáculos.";
 }
 
 export function clasesComoLista(info: InfoModelo): (string | null)[] {
@@ -103,14 +104,10 @@ export class DetectorLocal implements Detector {
   ) {}
 
   static async crear(urlModelo = "/modelos/guia.onnx", urlClases = "/modelos/clases.json"): Promise<DetectorLocal> {
-    const ort = await import("onnxruntime-web");
+    // Solo CPU (wasm, 14,8 MB): la versión con WebGPU pesa 29,5 MB y Cloudflare Pages acepta 25 MiB por archivo.
+    const ort = await import("onnxruntime-web/wasm");
     const info = (await (await fetch(urlClases)).json()) as InfoModelo;
-    let sesion: Sesion;
-    try {
-      sesion = await ort.InferenceSession.create(urlModelo, { executionProviders: ["webgpu", "wasm"] });
-    } catch {
-      sesion = await ort.InferenceSession.create(urlModelo, { executionProviders: ["wasm"] });
-    }
+    const sesion: Sesion = await ort.InferenceSession.create(urlModelo, { executionProviders: ["wasm"] });
     return new DetectorLocal(sesion, ort.Tensor as never, clasesComoLista(info), info);
   }
 
@@ -120,6 +117,6 @@ export class DetectorLocal implements Detector {
     const r = await this.sesion.run({ [this.sesion.inputNames[0]]: entrada });
     const salida = r[this.sesion.outputNames[0]];
     const columnas = salida.dims[salida.dims.length - 1] ?? 6;
-    return parsearSalida(salida.data as Float32Array, lb, this.clases, 0.35, columnas);
+    return parsearSalida(salida.data as Float32Array, lb, this.clases, confMinima, columnas);
   }
 }

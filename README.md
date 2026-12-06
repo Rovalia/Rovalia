@@ -26,11 +26,13 @@ La clave publicable de Supabase va en `web/src/cerca/backend.ts` (se puede cambi
 
 ## Guía por cámara
 
-Una página para el celular (`web/guia.html`) que una persona ciega lleva al pecho, con la cámara hacia adelante y auriculares. Le dice qué tiene delante y hacia dónde está lo que busca (puerta, escalera, ascensor, banca o salida), con voz y con un tono que suena del lado del objetivo. No necesita mapa. Spec: `docs/superpowers/specs/2026-12-05-rovalia-design.md` §13.
+Una página para el celular (`web/guia.html`) que una persona ciega lleva al pecho, con la cámara hacia adelante y auriculares. Le dice lo nuevo que aparece delante (puertas, escaleras, ascensores, obstáculos…) y, con un pitido que se acelera al acercarse, le avisa de lo que tiene en el camino. No necesita mapa. Spec: `docs/superpowers/specs/2026-12-05-rovalia-design.md` §13 y `docs/superpowers/specs/2026-12-06-rovalia-guia-camara-describe-todo-design.md`.
 
 **Rovalia describe, nunca ordena.** Dice "Ascensor a la derecha, a unos pasos.", nunca "gira" ni "cruza". Acompaña al bastón o al perro guía; no los reemplaza, y no sirve para decidir cuándo cruzar una calle.
 
-### 1. Servidor de detección en el notebook
+Para probar en el celular basta con la página: `cd web && npm install && npx vite --host`, un túnel a ese puerto (`cloudflared tunnel --url http://localhost:5173`) y abrir `https://<túnel>/guia.html`. Vite bloquea los hosts desconocidos: para el túnel hay que arrancarlo con `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.trycloudflare.com npx vite --host`. El servidor del notebook (pasos 1 y 2) solo sirve para desarrollo. Mejoras de 2026-12-05: `docs/superpowers/specs/2026-12-05-rovalia-guia-camara-mejoras-design.md`.
+
+### 1. Servidor de detección en el notebook (solo desarrollo)
 
 ```bash
 cd vision
@@ -44,7 +46,7 @@ ROVALIA_MODELO=1 .venv/Scripts/python -m uvicorn servidor:app --port 8000
 - El servidor no guarda las imágenes ni las escribe en los logs: las procesa en memoria y las descarta.
 - Tests: `.venv/Scripts/python -m pytest -v` (rápidos) y `.venv/Scripts/python -m pytest -m modelo -v` (carga el modelo real).
 
-### 2. Túnel (la página es HTTPS y necesita `wss://`)
+### 2. Túnel (la página es HTTPS y necesita `wss://`) (solo desarrollo)
 
 ```bash
 cloudflared tunnel --url http://localhost:8000
@@ -66,11 +68,11 @@ En el celular, la cámara exige HTTPS: abre la página por un segundo túnel al 
 https://<pagina>/guia.html?servidor=wss://<algo>.trycloudflare.com/ws
 ```
 
-La dirección del servidor queda guardada en el celular; las siguientes veces basta con `guia.html`. Por privacidad (la página manda imágenes de la cámara), solo se aceptan `wss://` a `*.trycloudflare.com`, `localhost`, o un servidor agregado a `SERVIDORES_PERMITIDOS` en `web/src/guia/detectorRemoto.ts`; cualquier otro `?servidor=` se ignora.
+Sin `?servidor=`, la página usa solo el modelo del celular. Por privacidad (la página manda imágenes de la cámara), solo se aceptan `wss://` a `*.trycloudflare.com`, `localhost`, o un servidor agregado a `SERVIDORES_PERMITIDOS` en `web/src/guia/detectorRemoto.ts`; cualquier otro `?servidor=` se ignora.
 
-### Respaldo en el celular
+### Modelo del celular
 
-Si el notebook no responde en 1,5 s o se corta la conexión, la guía dice "Modo sin conexión" y sigue con el modelo del propio celular (`web/public/modelos/guia.onnx`, YOLOE-26n con el mismo vocabulario, 11 MB, con onnxruntime-web). Cuando el notebook responde bien 3 veces seguidas, dice "Conexión recuperada". El modelo del celular se descarga al abrir la página, mientras hay red.
+La guía corre **en el celular**: el modelo (`web/public/modelos/guia.onnx`, YOLOE-26n, 11 MB, con onnxruntime-web) se descarga al abrir la página. El servidor del notebook (pasos 1 y 2) es solo para desarrollo: se usa si la URL trae `?servidor=` en esa visita, y no se guarda en el celular.
 
 Para regenerar el modelo del celular (por ejemplo, tras cambiar el vocabulario):
 
@@ -82,7 +84,11 @@ Si la exportación de YOLOE fallara, el script usa YOLO26n con las clases COCO; 
 
 ### Vocabulario
 
-`vision/vocabulario.py`: `door, stairs, elevator door, bench, exit sign, person, bicycle, chair, car, trash can, pole`. Si algo no se reconoce bien en el lugar, se cambia solo el texto en inglés (nunca la clave en español ni el orden) y se vuelve a exportar el ONNX.
+`vision/vocabulario.py`: `door, stairs, elevator door, bench, exit sign, person, bicycle, chair, car, trash can, pole` y, al final, prototipos extra que la guía anuncia con una clave ya usada o nueva: puerta de vidrio (`puerta`), mesa (dos textos), mostrador, macetero y columna. Una clave puede tener varios textos: el modelo evalúa cada uno por separado. Lo nuevo se agrega siempre al final, para no mover los índices del ONNX. Si algo no se reconoce bien en el lugar, se cambia el texto en inglés o se agrega un prototipo al final (nunca la clave en español ni el orden de lo existente) y se vuelve a exportar el ONNX.
+
+Para una clase difícil, `DESCRIPCIONES` le da varias frases en inglés y el modelo usa el promedio de sus embeddings (hoy, la puerta: "a photo of a door", "a photo of a wooden door", "a photo of an open door"; y la puerta de vidrio: "a photo of a glass door", "glass doors", "a glass entrance door"). La puerta además tiene un umbral propio más bajo (`CONF_POR_CLASE`, 0,15 en vez de 0,35, igual en `web/src/guia/tipos.ts`): con confianza bajo 0,35 la guía la anuncia solo si la ve en 2 de 3 cuadros seguidos.
+
+Buscando la puerta, cuando se cruza (estuvo cerca y al frente y deja de verse), la guía dice "Pasaste la puerta.".
 
 ### Licencia
 

@@ -1,4 +1,4 @@
-"""Exporta el detector de respaldo del celular a ONNX.
+"""Exporta el detector del celular a ONNX.
 
 Genera `web/public/modelos/guia.onnx` y `web/public/modelos/clases.json`.
 
@@ -38,7 +38,8 @@ def exportar_yoloe() -> tuple[Path, dict]:
     info = {
         "modelo": "yoloe-26n",
         "clases": CLASES,
-        "objetivos_disponibles": [c for c in CLASES if c in OBJETIVOS],
+        # CLASES puede repetir una clave (varios prototipos): sin repetidos y en orden.
+        "objetivos_disponibles": list(dict.fromkeys(c for c in CLASES if c in OBJETIVOS)),
     }
     return ruta, info
 
