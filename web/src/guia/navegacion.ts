@@ -253,6 +253,8 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
       }
       return responder(ahoraMs, puedeHablar);
     },
+    /** Para la pantalla (recalcular): desde cuándo está alejada, si llegó y si la señal del GPS está perdida. */
+    estado: () => ({ alejadaDesde, llegada: llego, senalPerdida }),
     /** Hay una frase de navegación esperando a la voz (la no urgente de la cámara le cede el paso). */
     pendiente(): boolean {
       return primera() !== null;

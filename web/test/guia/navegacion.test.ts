@@ -274,3 +274,17 @@ test("una ruta de un solo punto también se da por llegada", () => {
   const nav = crearNavegacion({ ...L, tramos: [[p(0, 0)]] });
   expect(nav.decidir(lectura(p(40, 40)), 0).frase).toBe("Llegaste a Biblioteca.");
 });
+
+// Hallazgos 5 y 6: la pantalla consulta el estado para recalcular.
+test("estado: alejada desde, llegada y señal perdida", () => {
+  const nav = crearNavegacion(L);
+  expect(nav.estado()).toEqual({ alejadaDesde: null, llegada: false, senalPerdida: false });
+  nav.decidir(lectura(p(0, 40)), 0);
+  nav.decidir(lectura(p(30, 40)), 2000);
+  nav.decidir(lectura(p(32, 40)), 4000);
+  expect(nav.estado()).toEqual({ alejadaDesde: 4000, llegada: false, senalPerdida: false });
+  nav.decidir(null, 19000);
+  expect(nav.estado().senalPerdida).toBe(true);
+  nav.decidir(lectura(p(84, 103)), 20000);
+  expect(nav.estado()).toEqual({ alejadaDesde: null, llegada: true, senalPerdida: false });
+});

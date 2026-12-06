@@ -9,10 +9,10 @@ import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
 import { AVISO_CAMARA_SIN_FUNCIONAR, AVISO_FALLA, queHacerAnteFalla } from "./fallaCamara";
 import { DetectorHibrido } from "./hibrido";
-import { crearNavegacion, type Lectura } from "./navegacion";
+import { crearNavegacion, PRECISION_MAX_M, type Lectura } from "./navegacion";
 import { crearGuia } from "./orientacion";
 import { fuentePosicionNavegador, pedirPermisoBrujula, sinPermiso, type FuentePosicion } from "./posicion";
-import { debeRecalcular } from "./recalculo";
+import { aplicarRutaNueva, debeRecalcular } from "./recalculo";
 import { crearReparto, type Reparto } from "./reparto";
 import { prepararSinConexion } from "./sinConexion";
 import type { Cuadro, Detector } from "./tipos";
@@ -250,27 +250,33 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   function pasoNav(lectura: Lectura | null) {
     if (!activo || !nav || !reparto) return;
     const ahora = performance.now();
-    if (lectura) ultimaLectura = lectura;
+    // Solo una lectura buena sirve de origen para una ruta nueva.
+    if (lectura && lectura.precisionM <= PRECISION_MAX_M) ultimaLectura = lectura;
     // La navegación suelta una frase solo si la voz puede tomarla; si no, la guarda y la arma más tarde.
     const m = nav.decidir(lectura, ahora, reparto.libre(ahora));
     const dicha = m.frase ? reparto.navegacion(m.frase, ahora) : reparto.avanzar(ahora);
     if (dicha) mostrar(dicha);
     const enLinea = deps.enLinea ?? (() => navigator.onLine);
-    if (deps.recalcular && debeRecalcular({ alejadaDesde: m.alejadaDesde, ahora, ultimoIntento: ultimoRecalculo, enCurso: recalculando, enLinea: enLinea() })) {
+    const { senalPerdida } = nav.estado();
+    if (
+      deps.recalcular &&
+      debeRecalcular({ alejadaDesde: m.alejadaDesde, ahora, ultimoIntento: ultimoRecalculo, enCurso: recalculando, enLinea: enLinea(), senalPerdida })
+    ) {
       void recalcular(ahora);
     }
   }
 
   async function recalcular(ahora: number) {
     const pedir = deps.recalcular;
-    if (!pedir || !trayecto || !ultimaLectura) return;
+    const navAntes = nav;
+    if (!pedir || !trayecto || !ultimaLectura || !navAntes) return;
     recalculando = true;
     ultimoRecalculo = ahora;
-    const miTurno = turno;
     try {
       const nuevo = await pedir(ultimaLectura.punto, trayecto);
-      // Si se pausó mientras tanto, la ruta nueva se ignora.
-      if (nuevo && activo && turno === miTurno) {
+      // Si mientras tanto se pausó, volvió a la ruta o llegó, la ruta nueva se ignora.
+      const ahoraNav = nav ? { navAhora: nav, ...nav.estado() } : { navAhora: null, alejadaDesde: null, llegada: false };
+      if (nuevo && activo && aplicarRutaNueva({ navAntes, ...ahoraNav })) {
         trayecto = nuevo;
         nav = crearNavegacion(nuevo, { nueva: true });
         ponerResumen();

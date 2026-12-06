@@ -12,7 +12,22 @@ export function debeRecalcular(e: {
   ultimoIntento: number;
   enCurso: boolean;
   enLinea: boolean;
+  /** Sin señal del GPS, la última posición puede ser vieja: no se pide una ruta desde ahí. */
+  senalPerdida: boolean;
 }): boolean {
-  if (e.alejadaDesde === null || e.enCurso || !e.enLinea) return false;
+  if (e.alejadaDesde === null || e.enCurso || !e.enLinea || e.senalPerdida) return false;
   return e.ahora - e.alejadaDesde >= RECALCULAR_TRAS_MS && e.ahora - e.ultimoIntento >= RECALCULAR_CADA_MS;
+}
+
+/**
+ * La ruta nueva llega hasta 10 s después de pedirla. Se usa solo si la navegación es la misma de cuando se pidió
+ * (no se pausó ni llegó otra ruta), la persona sigue alejada y no llegó.
+ */
+export function aplicarRutaNueva(e: {
+  navAntes: object;
+  navAhora: object | null;
+  alejadaDesde: number | null;
+  llegada: boolean;
+}): boolean {
+  return e.navAhora !== null && e.navAhora === e.navAntes && e.alejadaDesde !== null && !e.llegada;
 }
