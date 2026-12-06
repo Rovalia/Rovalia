@@ -32,6 +32,34 @@ export function promedioCircular(grados: readonly number[]): number | null {
   return normalizar((Math.atan2(s, c) * 180) / Math.PI);
 }
 
+/** Bajo este largo, la proyección de la cámara al suelo no sirve (el celular está casi plano). */
+const PROYECCION_MINIMA = 0.5;
+
+/**
+ * Hacia dónde apunta la cámara trasera, proyectado al suelo: grados en sentido horario, en (−180, 180]. Con el
+ * celular casi plano, hacia dónde apunta su borde de arriba. Null si falta alpha, beta o gamma.
+ * Ángulos del W3C (R = Rz(α)·Rx(β)·Ry(γ); tierra: x al este, y al norte): alpha crece girando a la izquierda.
+ * Como el rumbo se usa relativo a la lectura al empezar, no importa que alpha no sea absoluto.
+ */
+export function rumboDelCelular(o: { alpha?: number | null; beta?: number | null; gamma?: number | null }): number | null {
+  const { alpha, beta, gamma } = o;
+  if (typeof alpha !== "number" || typeof beta !== "number" || typeof gamma !== "number") return null;
+  if (!Number.isFinite(alpha) || !Number.isFinite(beta) || !Number.isFinite(gamma)) return null;
+  const rad = Math.PI / 180;
+  const [sa, ca] = [Math.sin(alpha * rad), Math.cos(alpha * rad)];
+  const [sb, cb] = [Math.sin(beta * rad), Math.cos(beta * rad)];
+  const [sg, cg] = [Math.sin(gamma * rad), Math.cos(gamma * rad)];
+  // Cámara trasera: −z del celular.
+  let x = -ca * sg - sa * sb * cg;
+  let y = -sa * sg + ca * sb * cg;
+  if (Math.hypot(x, y) < PROYECCION_MINIMA) {
+    // Casi plano: el borde de arriba (+y del celular).
+    x = -sa * cb;
+    y = ca * cb;
+  }
+  return normalizar(Math.atan2(x, y) / rad);
+}
+
 /** Rumbo de brújula (grados desde el norte, sentido horario) de un evento de orientación, o null si no trae. */
 export function lecturaBrujula(e: { webkitCompassHeading?: number | null; alpha?: number | null; absolute?: boolean }): number | null {
   if (typeof e.webkitCompassHeading === "number" && Number.isFinite(e.webkitCompassHeading)) return e.webkitCompassHeading;

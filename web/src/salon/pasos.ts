@@ -1,5 +1,5 @@
-// Pasos con el celular parado y pegado al pecho: el eje y del celular queda vertical, y cada paso es un máximo de su
-// aceleración (sin gravedad). Umbrales con la grabación real (test/guia/datos/golpes-iphone-20261206.json).
+// Pasos con el celular pegado al pecho: cada paso es un máximo de la aceleración vertical (sin gravedad). Con el
+// celular parado es el eje y; en otra posición, quien llama la proyecta sobre la gravedad y la pasa como `vertical`. Umbrales con la grabación real (test/guia/datos/golpes-iphone-20261206.json).
 
 /** Un paso es un máximo de la aceleración vertical filtrada sobre esto (m/s²). */
 export const PASO_MIN = 0.3;
@@ -24,8 +24,11 @@ export function crearDetectorPasos() {
   let anterior: [number, number, number] | null = null;
   const pendientes: number[] = [];
   return {
-    /** Una lectura (ms y m/s², sin gravedad). Devuelve true si cierra un paso. */
-    leer(t: number, x: number, y: number, z: number): boolean {
+    /**
+     * Una lectura (ms y m/s², sin gravedad). `vertical`: la aceleración vertical (por defecto el eje y, vertical con
+     * el celular parado); los golpes se miran en x, y, z. Devuelve true si cierra un paso.
+     */
+    leer(t: number, x: number, y: number, z: number, vertical = y): boolean {
       if (anterior && Math.hypot(x - anterior[0], y - anterior[1], z - anterior[2]) >= SALTO_GOLPE) {
         ultimoGolpe = t;
         pendientes.length = 0; // lo que parecía un paso era la mano acercándose a golpear
@@ -37,13 +40,13 @@ export function crearDetectorPasos() {
         confirmado = true;
       }
       if (filtrada === null) {
-        filtrada = anteriorFiltrada = y;
+        filtrada = anteriorFiltrada = vertical;
         tAnterior = t;
         return false;
       }
       const dt = Math.max(1, t - tAnterior) / 1000;
       tAnterior = t;
-      filtrada += (1 - Math.exp(-2 * Math.PI * FILTRO_HZ * dt)) * (y - filtrada);
+      filtrada += (1 - Math.exp(-2 * Math.PI * FILTRO_HZ * dt)) * (vertical - filtrada);
       if (filtrada > anteriorFiltrada) subiendo = true;
       else if (subiendo && filtrada < anteriorFiltrada) {
         subiendo = false; // el máximo fue la lectura anterior

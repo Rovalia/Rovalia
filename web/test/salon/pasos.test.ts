@@ -40,6 +40,12 @@ test("un paso por oscilación a 1,8 pasos por segundo; el último aún sin confi
   expect(contar(caminar(1.8, 1, 10_000))).toBe(17); // 18 máximos; el último cae en los últimos 800 ms y no se confirma
 });
 
+test("la vertical puede venir aparte: la misma oscilación en z, pasada como vertical, da los mismos pasos", () => {
+  const d = crearDetectorPasos();
+  const pasos = caminar(1.8, 1, 10_000).filter(([t, , v]) => d.leer(t, 0, 0, v, v)).length; // y = 0; la oscilación va en z
+  expect(pasos).toBe(17);
+});
+
 test("una oscilación débil no son pasos", () => {
   expect(contar(caminar(1.8, 0.2, 10_000))).toBe(0);
 });
