@@ -19,6 +19,8 @@ export default defineConfig({
         guia: resolve(import.meta.dirname, "guia.html"),
         // Herramienta de captura del acelerómetro (golpecitos en la parte de atrás), para diseñar su detección.
         "captura-golpes": resolve(import.meta.dirname, "captura-golpes.html"),
+        // Demo del salón de la hackathon (una sola vez): no es parte de la app.
+        salon: resolve(import.meta.dirname, "salon.html"),
       },
     },
   },
