@@ -171,3 +171,40 @@ El Worker del MVP (`GET /api/lugar/:clave`, no implementado aquí):
 - Carga curada: `etl/data/lugares_curados.json` (formato en `etl/rovalia_etl/curados.py`). Para marcar un dato como verificado, cambia `estado` a `"verificado"` con `verificado_en` (`YYYY-MM-DD`) y recarga.
 - Recargar los datos: `cd etl && .venv/Scripts/python -m rovalia_etl.main`, o con `--sin-red` para usar solo `etl/cache/`. La escritura va en una sola transacción: si falla, queda la carga anterior.
 - Tests: `cd etl && .venv/Scripts/python -m pytest`. Corren contra la base real: los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`.
+
+## Calificaciones
+
+Lo que la gente cuenta de un lugar (spec §6.3). Se guardan por `clave` de lugar (no por `id`), en `calificaciones`, y la recarga del ETL no las toca. Si un lugar desaparece de la carga, sus calificaciones quedan pero no se muestran.
+
+Para calificar o reportar hay que iniciar sesión con Supabase Auth (la misma cuenta de la red de ayuda): el cliente de Supabase manda el JWT y `auth.uid()` identifica a la persona. Leer el resumen es público. `anon` no lee la tabla; cada persona autenticada solo ve, edita y borra sus propias filas (RLS) y no puede escribir `reportes`, `oculta`, `usuario_id` ni `creado_en`.
+
+### `calificar(clave, entrada_silla, bano_accesible, protocolo_crisis, ruido, comentario) → jsonb`
+
+Guarda la calificación propia: una por persona y lugar, la nueva reemplaza a la anterior. Respuestas `si | no | no_se` (o `null`), `ruido` 1–3 (o `null`), `comentario` opcional, máx. 500 caracteres. Se califican comercios, safepoints y curados; ascensores, paradas y bancas no.
+
+```js
+await supabase.rpc('calificar', {clave: 'osm:node/123', entrada_silla: 'si', bano_accesible: 'no_se',
+                                 protocolo_crisis: 'no', ruido: 2, comentario: 'Rampa por el costado'})
+// → {"id": 7, "clave": "osm:node/123", "entrada_silla": "si", ..., "creado_en": "...", "oculta": false}
+```
+
+Errores: `no_autenticado` (sin sesión), `clave_desconocida` (la clave no está en `lugares` o es ascensor/parada/banca); un valor fuera de rango da error de `check`.
+
+### `reportar_calificacion(id) → void`
+
+Reporta una calificación: el botón "reportar" de cada comentario usa el `id` que trae `resumen_calificaciones`. Reportar dos veces la misma no suma. Con 3 reportes la calificación queda `oculta`: su comentario deja de mostrarse hasta revisión manual (`update calificaciones set oculta = false` con service role). Errores: `no_autenticado`, `calificacion_desconocida`.
+
+### `resumen_calificaciones(clave) → jsonb`
+
+Público (`anon`). Nunca dice quién calificó.
+
+```json
+{"n": 5,
+ "entrada_silla": {"si": 4, "no": 1, "no_se": 0},
+ "bano_accesible": {"si": 1, "no": 2, "no_se": 2},
+ "protocolo_crisis": {"si": 0, "no": 0, "no_se": 5},
+ "ruido_medio": 1.8,
+ "comentarios": [{"id": 7, "texto": "Rampa por el costado", "creado_en": "2026-12-06T12:00:00+00:00"}]}
+```
+
+`n` y los conteos incluyen todas las calificaciones vigentes; `comentarios` son los 20 más recientes no ocultos; su `id` es el de la calificación, no el de la persona. Para mostrar: "4 de 5 personas pudieron entrar en silla". Sin calificaciones: `n = 0`, `ruido_medio = null`, `comentarios = []`.
