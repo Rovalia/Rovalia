@@ -66,6 +66,12 @@ export function ladoRelativo(rumboPersona: number, rumboHacia: number): string {
 export const fraseInicio = (largoM: number, destino: string, nueva = false) =>
   nueva ? `Ruta nueva de ${redondearMetros(largoM)} metros.` : `Ruta de ${redondearMetros(largoM)} metros hasta ${destino}.`;
 
+/** El largo de la línea que se sigue (no el `largoM` de la RPC, que puede no coincidir): lo usan el resumen y el inicio. */
+export const largoDelTrayecto = (t: TrayectoGuardado): number => crearLinea(unirTramos(t.tramos, t.origen)).largoM;
+
+/** El resumen en pantalla: "Hacia Biblioteca · 850 m", con el mismo número que dice la frase de inicio. */
+export const textoResumen = (t: TrayectoGuardado) => `Hacia ${t.destinoNombre} · ${redondearMetros(largoDelTrayecto(t))} m`;
+
 export const fraseAviso = (faltaM: number, lado: Lado) => `En ${redondearMetros(faltaM)} metros, la ruta dobla a la ${lado}.`;
 export const fraseGiro = (lado: Lado) => `La ruta dobla a la ${lado}.`;
 export const fraseLlegada = (destino: string) => `Llegaste a ${destino}.`;

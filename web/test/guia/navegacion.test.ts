@@ -2,7 +2,7 @@
 // Inicio (ticket 01), giros y llegada (ticket 02), "te alejaste" (ticket 03) y la señal del GPS (ticket 04).
 import { expect, test } from "vitest";
 import type { Coordenada } from "../../src/cerca/textos";
-import { crearNavegacion, ladoRelativo, redondearMetros, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
+import { crearNavegacion, ladoRelativo, redondearMetros, textoResumen, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
 import { desplazar } from "../../src/guia/trayecto";
 import type { TrayectoGuardado } from "../../src/trayecto/almacen";
 
@@ -333,4 +333,11 @@ test("estando alejada, volver a la ruta en otra parte sí mueve la posición", (
   const frases = caminar(crearNavegacion(U), lecturas).map((x) => x.frase);
   expect(frases).toContain("Volviste a la ruta.");
   expect(frases.at(-1)).toBe("Llegaste a Biblioteca.");
+});
+
+// Hallazgo 10: el resumen en pantalla y la frase de inicio usan el mismo largo (el de la línea que se sigue).
+test("el resumen y la frase de inicio dicen el mismo largo, el de la línea, aunque el guardado diga otro", () => {
+  const t = { ...L, largoM: 500 }; // el largo de la RPC no coincide con la geometría (187 m)
+  expect(textoResumen(t)).toBe("Hacia Biblioteca · 190 m");
+  expect(crearNavegacion(t).decidir(lectura(p(0, 0)), 0).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
 });

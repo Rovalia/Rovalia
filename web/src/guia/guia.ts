@@ -9,7 +9,7 @@ import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
 import { AVISO_CAMARA_SIN_FUNCIONAR, AVISO_FALLA, queHacerAnteFalla } from "./fallaCamara";
 import { DetectorHibrido } from "./hibrido";
-import { crearNavegacion, PRECISION_MAX_M, type Lectura } from "./navegacion";
+import { crearNavegacion, PRECISION_MAX_M, textoResumen, type Lectura } from "./navegacion";
 import { crearGuia } from "./orientacion";
 import { fuentePosicionNavegador, pedirPermisoBrujula, sinPermiso, type FuentePosicion } from "./posicion";
 import { aplicarRutaNueva, debeRecalcular } from "./recalculo";
@@ -147,7 +147,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   }
 
   function ponerResumen() {
-    if (resumen && trayecto) resumen.textContent = `Hacia ${trayecto.destinoNombre} · ${Math.round(trayecto.largoM)} m`;
+    if (resumen && trayecto) resumen.textContent = textoResumen(trayecto);
   }
 
   function ponerBotones() {
