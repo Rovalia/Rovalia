@@ -19,7 +19,7 @@ from .fuentes import SinCache, dem, features_osm, red_osm
 from .lugares import TAGS_OSM, lugares_osm, marcar_banca_cerca, paradas_croma, unir_lugares
 from .red import agregar_pendiente, calcular_atributos, red_a_gdfs
 from .relaciones import cerca_de
-from .validar import componente_principal, validar
+from .validar import componente_principal, recortar_a_bbox, validar
 
 AMENITY_POIS = ["restaurant", "cafe", "fast_food", "bank", "pharmacy", "bar"]
 
@@ -49,6 +49,7 @@ def construir(sin_red: bool):
 
     tramos = calcular_atributos(nodos, tramos, pois, metro)
     n_nodos = len(nodos)
+    nodos, tramos = recortar_a_bbox(nodos, tramos)
     nodos, tramos = componente_principal(nodos, tramos)
     descartados = n_nodos - len(nodos)
 
@@ -72,7 +73,7 @@ def cobertura(nodos, tramos, lugares, relaciones, descartados) -> str:
         "lugares por tipo: " + ", ".join(f"{k} {v}" for k, v in lugares["tipo"].value_counts().items()),
         f"paradas {len(paradas)} · accesibles {acc} ({100 * acc / max(len(paradas), 1):.1f} %)",
         f"pendiente_pct p95 {tramos['pendiente_pct'].quantile(0.95):.1f} · con dato {tramos['pendiente_pct'].notna().mean() * 100:.1f} %",
-        f"nodos descartados por islas: {descartados}",
+        f"nodos descartados (fuera del área o en islas): {descartados}",
     ]
     return "\n".join(lineas)
 
