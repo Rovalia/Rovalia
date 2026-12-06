@@ -132,3 +132,38 @@ def test_red_a_gdfs_conserva_sidewalk_y_cruce():
     assert tramos.iloc[0]["sidewalk:left"] == "separate"
     t = calcular_atributos(nodos, tramos, VACIO, VACIO)
     assert bool(t.iloc[0]["eje_con_vereda_aparte"])
+
+
+# --- Ticket 02: cruce_ciego y escalera_sin_pasamanos por tramo -------------------
+@pytest.mark.parametrize("tipo_nodo, esperado", [
+    ("sonoro", "sonoro"), ("semaforo_sin_sonido", "semaforo_sin_sonido"),
+    ("sin_semaforo", "sin_semaforo"), (None, "desconocido")])
+def test_cruce_ciego_desde_los_nodos(mini_red, tipo_nodo, esperado):
+    nodos, tramos = mini_red
+    nodos["tipo_cruce"] = None
+    nodos.loc[nodos.id == 1, "tipo_cruce"] = tipo_nodo   # el cruce 3 va de 3 a 1
+    t = calcular_atributos(nodos, tramos, VACIO, VACIO)
+    assert por_id(t, 3)["cruce_ciego"] == esperado
+    assert por_id(t, 2)["cruce_ciego"] is None            # la vereda no es cruce
+    assert por_id(t, 4)["cruce_ciego"] is None
+
+
+def test_escalera_sin_pasamanos_por_tramo(mini_red):
+    nodos, tramos = mini_red
+    t = calcular_atributos(nodos, tramos, VACIO, VACIO)
+    assert bool(por_id(t, 6)["escalera_sin_pasamanos"]) and not bool(por_id(t, 2)["escalera_sin_pasamanos"])
+    tramos["handrail"] = None
+    tramos.loc[tramos.id == 6, "handrail"] = "yes"
+    assert not bool(por_id(calcular_atributos(nodos, tramos, VACIO, VACIO), 6)["escalera_sin_pasamanos"])
+
+
+def test_red_a_gdfs_tipo_de_cruce_y_pasamanos():
+    x1, y1 = a_lonlat(0, 0)
+    x2, y2 = a_lonlat(30, 0)
+    g = grafo([(10, 20, dict(length=30.0, osmid=1, highway="steps", handrail="yes"))],
+              {10: (x1, y1, {"highway": "traffic_signals", "traffic_signals:sound": "yes"}),
+               20: (x2, y2, {"highway": "crossing", "crossing": "zebra"})})
+    nodos, tramos = red_a_gdfs(g)
+    n = nodos.set_index("id")
+    assert n.loc[10, "tipo_cruce"] == "sonoro" and n.loc[20, "tipo_cruce"] == "sin_semaforo"
+    assert tramos.iloc[0]["handrail"] == "yes"

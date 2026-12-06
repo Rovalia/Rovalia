@@ -66,6 +66,31 @@ def accesibilidad_silla(tags: dict, kerb_extremos: list[str | None],
     return "desconocido", None
 
 
+SIN_SEMAFORO = {"uncontrolled", "unmarked", "marked", "zebra", "no"}
+
+
+def tipo_cruce_nodo(tags: dict) -> str | None:
+    """Tipo de cruce para una persona ciega según las etiquetas del nodo; None si el nodo no es cruce ni semáforo.
+    Un semáforo sin traffic_signals:sound=yes cuenta como sin sonido: casi nadie etiqueta el 'no'."""
+    highway = como_lista(tags.get("highway"))
+    crossing = como_lista(tags.get("crossing"))
+    semaforo = "traffic_signals" in highway or "traffic_signals" in crossing or bool(como_lista(tags.get("traffic_signals")))
+    if semaforo:
+        return "sonoro" if "yes" in como_lista(tags.get("traffic_signals:sound")) else "semaforo_sin_sonido"
+    if any(c in SIN_SEMAFORO for c in crossing):
+        return "sin_semaforo"
+    if "crossing" in highway or crossing:
+        return "desconocido"
+    return None
+
+
+def escalera_sin_pasamanos(tags: dict) -> bool:
+    """Escalera con handrail=no o sin dato de pasamanos."""
+    if "steps" not in como_lista(tags.get("highway")):
+        return False
+    return "yes" not in como_lista(tags.get("handrail"))
+
+
 def ruido_por_via(highway) -> float:
     valores = [RUIDO_VIA.get(_base(h), RUIDO_DEFECTO) for h in como_lista(highway)]
     return max(valores, default=RUIDO_DEFECTO)

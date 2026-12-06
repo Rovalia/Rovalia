@@ -1,4 +1,5 @@
-from rovalia_etl.atributos import accesibilidad_silla, eje_con_vereda_aparte, parse_incline, ruido_por_via
+from rovalia_etl.atributos import (accesibilidad_silla, eje_con_vereda_aparte, escalera_sin_pasamanos,
+                                  parse_incline, ruido_por_via, tipo_cruce_nodo)
 
 
 def test_escalera():
@@ -67,3 +68,23 @@ def test_eje_con_vereda_aparte_reconoce_las_variantes():
     assert not eje_con_vereda_aparte({"highway": "residential", "sidewalk": "both"})
     assert not eje_con_vereda_aparte({"highway": "residential"})
     assert not eje_con_vereda_aparte({"highway": "footway", "sidewalk": "separate"})  # no es eje
+
+
+# --- Ticket 02: perfil ciego ---------------------------------------------------
+def test_tipo_cruce_nodo():
+    assert tipo_cruce_nodo({"highway": "traffic_signals", "traffic_signals:sound": "yes"}) == "sonoro"
+    assert tipo_cruce_nodo({"highway": "crossing", "crossing": "traffic_signals", "traffic_signals:sound": "yes"}) == "sonoro"
+    assert tipo_cruce_nodo({"highway": "crossing", "crossing": "traffic_signals"}) == "semaforo_sin_sonido"
+    assert tipo_cruce_nodo({"highway": "traffic_signals", "traffic_signals:sound": "no"}) == "semaforo_sin_sonido"
+    for c in ("uncontrolled", "unmarked", "marked", "zebra", "no"):
+        assert tipo_cruce_nodo({"highway": "crossing", "crossing": c}) == "sin_semaforo", c
+    assert tipo_cruce_nodo({"highway": "crossing"}) == "desconocido"
+    assert tipo_cruce_nodo({"kerb": "lowered"}) is None
+    assert tipo_cruce_nodo({}) is None
+
+
+def test_escalera_sin_pasamanos():
+    assert escalera_sin_pasamanos({"highway": "steps"})
+    assert escalera_sin_pasamanos({"highway": "steps", "handrail": "no"})
+    assert not escalera_sin_pasamanos({"highway": "steps", "handrail": "yes"})
+    assert not escalera_sin_pasamanos({"highway": "footway", "handrail": "no"})

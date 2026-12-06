@@ -17,11 +17,12 @@ const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon,
 
 ## `ruta(o_lat, o_lon, d_lat, d_lon, perfil) → jsonb`
 
-`perfil ∈ 'silla' | 'neuro' | 'mayor' | 'normal'`. Busca el nodo más cercano en metros (≤ 150 m) a cada punto y corre `pgr_dijkstra` con el costo del perfil.
+`perfil ∈ 'silla' | 'ciego' | 'neuro' | 'mayor' | 'normal'`. Busca el nodo más cercano en metros (≤ 150 m) a cada punto y corre `pgr_dijkstra` con el costo del perfil.
 
 | Perfil | Costo por tramo |
 |---|---|
 | `silla` | `largo_m` si `'si'`; `× 1,2` si `'probable'`; `× 3` si `'desconocido'`; excluido si `'no'`. Además `× 5` si `eje_con_vereda_aparte` |
+| `ciego` | `largo_m` × cruce (`'sonoro'` 1, `'semaforo_sin_sonido'` 2, `'desconocido'` 2,5, `'sin_semaforo'` 4) × 3 si `escalera_sin_pasamanos` × 5 si `eje_con_vereda_aparte` |
 | `neuro` | `largo_m × (1 + 2·ruido + 2·aglomeración)` (ruido nulo cuenta 0,2) |
 | `mayor` | `largo_m × (1 + 0,1·pendiente)`, × 1,3 si no hay banca a ≤ 75 m |
 | `normal` | `largo_m` |
@@ -38,6 +39,8 @@ const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon,
 | vereda (`footway=sidewalk`) que no cae en lo anterior | `'probable'` |
 | todo lo demás | `'desconocido'` |
 
+**`cruce_ciego`** (`null` si el tramo no es un cruce): sale de los nodos de sus extremos y gana el más favorable. Semáforo (`highway=traffic_signals`, `crossing=traffic_signals` o `traffic_signals=*`) con `traffic_signals:sound=yes` → `'sonoro'`; semáforo sin ese `yes` → `'semaforo_sin_sonido'` (casi nadie etiqueta el `no`); `crossing=uncontrolled|unmarked|marked|zebra|no` → `'sin_semaforo'`; cualquier otro cruce → `'desconocido'`. **`escalera_sin_pasamanos`**: `highway=steps` sin `handrail=yes`.
+
 El rebaje está en un nodo y solo afecta a los tramos que **cruzan**: una vereda que pasa por una esquina con rebaje `raised` sigue siendo transitable. `eje_con_vereda_aparte` marca los ejes de calle con `sidewalk`, `sidewalk:both`, `sidewalk:left` o `sidewalk:right` = `separate`: su vereda ya está dibujada aparte y `silla` la prefiere.
 
 Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a un tramo y un safepoint):
@@ -50,6 +53,7 @@ Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a u
   "ruido_medio": 0.587,
   "tramos_probables": 0,
   "tramos_desconocidos": 93,
+  "cruces": {"sonoro": 0, "semaforo_sin_sonido": 0, "sin_semaforo": 0, "desconocido": 0},
   "geojson": {
     "type": "FeatureCollection",
     "features": [{
@@ -66,7 +70,8 @@ Respuesta real (Metro Tobalaba → Hospital del Salvador, `silla`, recortada a u
 - `geojson.features` viene en el orden del recorrido.
 - `ruido_medio` está ponderado por largo; `costo` es la suma del costo del perfil.
 - `tramos_probables` y `tramos_desconocidos`: cuántos tramos de la ruta son `'probable'` y `'desconocido'`, por separado. La tarjeta muestra los dos y nunca los presenta como accesibles.
-- `properties` de cada tramo incluye también `eje_con_vereda_aparte`.
+- `cruces`: cuántos cruces de cada tipo de `cruce_ciego` tiene la ruta (en todos los perfiles). Un cruce partido en varios tramos seguidos cuenta una vez. Es información para prepararse, no una instrucción: la respuesta nunca da órdenes de movimiento.
+- `properties` de cada tramo incluye también `eje_con_vereda_aparte` y `cruce_ciego`.
 - `safepoints`: hasta 5 lugares tranquilos (parques, bibliotecas, templos) a ≤ 75 m de algún nodo de la ruta, del más cercano al más lejano. `nombre` puede ser `null` (plazas sin nombre en OSM).
 - Mismo nodo de origen y destino: `largo_m = 0` y `features = []`.
 
@@ -86,7 +91,7 @@ Errores:
 | `{"error":"fuera_de_area"}` | origen o destino sin nodo a ≤ 150 m (fuera de Providencia/Las Condes) |
 | `{"error":"muy_lejos"}` | origen y destino a más de 10 km en línea recta (si además un extremo está fuera del área, gana `fuera_de_area`) |
 | `{"error":"sin_ruta"}` | no hay camino para ese perfil (p. ej. `silla` con solo escaleras). **No** muestres la ruta normal en su lugar |
-| excepción `perfil_invalido` | perfil fuera de los cuatro |
+| excepción `perfil_invalido` | perfil fuera de los cinco |
 
 ## `capas(min_lat, min_lon, max_lat, max_lon) → jsonb`
 

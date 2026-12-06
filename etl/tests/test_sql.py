@@ -232,3 +232,32 @@ def test_rebaje_alto_en_la_esquina_no_corta_la_vereda(db):
     r = ruta_entre(db, O, F, "silla")
     assert r["largo_m"] == pytest.approx(120, rel=0.05) and r["tramos_probables"] == 2
     assert ruta_entre(db, O, X, "silla") == {"error": "sin_ruta"}
+
+
+# --- Ticket 02: perfil ciego -------------------------------------------------------
+@par(corto={"cruce_ciego": "sin_semaforo"}, largo={"cruce_ciego": "sonoro"})
+def test_ciego_prefiere_el_cruce_sonoro(db, grafo_dos_caminos):
+    ciego = ruta(db, "ciego")
+    assert ciego["largo_m"] == pytest.approx(160, rel=0.05)
+    # Los dos tramos del camino largo forman un solo cruce sonoro.
+    assert ciego["cruces"] == {"sonoro": 1, "semaforo_sin_sonido": 0, "sin_semaforo": 0, "desconocido": 0}
+    normal = ruta(db, "normal")
+    assert normal["largo_m"] == pytest.approx(100, rel=0.05)
+    assert normal["cruces"]["sin_semaforo"] == 1 and normal["cruces"]["sonoro"] == 0
+
+
+@par(corto={"accesible_silla": "no", "motivo_no_accesible": "escalera", "escalera_sin_pasamanos": True})
+def test_ciego_evita_escalera_sin_pasamanos(db, grafo_dos_caminos):
+    assert ruta(db, "ciego")["largo_m"] == pytest.approx(160, rel=0.05)
+
+
+@par(corto={"accesible_silla": "no", "motivo_no_accesible": "escalera", "escalera_sin_pasamanos": False})
+def test_ciego_usa_escalera_con_pasamanos(db, grafo_dos_caminos):
+    assert ruta(db, "ciego")["largo_m"] == pytest.approx(100, rel=0.05)
+
+
+def test_cruce_ciego_rechaza_valor_invalido(db):
+    db.execute("insert into nodos(id,geom) values (-1,'SRID=4326;POINT(-70.00 -34.50)'),(-2,'SRID=4326;POINT(-70.001 -34.50)')")
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db.execute("insert into tramos(id,source,target,geom,largo_m,accesible_silla,cruce_ciego) values "
+                   "(-1,-1,-2,'SRID=4326;LINESTRING(-70.00 -34.50,-70.001 -34.50)',10,'si','quizas')")
