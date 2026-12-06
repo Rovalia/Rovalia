@@ -2,6 +2,7 @@
 import axe from "axe-core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { pantallaGuia, type DepsGuia } from "../../src/guia/guia";
+import type { Lectura } from "../../src/guia/navegacion";
 import type { Cuadro, Deteccion } from "../../src/guia/tipos";
 
 const cuadro = {} as Cuadro;
@@ -206,4 +207,75 @@ test("pausar detiene el tono", async () => {
   await vi.waitFor(() => expect(boton("Pausar guía")).toBeTruthy());
   boton("Pausar guía").click();
   expect(deps.tono.detener).toHaveBeenCalled();
+});
+
+const trayectoDePrueba = {
+  id: "t", creadoEn: 0, perfil: "silla", origen: [-70.61, -33.425] as [number, number], origenNombre: "Inicio",
+  destino: [-70.609, -33.424] as [number, number], destinoNombre: "Biblioteca",
+  tramos: [[[-70.61, -33.425], [-70.609, -33.424]] as [number, number][]], largoM: 140,
+};
+
+test("con trayecto: resumen y 'Empezar trayecto'; la cámara no se abre", async () => {
+  const deps = depsFalsas({ trayecto: trayectoDePrueba, posicion: { vigilar: vi.fn(() => () => {}) } });
+  pantalla = pantallaGuia(raiz, deps);
+  expect(raiz.querySelector(".resumen")?.textContent).toBe("Hacia Biblioteca · 140 m");
+  const principal = raiz.querySelector("button")!;
+  expect(principal.textContent).toBe("Empezar trayecto");
+  principal.click();
+  await Promise.resolve();
+  expect(principal.textContent).toBe("Pausar trayecto");
+  expect(deps.camara.abrir).not.toHaveBeenCalled();
+  const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
+  expect(r.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});
+
+test("con trayecto, sin permiso de ubicación: lo dice", async () => {
+  const deps = depsFalsas({
+    trayecto: trayectoDePrueba,
+    posicion: { vigilar: vi.fn((_leer, fallar) => { fallar({ code: 1 }); return () => {}; }) },
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  raiz.querySelector("button")!.click();
+  await Promise.resolve();
+  expect(raiz.querySelector(".estado")?.textContent).toBe("Necesito tu ubicación para seguir el trayecto.");
+  expect(deps.voz.decir).toHaveBeenCalledWith("Necesito tu ubicación para seguir el trayecto.", true);
+});
+
+test("con trayecto: la primera lectura buena dice el inicio", async () => {
+  let leer: ((l: Lectura) => void) | undefined;
+  const deps = depsFalsas({
+    trayecto: trayectoDePrueba,
+    posicion: { vigilar: vi.fn((alLeer) => { leer = alLeer; return () => {}; }) },
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  raiz.querySelector("button")!.click();
+  leer!({ punto: trayectoDePrueba.origen, precisionM: 5, rumboMarcha: null, rumboBrujula: null });
+  expect(deps.voz.decir).toHaveBeenCalledWith("Ruta de 140 metros hasta Biblioteca.", false);
+  expect(fraseVisible().textContent).toBe("Ruta de 140 metros hasta Biblioteca.");
+});
+
+test("con trayecto: Wake Lock mientras está activo; pausar detiene el GPS, la voz y la pantalla", async () => {
+  const detenerGps = vi.fn();
+  const soltar = vi.fn();
+  const deps = depsFalsas({
+    trayecto: trayectoDePrueba,
+    posicion: { vigilar: vi.fn(() => detenerGps) },
+  });
+  deps.camara.mantenerPantalla = vi.fn(async () => soltar);
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar trayecto").click();
+  await vi.waitFor(() => expect(deps.camara.mantenerPantalla).toHaveBeenCalled());
+  boton("Pausar trayecto").click();
+  expect(detenerGps).toHaveBeenCalled();
+  expect(deps.voz.callar).toHaveBeenCalled();
+  await vi.waitFor(() => expect(soltar).toHaveBeenCalled());
+  expect(boton("Empezar trayecto")).toBeTruthy();
+});
+
+test("un trayecto que no está en el celular: sigue solo con la cámara y lo avisa", async () => {
+  const deps = depsFalsas({ trayectoNoEncontrado: true });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(region().textContent).toContain("No encontré el trayecto. Prepáralo en Trayectos."));
+  expect(deps.camara.abrir).toHaveBeenCalled();
 });
