@@ -33,12 +33,14 @@ Cerca es una webapp instalable: `web/public/manifest.webmanifest` (nombre, ícon
 
 ```bash
 supabase secrets set ELEVENLABS_API_KEY=... ELEVENLABS_VOICE_ID=... VOZ_ORIGENES="https://<tu-dominio>,*.<tu-proyecto>.pages.dev"
-supabase functions deploy voz --no-verify-jwt     # la función valida el origen y limita a 20 pedidos por minuto por IP
+# solo para probar desde el notebook (no en producción): agregar "http://localhost:5173" a VOZ_ORIGENES, o VOZ_PERMITIR_LOCALHOST=1
+supabase functions deploy voz --no-verify-jwt     # valida el origen; 20 pedidos/min por IP y 200/min en total por instancia
 node --test supabase/functions/voz/voz.test.ts
 ```
 
 - Modelo `eleven_flash_v2_5` en español (el de menor latencia). `ELEVENLABS_VOICE_ID` es la voz elegida en la biblioteca de ElevenLabs.
 - Privacidad: el texto pasa por ElevenLabs (un mensaje que escribiste, tu ficha si eliges "Mi ficha", o lo que identificó la cámara). Las imágenes nunca salen del teléfono. La función no guarda ni registra los textos. Conviene activar el modo sin retención de datos de ElevenLabs si el plan lo permite.
+- localhost ya no se acepta por defecto: hay que listarlo en `VOZ_ORIGENES` o poner `VOZ_PERMITIR_LOCALHOST=1`. La IP para el límite sale de `cf-connecting-ip` (la pone el proxy de Cloudflare delante de Supabase), no de `x-forwarded-for`, que el cliente puede falsificar.
 - `VITE_VOZ=navegador` al compilar apaga ElevenLabs (por ejemplo, para la app Android).
 
 `cerca-android/` envuelve el build (`npm run build`, carpeta `web/dist`) en un WebView: copia `dist/` a los assets de la app. Todavía no tiene proyecto de Gradle.
