@@ -13,6 +13,7 @@
 ## Global Constraints
 
 - Supabase project ref: `kfysmokfvcqryupexher`. Migraciones con la herramienta MCP `apply_migration`; tests SQL contra el proyecto remoto dentro de una transacción que se revierte. Migraciones de este plan numeradas `20261205000101…` para no chocar con las del grafo (`…0001`–`…0003`).
+- PostGIS y pgRouting están en el esquema `extensions`: **todas** las funciones de este plan llevan `set search_path = public, extensions`.
 - **Nunca se envía una alerta real a una central.** La única implementación de `aviso_autoridades` es la simulada; todo lo de la central lleva el rótulo **"SIMULACIÓN"** siempre visible.
 - **Ubicación exacta** de la persona: solo sus contactos de confianza, el voluntario que aceptó y la central simulada (cuando hubo escalamiento). Los voluntarios que no aceptaron ven la ubicación redondeada a una grilla de **200 m** (en EPSG:32719).
 - Escalamiento (spec §8.2, decidido por el equipo):
