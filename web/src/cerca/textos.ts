@@ -24,6 +24,11 @@ const MENSAJES: Record<string, string> = {
   respuesta_invalida: "Rovalia devolvió una respuesta que Cerca no puede mostrar.",
   sin_conexion: "No se pudo conectar con Rovalia. Comprueba la conexión e inténtalo de nuevo.",
   cancelada: "La consulta se canceló o tardó demasiado.",
+  coordenadas_invalidas: "Ese punto no es válido. Elige otro en el mapa.",
+  peligro_invalido: "Elige qué tipo de peligro quieres avisar.",
+  demasiados_avisos: "Ya enviaste muchos avisos hoy. Inténtalo mañana.",
+  encuesta_invalida: "Revisa las respuestas de la encuesta.",
+  sin_direccion: "No se encontró esa dirección en Providencia ni Las Condes.",
 };
 
 export function mensajeDeError(codigo: string): string {
@@ -153,19 +158,48 @@ export function describirEstadoMetro(e: EstadoMetro): string {
 }
 
 /** La ficha tal como la maneja el front (nombres de miru-crami). */
+export type Contacto = { nombre: string; telefono: string; relacion: string };
+export const PERFILES_RUTA = ["silla", "neuro", "mayor", "normal"] as const;
+export type PerfilRuta = typeof PERFILES_RUTA[number];
+
 export type Ficha = {
   alias: string; condition: string; communication: string; needs: string; avoid: string;
   directAlertLocation: string; guardianName: string;
   guardianConsent: boolean; directAlert: boolean; startWithOrientation: boolean;
+  contacts: Contacto[]; routeProfile: PerfilRuta;
 };
 
 export type FilaFicha = {
   alias: string; condicion: string | null; comunicacion: string | null; necesidades: string; evitar: string | null;
   ubicacion_aviso: string | null; permiso_tutor: boolean; nombre_tutor: string | null;
   aviso_directo: boolean; abrir_orientacion: boolean;
+  contactos: { nombre: string; telefono: string; relacion?: string }[]; perfil_ruta: PerfilRuta;
 };
 
 const nulo = (v: string) => (v.trim() ? v.trim() : null);
+
+/** Normaliza un teléfono para guardar y para `tel:`: dígitos, espacios y un + inicial. null si no sirve. */
+export function normalizarTelefono(t: string): string | null {
+  const limpio = t.replace(/[^\d+ ]/g, " ").replace(/(?!^)\+/g, "").replace(/\s+/g, " ").trim();
+  return /^\+?[0-9 ]{3,20}$/.test(limpio) && /\d{3}/.test(limpio.replace(/\D/g, "")) ? limpio : null;
+}
+
+/** Los contactos completos (nombre y teléfono válido), hasta 5. Los vacíos se descartan; los inválidos dan error. */
+export function validarContactos(lista: Partial<Contacto>[]): { contactos: Contacto[]; error?: string } {
+  const contactos: Contacto[] = [];
+  for (const c of lista) {
+    const nombre = (c.nombre ?? "").trim().slice(0, 50);
+    const relacion = (c.relacion ?? "").trim().slice(0, 40);
+    const crudo = (c.telefono ?? "").trim();
+    if (!nombre && !crudo) continue;
+    if (!nombre) return { contactos, error: "Escribe el nombre de cada contacto de emergencia." };
+    const telefono = normalizarTelefono(crudo);
+    if (!telefono) return { contactos, error: `Revisa el teléfono de ${nombre}: usa solo números, espacios y +.` };
+    contactos.push({ nombre, telefono, relacion });
+  }
+  if (contactos.length > 5) return { contactos: contactos.slice(0, 5), error: "Puedes guardar hasta 5 contactos." };
+  return { contactos };
+}
 
 export function fichaAFila(f: Ficha): FilaFicha {
   return {
@@ -173,6 +207,9 @@ export function fichaAFila(f: Ficha): FilaFicha {
     necesidades: f.needs.trim(), evitar: nulo(f.avoid), ubicacion_aviso: nulo(f.directAlertLocation),
     permiso_tutor: f.guardianConsent, nombre_tutor: f.guardianConsent ? nulo(f.guardianName) : null,
     aviso_directo: f.directAlert, abrir_orientacion: f.startWithOrientation,
+    contactos: validarContactos(f.contacts ?? []).contactos
+      .map(({ nombre, telefono, relacion }) => relacion ? { nombre, telefono, relacion } : { nombre, telefono }),
+    perfil_ruta: PERFILES_RUTA.includes(f.routeProfile) ? f.routeProfile : "normal",
   };
 }
 
@@ -181,7 +218,93 @@ export function filaAFicha(r: FilaFicha): Ficha {
     alias: r.alias, condition: r.condicion ?? "", communication: r.comunicacion ?? "", needs: r.necesidades,
     avoid: r.evitar ?? "", directAlertLocation: r.ubicacion_aviso ?? "", guardianName: r.nombre_tutor ?? "",
     guardianConsent: r.permiso_tutor, directAlert: r.aviso_directo, startWithOrientation: r.abrir_orientacion,
+    contacts: (Array.isArray(r.contactos) ? r.contactos : [])
+      .map(c => ({ nombre: c.nombre, telefono: c.telefono, relacion: c.relacion ?? "" })),
+    routeProfile: PERFILES_RUTA.includes(r.perfil_ruta) ? r.perfil_ruta : "normal",
   };
+}
+
+/** Mensaje para mandar por SMS o WhatsApp a un contacto de emergencia. */
+export function mensajeDeApoyo(alias: string, necesidades: string, posicion: Coordenada | null): string {
+  const partes = [`Soy ${alias.trim() || "yo"} y necesito apoyo.`];
+  if (necesidades.trim()) partes.push(necesidades.trim());
+  partes.push(posicion
+    ? `Estoy aquí: https://www.openstreetmap.org/?mlat=${posicion[1].toFixed(5)}&mlon=${posicion[0].toFixed(5)}#map=18/${posicion[1].toFixed(5)}/${posicion[0].toFixed(5)}`
+    : "No pude compartir mi ubicación.");
+  partes.push("(Enviado desde Cerca)");
+  return partes.join(" ");
+}
+
+// ---------- Peligros en el camino ----------
+
+export const TIPOS_PELIGRO: Record<string, string> = {
+  obstaculo: "Obstáculo en la vereda", vereda_rota: "Vereda rota o desnivel", sin_rampa: "Esquina sin rampa",
+  obra: "Obra o desvío", agua: "Agua o barro", poca_luz: "Poca iluminación", transito: "Cruce peligroso", otro: "Otro peligro",
+};
+
+/** "Obra o desvío · Vereda cerrada (hace 2 h)". */
+export function describirPeligro(p: { tipo: string; descripcion?: string | null; creado_en?: string }, ahora = Date.now()): string {
+  const nombre = TIPOS_PELIGRO[p.tipo] ?? "Peligro";
+  const texto = p.descripcion?.trim() ? `${nombre} · ${p.descripcion.trim()}` : nombre;
+  const t = p.creado_en ? Date.parse(p.creado_en) : NaN;
+  if (!Number.isFinite(t)) return texto;
+  const min = Math.max(0, Math.round((ahora - t) / 60000));
+  const hace = min < 60 ? `hace ${min} min` : min < 48 * 60 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} días`;
+  return `${texto} (${hace})`;
+}
+
+/** Distancia en metros entre dos puntos (aproximación equirectangular; basta para unas cuadras). */
+export function distanciaMetros(a: Coordenada, b: Coordenada): number {
+  const rad = Math.PI / 180;
+  const x = (b[0] - a[0]) * rad * Math.cos(((a[1] + b[1]) / 2) * rad);
+  const y = (b[1] - a[1]) * rad;
+  return Math.hypot(x, y) * 6371000;
+}
+
+/** Distancia de un punto a la polilínea del trayecto, en metros. */
+export function distanciaARuta(p: Coordenada, lineas: Coordenada[][]): number {
+  let mejor = Infinity;
+  const cos = Math.cos(p[1] * Math.PI / 180);
+  const m = (q: Coordenada): [number, number] => [(q[0] - p[0]) * cos * 111320, (q[1] - p[1]) * 110540];
+  for (const linea of lineas) {
+    for (let i = 1; i < linea.length; i++) {
+      const [ax, ay] = m(linea[i - 1]);
+      const [bx, by] = m(linea[i]);
+      const dx = bx - ax, dy = by - ay;
+      const largo2 = dx * dx + dy * dy;
+      const t = largo2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / largo2)) : 0;
+      mejor = Math.min(mejor, Math.hypot(ax + t * dx, ay + t * dy));
+    }
+  }
+  return mejor;
+}
+
+// ---------- Direcciones (Nominatim, OpenStreetMap) ----------
+
+/** Providencia y Las Condes, la zona de Rovalia (lon oeste, lat norte, lon este, lat sur). */
+export const ZONA_ROVALIA = { oeste: -70.64, norte: -33.35, este: -70.47, sur: -33.48 };
+
+export type Direccion = { nombre: string; detalle: string; posicion: Coordenada };
+
+/** Convierte la respuesta `jsonv2` de Nominatim; descarta lo que está fuera de la zona. */
+export function leerNominatim(json: unknown): Direccion[] {
+  if (!Array.isArray(json)) return [];
+  const vistos = new Set<string>();
+  const salida: Direccion[] = [];
+  for (const r of json as { lat?: string; lon?: string; name?: string; display_name?: string }[]) {
+    const posicion: Coordenada = [Number(r.lon), Number(r.lat)];
+    if (!esCoordenada(posicion)) continue;
+    const [lon, lat] = posicion;
+    if (lon < ZONA_ROVALIA.oeste || lon > ZONA_ROVALIA.este || lat < ZONA_ROVALIA.sur || lat > ZONA_ROVALIA.norte) continue;
+    const partes = String(r.display_name ?? "").split(",").map(t => t.trim()).filter(Boolean);
+    const nombre = (r.name?.trim() || partes.slice(0, 2).join(" ")).slice(0, 120);
+    const detalle = partes.filter(t => t !== r.name && !/^\d{7}$/.test(t) && t !== "Chile").slice(0, 4).join(", ");
+    const clave = nombre + "|" + detalle;
+    if (!nombre || vistos.has(clave)) continue;
+    vistos.add(clave);
+    salida.push({ nombre, detalle, posicion });
+  }
+  return salida;
 }
 
 export type Limites = { oeste: number; sur: number; este: number; norte: number };

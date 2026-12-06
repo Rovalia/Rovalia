@@ -18,7 +18,8 @@ test("Cerca, con todas las secciones a la vista, no tiene violaciones de axe", a
   for (const select of document.querySelectorAll("select")) {
     if (!select.options.length) select.append(new Option("Opción", "x"));
   }
-  const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
+  // El marco de la guía por cámara (guia.html) tiene su propio test de accesibilidad.
+  const r = await axe.run(document.body, { iframes: false, rules: { "color-contrast": { enabled: false } } });
   expect(r.violations.map(v => `${v.id}: ${v.help} (${v.nodes.map(n => n.target.join(" ")).join(", ")})`)).toEqual([]);
 });
 

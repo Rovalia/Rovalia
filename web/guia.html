@@ -72,6 +72,63 @@
         border-radius: 0.75rem;
         background: #000;
       }
+      /* Recorrido de Cerca: la guía lleva hasta el destino. */
+      .recorrido h1 {
+        font-size: 1.4rem;
+      }
+      .indicacion {
+        margin: 0;
+        padding: 1rem;
+        border-radius: 0.75rem;
+        background: #ffd400;
+        color: #000;
+        font-size: 1.7rem;
+        font-weight: 800;
+        line-height: 1.25;
+        min-height: 4.5rem;
+      }
+      .indicacion.fuera {
+        background: #ff9d5c;
+      }
+      .indicacion.llegada {
+        background: #7be08a;
+      }
+      .detalle {
+        margin: 0;
+        font-size: 1.05rem;
+        color: #ccc;
+      }
+      .recorrido .camara {
+        max-height: 38vh;
+      }
+      .botones,
+      .tipos-peligro {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+      }
+      .tipos-peligro[hidden] {
+        display: none;
+      }
+      .avisar,
+      .tipos-peligro button {
+        border-color: #ff9d5c;
+      }
+      .terminar {
+        background: #fff;
+        color: #000;
+      }
+      a.boton {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 4rem;
+        border-radius: 0.75rem;
+        border: 3px solid #fff;
+        color: #fff;
+        text-decoration: none;
+        font-size: 1.2rem;
+      }
     </style>
   </head>
   <body>

@@ -18,12 +18,12 @@
       <section class="signup" id="returning" aria-labelledby="returning-title" hidden>
         <div class="signup-copy">
           <div class="eyebrow">Cerca · Río y cordillera</div>
-          <h1 id="returning-title">Tu ficha está lista</h1>
-          <p>Tu ficha está guardada en Cerca. Puedes abrir el carnet directamente o revisar la ficha.</p>
+          <h1 id="returning-title">Hola de nuevo</h1>
+          <p>Tu perfil está guardado en Cerca. Busca a dónde ir, revisa tu perfil o abre tu carnet.</p>
           <div class="actions">
-            <button type="button" class="primary" id="return-card">Abrir mi carnet</button>
-            <button type="button" id="return-profile">Revisar mi ficha</button>
-            <button type="button" id="return-map">Ir al mapa</button>
+            <button type="button" class="primary" id="return-map">Buscar a dónde ir</button>
+            <button type="button" id="return-profile">Revisar mi perfil</button>
+            <button type="button" id="return-card">Abrir mi carnet</button>
           </div>
           <details class="saved-profile-actions">
             <summary>Borrar la ficha guardada</summary>
@@ -38,7 +38,7 @@
         <div class="signup-copy">
           <div class="eyebrow">Paso 1 de 2</div>
           <h1 id="registration-title">Regístrate en Cerca</h1>
-          <p>Crea tu registro de prueba. Después completa tu ficha de apoyo para entrar a la app.</p>
+          <p>Crea tu registro de prueba. Después completa tu perfil para entrar a la app.</p>
           <form class="fields" id="registration-form">
             <label>Nombre o alias <input name="alias" maxlength="50" required placeholder="Ej. Alex"></label>
             <label>Correo de prueba <input name="email" type="email" maxlength="254" required placeholder="alex@example.com"></label>
@@ -57,7 +57,7 @@
             </label>
             <p class="muted">Usa datos ficticios. Este registro de prueba no crea una cuenta en línea.</p>
             <p class="status" id="registration-status" role="status"></p>
-            <div><button type="submit" class="primary">Continuar a mi ficha</button></div>
+            <div><button type="submit" class="primary">Continuar a mi perfil</button></div>
           </form>
         </div>
         <img src="rio-y-cordillera.jpg" alt="Ilustración del río Mapocho y los Andes.">
@@ -65,56 +65,63 @@
       <section class="intro" aria-labelledby="titulo" id="portada" hidden>
         <div class="hero-copy">
           <h1 id="titulo"><span id="hero-lead">Santiago,</span> <em id="hero-emphasis">a tu ritmo.</em></h1>
-          <p id="hero-description">Encuentra una pausa y prepara tu recorrido.</p>
+          <p id="hero-description">Busca a dónde ir y Cerca te acompaña en el camino.</p>
         </div>
         <figure class="hero-art">
           <img id="hero-image" src="rio-y-cordillera.jpg" alt="El río Mapocho junto al Museo de Bellas Artes, con los Andes al fondo.">
         </figure>
       </section>
       <section class="frame" id="vista" aria-label="Cerca · Río y cordillera" tabindex="-1" hidden>
-        <nav class="appbar" id="app-navigation" aria-label="Secciones de Cerca" hidden>
-          <button type="button" data-view="mapa">Explorar</button>
-          <button type="button" data-view="orientacion" id="orientation-shortcut">Identificar objetos</button>
-          <button type="button" data-view="rutas">Trayectos</button>
-          <button type="button" data-view="pausas">Lugares de pausa</button>
-          <button type="button" data-view="red">Red de apoyo</button>
-          <details class="app-menu" id="app-menu">
-            <summary>Más opciones</summary>
-            <div class="app-menu-items">
-              <button type="button" data-view="perfil">Mi ficha</button>
-              <button type="button" data-view="carnet">Mi carnet</button>
-              <button type="button" data-view="comunicar">Comunicar</button>
-              <button type="button" data-view="dispositivos">Dispositivos</button>
-              <button type="button" data-view="tutores">Seguimiento con mi tutor</button>
-              <button type="button" id="open-help-menu" hidden>Opciones de ayuda</button>
-            </div>
-          </details>
+        <nav class="appbar panels" id="app-navigation" aria-label="Secciones de Cerca" hidden>
+          <button type="button" data-view="orientacion" id="orientation-shortcut" hidden>Identificar objetos</button>
+          <button type="button" data-view="mapa" data-panel="viaje">Ir a un lugar</button>
+          <button type="button" data-view="perfil" data-panel="perfil">Mi perfil</button>
         </nav>
         <div class="workspace" id="workspace" data-theme="2">
           <div class="sidebar">
             <section id="mapa" aria-labelledby="theme-title">
-              <h2 id="theme-title">Explorar Santiago</h2>
-              <label class="search-label" for="search">Buscar un lugar</label>
-              <input type="search" id="search" placeholder="Ej. biblioteca, Providencia o baño" aria-controls="places">
+              <h2 id="theme-title">¿A dónde quieres ir?</h2>
+              <form id="search-form" class="search-form" role="search">
+                <label class="search-label" for="search">Busca un lugar habilitado o una dirección</label>
+                <div class="search-row">
+                  <input type="search" id="search" placeholder="Ej. biblioteca, baño o Av. Providencia 1234" aria-controls="places" autocomplete="off">
+                  <button type="submit" class="primary">Buscar</button>
+                </div>
+              </form>
               <div class="actions" aria-label="Filtrar lugares">
                 <button type="button" data-filter="all" aria-pressed="true">Todos</button>
-                <button type="button" data-filter="quiet" aria-pressed="false">Posibles pausas</button>
+                <button type="button" data-filter="quiet" aria-pressed="false">Lugares de pausa</button>
                 <button type="button" data-filter="access" aria-pressed="false">Acceso documentado</button>
               </div>
               <label class="check">
                 <input type="checkbox" id="show-barriers">
                 Mostrar barreras en el mapa (tramos sin acceso en silla en rojo, sin datos en gris)
               </label>
-              <p class="muted">Lugares de Providencia y Las Condes según OpenStreetMap, el Metro y fuentes municipales. El ruido no se mide en tiempo real.</p>
+              <p class="muted">También puedes tocar el mapa para elegir un punto de destino.</p>
+              <section id="address-results" class="results" aria-labelledby="address-title" hidden>
+                <h3 id="address-title">Direcciones</h3>
+                <div class="places" id="addresses"></div>
+                <p class="muted">Direcciones de OpenStreetMap (Nominatim), solo en Providencia y Las Condes.</p>
+              </section>
+              <p id="address-status" class="status" role="status"></p>
+              <h3>Lugares cerca</h3>
               <div class="places" id="places"></div>
               <p id="place-status" class="muted" role="status"></p>
+              <p class="muted">Lugares de Providencia y Las Condes según OpenStreetMap, el Metro y fuentes municipales. El ruido no se mide en tiempo real.</p>
             </section>
             <section id="lugar" hidden aria-labelledby="place-title">
-              <div class="eyebrow">Ficha del lugar</div>
-              <h2 id="place-title"></h2>
-              <p id="place-empty" hidden>Elige un lugar en Explorar o en el mapa.</p>
+              <div class="eyebrow" id="destination-kind">Destino</div>
+              <h2 id="place-title">Destino</h2>
+              <p id="place-description"></p>
+              <form class="fields preview trip-form" id="trip-form">
+                <h3>Cómo vas</h3>
+                <label>Desde <select id="trip-origin" required></select></label>
+                <label>Perfil de ruta <select id="trip-profile"></select></label>
+                <p class="muted" id="trip-origin-note">Si no compartes tu ubicación, elige una estación o toca el mapa para marcar desde dónde sales.</p>
+                <div><button type="submit" class="primary" id="trip-start">Iniciar guía</button></div>
+                <p id="trip-status" class="status" role="status"></p>
+              </form>
               <div id="place-content">
-                <p id="place-description"></p>
                 <div class="preview">
                   <h3>Antes de salir</h3>
                   <p id="place-address"></p>
@@ -176,66 +183,106 @@
               </div>
               <p id="place-detail-status" class="status" role="status"></p>
               <div class="actions">
-                <button type="button" class="primary" id="place-backend-route">Calcular cómo llegar</button>
-                <button type="button" data-go="pausas">Ver lugares de pausa</button>
-                <button type="button" data-go="mapa">Volver a Explorar</button>
+                <button type="button" data-go="mapa">Volver a buscar</button>
               </div>
             </section>
-            <section id="rutas" hidden aria-labelledby="routes-title">
-              <div class="eyebrow">Calculado por Rovalia</div>
-              <h2 id="routes-title">Preparar un trayecto</h2>
-              <p>Elige origen, destino y perfil. Rovalia cubre Providencia y Las Condes. También puedes tocar el mapa para marcar un punto.</p>
-              <form class="fields" id="backend-route-form">
-                <label>Origen <select id="backend-origin" required></select></label>
-                <label>Destino <select id="backend-destination" required></select></label>
-                <label>Perfil de ruta <select id="backend-profile"></select></label>
-                <div><button type="submit" class="primary" id="backend-submit">Calcular con Rovalia</button></div>
-              </form>
-              <p id="backend-route-status" role="status"></p>
-              <section hidden id="backend-route-result" class="preview" aria-labelledby="backend-route-title">
-                <h3 id="backend-route-title">Resultado de Rovalia</h3>
-                <p id="backend-route-summary"></p>
-                <p id="backend-route-coverage" class="muted"></p>
-                <h3>Lugares de pausa cerca del trayecto</h3>
-                <ul id="backend-safepoints"></ul>
-              </section>
-              <details id="sample-route" class="preview">
-                <summary>Ver recorridos de muestra desde Bellas Artes</summary>
-              <p>Elige un destino y revisa las indicaciones. Los trazados son de muestra.</p>
-              <div class="fields">
-                <label>Destino <select id="route-destination"></select></label>
+            <section id="guia" hidden aria-labelledby="guide-title">
+              <div class="eyebrow">Guía en curso</div>
+              <h2 id="guide-title">Tu trayecto</h2>
+              <p id="guide-summary"></p>
+              <button type="button" class="primary camera-return" id="camera-return" hidden>Volver a la guía por cámara</button>
+              <p class="muted">La guía por cámara te lleva hasta el destino: dice por dónde sigue el camino, los giros, los peligros avisados y la llegada, y avisa los obstáculos que la cámara ve delante. Acompaña al bastón o al perro guía; no los reemplaza.</p>
+              <div class="actions guide-actions">
+                <button type="button" class="alert-button" id="hazard-open" aria-expanded="false" aria-controls="hazard-form">Alertar un peligro</button>
+                <button type="button" id="nearest-pause">Buscar una pausa cercana</button>
+                <button type="button" class="primary" id="guide-finish">Terminar recorrido</button>
               </div>
-              <div id="route-panel" class="route-panel">
-                <div class="eyebrow">Trayecto de muestra</div>
-                <p class="route" id="route" role="status"></p>
-                <p id="route-steps"></p>
+              <form class="fields preview hazard-form" id="hazard-form" hidden>
+                <h3>Avisar un peligro en el camino</h3>
+                <fieldset>
+                  <legend>¿Qué hay?</legend>
+                  <div class="hazard-types">
+                    <label class="check"><input type="radio" name="tipo" value="obstaculo" required> Obstáculo en la vereda</label>
+                    <label class="check"><input type="radio" name="tipo" value="vereda_rota"> Vereda rota o desnivel</label>
+                    <label class="check"><input type="radio" name="tipo" value="sin_rampa"> Esquina sin rampa</label>
+                    <label class="check"><input type="radio" name="tipo" value="obra"> Obra o desvío</label>
+                    <label class="check"><input type="radio" name="tipo" value="agua"> Agua o barro</label>
+                    <label class="check"><input type="radio" name="tipo" value="poca_luz"> Poca iluminación</label>
+                    <label class="check"><input type="radio" name="tipo" value="transito"> Cruce peligroso</label>
+                    <label class="check"><input type="radio" name="tipo" value="otro"> Otro</label>
+                  </div>
+                </fieldset>
+                <label>Detalle (opcional) <textarea name="descripcion" maxlength="200" rows="2" placeholder="Ej. Andamio que ocupa toda la vereda."></textarea></label>
+                <p class="muted" id="hazard-where">Se marca donde estás. Si Cerca no tiene tu ubicación, toca el mapa en el lugar del peligro.</p>
                 <div class="actions">
-                  <button type="button" class="primary" id="draw">Trazar recorrido</button>
-                  <button type="button" id="speak" hidden>Escuchar trayecto</button>
+                  <button type="submit" class="primary" id="hazard-submit">Enviar aviso</button>
+                  <button type="button" id="hazard-cancel">Cancelar</button>
                 </div>
+                <p class="muted">El aviso es anónimo y lo verán otras personas en el mapa durante 7 días (30 si es una obra).</p>
+                <p id="hazard-status" class="status" role="status"></p>
+              </form>
+              <p id="guide-coverage" class="muted"></p>
+              <div class="preview">
+                <h3>Peligros avisados cerca del camino</h3>
+                <ul id="guide-hazards" class="place-facts"></ul>
               </div>
-              <button type="button" class="section-action" data-go="tutores">Seguimiento con mi tutor</button>
-              </details>
+              <div class="preview">
+                <h3>Lugares de pausa junto al camino</h3>
+                <ul id="guide-safepoints"></ul>
+              </div>
+              <p id="guide-status" class="status" role="status"></p>
             </section>
-            <section id="pausas" hidden aria-labelledby="quiet-title">
-              <div class="eyebrow">Descanso y orientación</div>
-              <h2 id="quiet-title">Lugares de pausa</h2>
-              <p>Parques, plazas, bibliotecas, templos y lugares con protocolo (sala de calma, hora silenciosa). El ruido cambia con la hora y la actividad del sector.</p>
-              <div class="actions">
-                <button type="button" class="primary" id="nearest-pause">Buscar la pausa más cercana</button>
+            <section id="encuesta" hidden aria-labelledby="survey-title">
+              <div class="eyebrow">Al terminar</div>
+              <h2 id="survey-title">¿Cómo estuvo el camino?</h2>
+              <p id="survey-trip"></p>
+              <form class="fields" id="survey">
+                <fieldset>
+                  <legend>¿Llegaste a tu destino?</legend>
+                  <label class="check"><input type="radio" name="llego" value="si" required> Sí, sin problemas</label>
+                  <label class="check"><input type="radio" name="llego" value="con_dificultad"> Sí, con dificultades</label>
+                  <label class="check"><input type="radio" name="llego" value="no"> No llegué</label>
+                </fieldset>
+                <fieldset class="rating-scale">
+                  <legend>¿Qué nota le das al trayecto?</legend>
+                  <label class="check"><input type="radio" name="valoracion" value="1" required> 1 · Muy malo</label>
+                  <label class="check"><input type="radio" name="valoracion" value="2"> 2 · Malo</label>
+                  <label class="check"><input type="radio" name="valoracion" value="3"> 3 · Regular</label>
+                  <label class="check"><input type="radio" name="valoracion" value="4"> 4 · Bueno</label>
+                  <label class="check"><input type="radio" name="valoracion" value="5"> 5 · Muy bueno</label>
+                </fieldset>
+                <fieldset>
+                  <legend>¿El camino fue accesible para ti?</legend>
+                  <label class="check"><input type="radio" name="accesible" value="si"> Sí</label>
+                  <label class="check"><input type="radio" name="accesible" value="en_parte"> En parte</label>
+                  <label class="check"><input type="radio" name="accesible" value="no"> No</label>
+                </fieldset>
+                <label>Ruido en el camino
+                  <select name="ruido">
+                    <option value="">Sin indicar</option>
+                    <option value="1">Tranquilo</option>
+                    <option value="2">Ruido moderado</option>
+                    <option value="3">Ruidoso</option>
+                  </select>
+                </label>
+                <label>Comentario (opcional) <textarea name="comentario" maxlength="500" rows="2" placeholder="Ej. La rampa de la esquina con Suecia está rota."></textarea></label>
+                <p class="muted">Tu respuesta es anónima y ayuda a mejorar los trayectos de Rovalia.</p>
+                <div class="actions">
+                  <button type="submit" class="primary" id="survey-submit">Enviar valoración</button>
+                  <button type="button" id="survey-skip">Omitir</button>
+                </div>
+                <p id="survey-status" class="status" role="status"></p>
+              </form>
+              <div class="actions" id="survey-next" hidden>
+                <button type="button" id="survey-rate-place" hidden>Calificar el lugar de destino</button>
+                <button type="button" class="primary" data-go="mapa">Buscar otro destino</button>
               </div>
-              <p class="muted">Usa tu ubicación si la compartes; si no, el punto que marcaste o el centro del mapa. Rovalia elige un lugar cercano por un camino con menos ruido y aglomeración.</p>
-              <p id="nearest-pause-status" class="status" role="status"></p>
-              <h3>En esta zona del mapa</h3>
-              <div class="places" id="quiet-list"></div>
-              <p id="quiet-status" class="muted" role="status"></p>
-              <p class="muted">¿Conoces un lugar? Ábrelo y califícalo para que otras personas sepan cómo es.</p>
             </section>
             <section id="perfil" hidden aria-labelledby="perfil-title">
               <div class="eyebrow" id="profile-step">Paso 2 de 2</div>
-              <h2 id="perfil-title">Mi ficha de apoyo</h2>
+              <h2 id="perfil-title">Mi perfil</h2>
               <p id="profile-gate">Completa los campos obligatorios para entrar a Cerca.</p>
-              <p>Describe cómo prefieres comunicarte y qué apoyo te sirve. Puedes usar datos ficticios para probarla.</p>
+              <p>Tu ficha de apoyo y tus contactos de emergencia. Describe cómo prefieres comunicarte y qué apoyo te sirve. Puedes usar datos ficticios para probarla.</p>
               <form id="profile" class="fields">
                 <label>Nombre o alias <input id="profile-alias" name="alias" maxlength="50" required placeholder="Ej. Alex"></label>
                 <label>Condición o discapacidad (opcional) <input name="condition" maxlength="100" placeholder="Ej. Soy autista"></label>
@@ -266,18 +313,19 @@
                     <input id="profile-guardian-name" name="guardianName" maxlength="50" disabled>
                   </label>
                 </fieldset>
-                <fieldset class="quick-alert-settings">
-                  <legend>Aviso rápido</legend>
-                  <label class="check">
-                    <input type="checkbox" name="directAlert" id="direct-alert" aria-describedby="direct-alert-note">
-                    Activar con un toque
-                  </label>
-                  <p class="muted" id="direct-alert-note">Al tocar «Pedir apoyo», se abrirá un aviso de prueba con tus necesidades, sin pasar por la revisión.</p>
-                  <label id="direct-alert-location-field" hidden>
-                    Referencia de ubicación (opcional)
-                    <input name="directAlertLocation" id="direct-alert-location" maxlength="100" placeholder="Ej. Metro Bellas Artes, junto al acceso" disabled>
-                    <span class="muted">Solo se mostrará como referencia de tu ficha. Cerca no detecta dónde estás.</span>
-                  </label>
+                <label>Perfil de ruta preferido
+                  <select name="routeProfile" id="profile-route">
+                    <option value="normal">A pie · referencia</option>
+                    <option value="silla">Silla de ruedas o movilidad reducida</option>
+                    <option value="neuro">Menos ruido y aglomeración</option>
+                    <option value="mayor">Persona mayor (menos pendiente, con bancas)</option>
+                  </select>
+                </label>
+                <fieldset class="quick-alert-settings contacts-settings">
+                  <legend>Contactos de emergencia</legend>
+                  <p class="muted">Aparecen en «Pedir apoyo» para llamarles o mandarles un mensaje con tu ubicación. Hasta 5.</p>
+                  <div id="contacts-list" class="contacts-list"></div>
+                  <div><button type="button" id="contact-add">Agregar contacto</button></div>
                 </fieldset>
                 <label class="check">
                   <input type="checkbox" id="remember-profile" aria-describedby="remember-profile-note">
@@ -285,7 +333,7 @@
                 </label>
                 <p class="muted" id="remember-profile-note">Guarda todos los datos de la ficha en Rovalia, incluida la condición si la escribiste, con una sesión anónima ligada a este navegador. Solo tú puedes leerla, y la puedes borrar cuando quieras. Si no se puede guardar en línea, queda en este navegador. En un equipo compartido, deja la opción desmarcada.</p>
                 <div>
-                  <button class="primary" id="save-profile">Guardar ficha y entrar</button>
+                  <button class="primary" id="save-profile">Guardar perfil y entrar</button>
                 </div>
               </form>
               <p class="muted" id="profile-storage-state">La ficha se conserva solo mientras esta página esté abierta.</p>
@@ -294,11 +342,14 @@
                 <p>Tu ficha seguirá disponible hasta que cierres o recargues esta página.</p>
                 <button type="button" id="delete-profile">Confirmar borrado</button>
               </details>
-              <button type="button" id="open-card" data-go="carnet" hidden>Ver mi carnet</button>
+              <div class="actions" id="profile-links" hidden>
+                <button type="button" id="open-card" data-go="carnet">Ver mi carnet</button>
+                <button type="button" data-go="tutores">Seguimiento con mi tutor</button>
+              </div>
             </section>
             <section id="carnet" hidden aria-labelledby="card-title">
               <h2 id="card-title">Mi carnet de apoyo</h2>
-              <p>Muestra este carnet en persona. El QR contiene el mismo texto y se puede leer sin instalar Cerca.</p>
+              <p>Muestra este carnet en persona. Al escanear el QR con la cámara se abre tu ficha en el teléfono de quien lo lee, sin instalar Cerca. La ficha va dentro del código: no se guarda en ningún servidor.</p>
               <div class="actions card-options">
                 <label><input type="checkbox" id="card-share-alias" checked> Incluir mi nombre o alias</label>
                 <label id="card-condition-option" hidden><input type="checkbox" id="card-share-condition" checked> Incluir mi condición o discapacidad</label>
@@ -316,7 +367,7 @@
               <p class="muted" id="card-qr-status" role="status"></p>
               <div class="actions">
                 <button type="button" class="primary" id="download-card" disabled>Guardar carnet como imagen</button>
-                <button type="button" data-go="perfil">Editar mi ficha</button>
+                <button type="button" data-go="perfil">Volver a mi perfil</button>
               </div>
               <p class="muted">Si editas tu ficha, descarga una imagen nueva para actualizar tu carnet en el teléfono. Puedes usarla en un widget de fotos si tu dispositivo lo permite.</p>
             </section>
@@ -399,85 +450,6 @@
               <audio id="camera-audio" controls hidden aria-label="Reproducir la identificación"></audio>
               <p class="status" id="camera-voice-status" role="status"></p>
             </section>
-            <section id="dispositivos" hidden aria-labelledby="devices-title">
-              <div class="eyebrow">Simulador de señales</div>
-              <h2 id="devices-title">Mis dispositivos</h2>
-              <p>Elige un dispositivo de ejemplo para probar cómo revisarías una señal antes de pedir apoyo.</p>
-              <div class="device-grid">
-                <article class="preview">
-                  <h3>Reloj inteligente</h3>
-                  <p>Simula que pides ayuda desde el reloj. Cerca abre el aviso para que confirmes dónde estás y qué necesitas.</p>
-                  <button type="button" class="primary" data-device="Reloj inteligente simulado">Simular señal del reloj</button>
-                </article>
-                <article class="preview">
-                  <h3>Lentes con IA</h3>
-                  <p>Simula una señal que te invita a revisar si necesitas apoyo.</p>
-                  <button type="button" class="primary" data-device="Lentes con IA simulados">Simular señal de los lentes</button>
-                </article>
-              </div>
-              <p class="muted">Los dispositivos y sus señales son ficticios.</p>
-            </section>
-            <section id="alerta" hidden aria-labelledby="alert-title">
-              <h2 id="alert-title">Pedir apoyo</h2>
-              <p>Prueba la solicitud desde la web o simula una señal de un dispositivo. Revisa el mensaje antes de enviarlo a la red de prueba.</p>
-              <form class="fields" id="alert-form">
-                <label>Origen de la alerta <select id="alert-source" name="device"><option>Botón web</option><option>Reloj inteligente simulado</option><option>Lentes con IA simulados</option></select></label>
-                <label>Ubicación para compartir <input name="location" required maxlength="100" value="Metro Bellas Artes · junto al acceso"></label>
-                <label class="check">
-                <input name="share" type="checkbox"> Incluir mi condición en el aviso</label>
-                <label>Qué necesito ahora <textarea name="needs" maxlength="300" rows="2" placeholder="Puedes usar la ficha o escribir algo específico para este aviso."></textarea></label>
-                <div class="actions">
-                  <button class="primary">Ver mensaje de prueba</button>
-                  <button type="button" id="open-current" data-go="seguimiento" hidden>Ver mi último aviso</button>
-                </div>
-              </form>
-            </section>
-            <section id="revision" hidden aria-labelledby="review-title">
-              <div class="eyebrow">Antes de compartir</div>
-              <h2 id="review-title">Revisar el aviso</h2>
-              <div id="draft" class="preview" hidden>
-                <h3>Así lo verá el voluntariado</h3>
-                <div id="draft-text"></div>
-                <div class="actions">
-                  <button type="button" class="primary" id="send">Simular aviso a voluntariado</button>
-                  <button type="button" id="cancel">Volver a editar</button>
-                </div>
-              </div>
-            </section>
-            <section id="seguimiento" hidden aria-labelledby="tracking-title">
-              <div class="eyebrow">Mi solicitud</div>
-              <h2 id="tracking-title">Seguimiento del aviso</h2>
-              <div class="preview">
-                <p id="tracking-state" class="request-state"></p>
-                <div id="tracking-text"></div>
-              </div>
-              <div class="actions">
-                <button type="button" data-go="red">Ver pantalla de voluntariado</button>
-              </div>
-              <div class="actions" id="request-actions" hidden>
-                <button type="button" id="end-request">Cerrar mi aviso de prueba</button>
-              </div>
-            </section>
-            <section id="red" hidden aria-labelledby="network-title">
-              <h2 id="network-title">Red de apoyo</h2>
-              <p>Explora quién podría ayudarte y de qué manera.</p>
-              <div class="network-directory">
-                <h3>Voluntariado cerca</h3>
-                <p class="muted">Personas ficticias en sectores aproximados de Santiago. La disponibilidad es de ejemplo.</p>
-                <ul class="volunteer-list" id="volunteer-list"></ul>
-                <p id="volunteer-selection" class="volunteer-selection" role="status"></p>
-              </div>
-              <details class="preview" id="volunteer-request">
-                <summary>Ver aviso de prueba como voluntario</summary>
-                <h3>Aviso de prueba</h3>
-                <p id="request-state" class="request-state"></p>
-                <div id="network-text"></div>
-                <div class="actions">
-                  <button type="button" class="primary" id="offer">Ofrecer apoyo de prueba</button>
-                  <button type="button" id="back-to-request" data-go="seguimiento" hidden>Ver seguimiento</button>
-                </div>
-              </details>
-            </section>
             <p id="status" class="status" role="status"></p>
           </div>
           <div class="map-column" id="map-area" hidden>
@@ -494,7 +466,7 @@
                   <figcaption>Ubicaciones aproximadas sin mapa base. Los números coinciden con las fichas de la lista.</figcaption>
                 </figure>
               </div>
-              <p class="map-note" id="map-note">Santiago centro · lugares y trayectos de muestra</p>
+              <p class="map-note" id="map-note">Providencia y Las Condes</p>
             </div>
             <section class="emergency-contacts map-emergency" aria-labelledby="map-emergency-title">
               <h3 id="map-emergency-title">Emergencias en Chile</h3>
@@ -508,7 +480,10 @@
         </div>
       </section>
     </main>
-    <footer>Lugares y trayectos calculados por Rovalia · La red de apoyo, los dispositivos y el seguimiento con tutor son una demostración: no envían avisos reales.</footer>
+    <div class="camera-guide" id="camera-guide" hidden>
+      <iframe id="guide-frame" title="Guía por cámara hacia el destino" allow="camera; geolocation; screen-wake-lock; accelerometer; gyroscope; magnetometer"></iframe>
+    </div>
+    <footer>Lugares, trayectos y avisos de peligro por Rovalia · Direcciones © OpenStreetMap (Nominatim) · El seguimiento con tutor es una demostración: no envía avisos reales.</footer>
     <button type="button" class="help-trigger" id="help-trigger" aria-haspopup="dialog" aria-controls="help-dialog" hidden>
       <span class="help-icon" aria-hidden="true">+</span>
       <span id="help-trigger-label">Pedir apoyo</span>
@@ -530,14 +505,18 @@
         </ul>
         <p class="muted">Si no puedes hablar, muestra el número y tu carnet a alguien que pueda llamar.</p>
       </section>
+      <section class="emergency-contacts own-contacts" aria-labelledby="help-contacts-title">
+        <h3 id="help-contacts-title">Mis contactos de emergencia</h3>
+        <ul class="contact-links" id="help-contacts"></ul>
+        <p class="muted" id="help-contacts-empty">Todavía no tienes contactos. <button type="button" class="link-button" data-help-view="perfil">Agrégalos en Mi perfil</button></p>
+        <p class="status" id="help-location" role="status"></p>
+      </section>
       <div class="help-options">
-        <button type="button" class="primary" data-help-view="alerta">Avisar a la red de apoyo</button>
+        <button type="button" class="primary" id="help-pause">Buscar la pausa más cercana</button>
         <button type="button" data-help-view="comunicar">Mostrar o decir un mensaje</button>
         <button type="button" data-help-view="orientacion">Identificar objetos con la cámara</button>
-        <button type="button" data-help-view="tutores">Avisar a mi tutor si estoy desorientado/a</button>
         <button type="button" data-help-view="carnet">Mostrar mi carnet</button>
-        <button type="button" data-help-view="pausas">Buscar un lugar de pausa</button>
-        <button type="button" id="help-follow-up" data-help-view="seguimiento" hidden>Ver mi aviso de prueba</button>
+        <button type="button" data-help-view="tutores">Avisar a mi tutor si estoy desorientado/a</button>
       </div>
     </dialog>
   </body>

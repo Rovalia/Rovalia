@@ -2,8 +2,9 @@
 // la clave publicable es pública por diseño (Supabase la pensó para ir en el navegador).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
-  type Caja, type Coordenada, ErrorRovalia, type Etiqueta, type EstadoMetro, type Ficha, fichaAFila, filaAFicha,
-  type FilaFicha, type Protocolo, type Resumen, type RutaRovalia, type Safepoint, validarRuta,
+  type Caja, type Coordenada, type Direccion, ErrorRovalia, type Etiqueta, type EstadoMetro, type Ficha, fichaAFila,
+  filaAFicha, type FilaFicha, leerNominatim, type Protocolo, type Resumen, type RutaRovalia, type Safepoint, validarRuta,
+  ZONA_ROVALIA,
 } from "./textos";
 
 const URL_SUPABASE = import.meta.env.VITE_SUPABASE_URL ?? "https://kfysmokfvcqryupexher.supabase.co";
@@ -139,4 +140,61 @@ export async function borrarFicha(): Promise<void> {
   if (!(await haySesion())) return;
   const { error } = await supabase().from("fichas").delete().not("usuario_id", "is", null);
   if (error) throw new ErrorRovalia("sin_conexion");
+}
+
+// ---- Peligros en el camino (los ve todo el mundo; quién avisó, no). ----
+
+export type PropiedadesPeligro = { id: number; tipo: string; descripcion: string | null; creado_en: string; propio: boolean };
+export type Peligro = { type: "Feature"; geometry: { type: "Point"; coordinates: Coordenada }; properties: PropiedadesPeligro };
+
+export const peligros = (caja: Caja, signal?: AbortSignal) => rpc<Coleccion<Peligro>>("peligros", argsCaja(caja), signal);
+
+export async function avisarPeligro(posicion: Coordenada, tipo: string, descripcion: string): Promise<void> {
+  await asegurarSesion();
+  await rpc("avisar_peligro", { lat: posicion[1], lon: posicion[0], tipo, descripcion });
+}
+
+export async function quitarPeligro(id: number): Promise<boolean> {
+  await asegurarSesion();
+  return rpc<boolean>("quitar_peligro", { id });
+}
+
+// ---- Encuesta al terminar un trayecto. ----
+
+export type Encuesta = {
+  perfil: Perfil; origen: Coordenada; destino: Coordenada; destino_clave: string | null; largo_m: number | null;
+  llego: "si" | "con_dificultad" | "no"; valoracion: number; accesible: "si" | "en_parte" | "no" | null;
+  ruido: 1 | 2 | 3 | null; comentario: string | null;
+};
+
+export async function valorarTrayecto(e: Encuesta): Promise<void> {
+  await asegurarSesion();
+  await rpc("valorar_trayecto", {
+    perfil: e.perfil, o_lat: e.origen[1], o_lon: e.origen[0], d_lat: e.destino[1], d_lon: e.destino[0],
+    destino_clave: e.destino_clave, largo_m: e.largo_m, llego: e.llego, valoracion: e.valoracion,
+    accesible: e.accesible, ruido: e.ruido, comentario: e.comentario,
+  });
+}
+
+// ---- Direcciones: Nominatim (OpenStreetMap), acotado a la zona de Rovalia. Máximo 1 consulta por segundo. ----
+
+let ultimaBusqueda = 0;
+export async function buscarDireccion(texto: string, signal?: AbortSignal): Promise<Direccion[]> {
+  const espera = ultimaBusqueda + 1000 - Date.now();
+  if (espera > 0) await new Promise(r => setTimeout(r, espera));
+  if (signal?.aborted) throw new ErrorRovalia("cancelada");
+  ultimaBusqueda = Date.now();
+  const { oeste, norte, este, sur } = ZONA_ROVALIA;
+  const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
+    q: texto, format: "jsonv2", limit: "6", countrycodes: "cl", bounded: "1", "accept-language": "es",
+    viewbox: [oeste, norte, este, sur].join(","),
+  });
+  let res: Response;
+  try {
+    res = await fetch(url, { signal, headers: { Accept: "application/json" } });
+  } catch {
+    throw new ErrorRovalia(signal?.aborted ? "cancelada" : "sin_conexion");
+  }
+  if (!res.ok) throw new ErrorRovalia("sin_conexion");
+  return leerNominatim(await res.json());
 }
