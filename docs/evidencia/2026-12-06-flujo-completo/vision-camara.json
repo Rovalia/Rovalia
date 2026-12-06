@@ -1,0 +1,378 @@
+{
+ "carga_modelo_ms": 338,
+ "aviso": null,
+ "cuadros": [
+  {
+   "i": 0,
+   "ms": 110,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": "Persona a la izquierda, cerca.",
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 1,
+   "ms": 72,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 2,
+   "ms": 69,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 3,
+   "ms": 65,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 4,
+   "ms": 67,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 5,
+   "ms": 66,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 6,
+   "ms": 68,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 7,
+   "ms": 65,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 8,
+   "ms": 69,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 9,
+   "ms": 64,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 10,
+   "ms": 69,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  },
+  {
+   "i": 11,
+   "ms": 68,
+   "ancho": 320,
+   "alto": 240,
+   "detecciones": [
+    {
+     "clase": "persona",
+     "conf": 0.81,
+     "caja": [
+      0.07,
+      0.27,
+      0.25,
+      1
+     ]
+    },
+    {
+     "clase": "persona",
+     "conf": 0.63,
+     "caja": [
+      0.28,
+      0.28,
+      0.42,
+      1
+     ]
+    }
+   ],
+   "frase": null,
+   "urgente": false,
+   "pitido": null
+  }
+ ]
+}
