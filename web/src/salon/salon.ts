@@ -2,7 +2,9 @@
 // y la cámara siempre encendida para avisar obstáculos.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-demo-salon-design.md. No toca la guía: solo importa sus módulos.
 // Parámetros: ?desde=R1 (o un puesto) · ?perfil=normal|neuro|silla|mayor|ciego · ?paso=0.65 (m) · ?brujula=no ·
-// ?audio=parlante (tras escuchar, pide a Safari volver la sesión de audio a reproducción: parlante, no auricular)
+// ?audio=parlante (tras escuchar, pide a Safari volver la sesión de audio a reproducción: parlante, no auricular) ·
+// ?pitido=no (sin el pitido de proximidad: Web Audio) · ?camara=no (sin cámara). Los dos últimos, para aislar qué
+// corta la voz en el iPhone (sexta prueba: "se sigue cortando el audio").
 import { crearTono, elegirVoz } from "../guia/audio";
 import { abrirCamara, capturar, cerrarCamara } from "../guia/camara";
 import { DetectorLocal } from "../guia/detectorLocal";
@@ -23,6 +25,8 @@ const PERFIL = parametros.get("perfil") ?? "normal";
 const LARGO_PASO = Number(parametros.get("paso")) || 0.65;
 const CON_BRUJULA = parametros.get("brujula") !== "no";
 const AUDIO_PARLANTE = parametros.get("audio") === "parlante";
+const CON_PITIDO = parametros.get("pitido") !== "no";
+const CON_CAMARA = parametros.get("camara") !== "no";
 const DESDE = (parametros.get("desde") ?? "R1").toUpperCase();
 /** El rumbo promedia las lecturas de este último lapso. */
 const VENTANA_RUMBO_MS = 500;
@@ -103,7 +107,10 @@ const decir = (texto: string, opciones?: OpcionesRuta) => hablante.ruta(texto, o
 const decirUrgente = (texto: string) => hablante.urgente(texto);
 
 // Pitido de proximidad de la cámara y tono corto de "te escucho".
-const tono = crearTono();
+type ControlTono = Pick<ReturnType<typeof crearTono>, "preparar" | "actualizar" | "avisoEscucha" | "detener">;
+const tono: ControlTono = CON_PITIDO
+  ? crearTono()
+  : { preparar() {}, actualizar() {}, avisoEscucha() {}, detener() {} }; // ?pitido=no: ni Web Audio
 
 // Rumbo: hacia dónde apunta la cámara (alpha, beta, gamma), no la brújula. 0 = hacia el fondo: la referencia se toma
 // al terminar la bienvenida (no mientras el presentador responde los permisos de iOS), o con una pulsación larga.
@@ -549,7 +556,8 @@ function empezar() {
   tono.preparar(); // audio habilitado dentro del toque
   sesionPara("playback");
   speechSynthesis.speak(new SpeechSynthesisUtterance(""));
-  void encenderCamara(); // también dentro del toque; no se espera: la ruta no depende de la cámara
+  if (CON_CAMARA) void encenderCamara(); // también dentro del toque; no se espera: la ruta no depende de la cámara
+  registrar(`prueba: pitido ${CON_PITIDO ? "sí" : "no"} · cámara ${CON_CAMARA ? "sí" : "no"} · audio ${AUDIO_PARLANTE ? "parlante" : "normal"}`);
   void pedirZonas().then((z) => (zonas ??= z));
   void vigilarZonas();
   golpes.vigilar(() => void hablar());
