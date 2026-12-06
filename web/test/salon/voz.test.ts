@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   crearVoz,
+  duracionEstimada,
   duracionMaxima,
   REVISAR_DESDE_MS,
   REVISAR_MS,
@@ -156,6 +157,22 @@ test("una frase que sonó sin avisar el comienzo ni el fin (iOS) no se repite", 
   perder(); // terminó, sin avisar
   pasar(REVISAR_MS);
   expect(dichos).toEqual(["En el cruce, el camino sigue a tu izquierda.", "Vas bien; faltan 10 metros."]);
+});
+
+test("una síntesis que nunca avisa el fin (iPhone): tras la primera, cada frase dura lo que tarda en decirse", () => {
+  const { voz, dichos, pasar, tras } = montar({ sinAvisos: true });
+  voz.ruta("Vamos al puesto A 10, a 26 metros.");
+  pasar(duracionMaxima("Vamos al puesto A 10, a 26 metros.") + TRAS_CANCELAR_MS); // la primera: hasta el máximo
+  tras();
+  expect(dichos.at(-1)).toBe("Vamos al puesto A 10, a 26 metros.");
+  voz.ruta("Banca en el camino.");
+  voz.ruta("En el cruce, el camino sigue a tu izquierda.");
+  tras();
+  pasar(duracionEstimada("Banca en el camino.") + TRAS_CANCELAR_MS);
+  tras();
+  expect(dichos.at(-1)).toBe("En el cruce, el camino sigue a tu izquierda.");
+  expect(duracionEstimada("Banca en el camino.")).toBeLessThan(2500);
+  expect(voz.diagnostico()).toMatchObject({ terminadas: 0, vencidas: 1, estimadas: 1 });
 });
 
 test("si la síntesis sigue diciendo que habla y nunca avisa el fin, al vencer el tiempo sigue con la siguiente", () => {

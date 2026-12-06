@@ -35,6 +35,12 @@ export type Reloj = { programar: (fn: () => void, ms: number) => () => void; aho
 
 /** Si no llega el fin de una frase, se da por dicha pasado esto (holgado: una frase real no tarda tanto). */
 export const duracionMaxima = (texto: string) => 2000 + texto.length * 110;
+/**
+ * Lo que tarda en decirse una frase (rate 1,05, español): ~70 ms por letra y una pausa en cada signo. Se usa cuando la
+ * síntesis no avisa nunca el fin y sigue diciendo que habla (iPhone de la tercera prueba: 7 frases, 0 fines): esperar
+ * `duracionMaxima` retrasaba cada frase segundos y descartaba los «Vas bien».
+ */
+export const duracionEstimada = (texto: string) => 400 + texto.length * 70 + (texto.match(/[.,;:…]/g)?.length ?? 0) * 250;
 /** Cada esto se mira si la síntesis ya calló (iOS a veces no avisa el fin, pero deja de decir que habla)... */
 export const REVISAR_MS = 250;
 /** ...desde esto después de pedirle la frase (antes puede no haber empezado todavía). */
@@ -71,7 +77,7 @@ export function crearVoz<U>(
   let actual: { frase: Frase; u: U; soltar: () => void } | null = null;
   /** Se canceló la síntesis: la próxima frase espera `TRAS_CANCELAR_MS`. */
   let recienCancelada = false;
-  const diag = { empezadas: 0, terminadas: 0, vencidas: 0 };
+  const diag = { empezadas: 0, terminadas: 0, vencidas: 0, estimadas: 0 };
 
   function cancelar() {
     registrar(`cancel (${estadoSintesis()})`);
@@ -176,6 +182,16 @@ export function crearVoz<U>(
       }
     };
     relojes.push(programar(vencer, duracionMaxima(frase.texto) + TRAS_CANCELAR_MS));
+    // Esta síntesis nunca avisó un fin (y ya venció alguna): la frase se da por dicha en lo que tarda decirla.
+    if (diag.terminadas === 0 && diag.vencidas > 0)
+      relojes.push(
+        programar(() => {
+          if (listo) return;
+          registrar("■ estimada");
+          diag.estimadas += 1;
+          cerrar(true);
+        }, duracionEstimada(frase.texto) + TRAS_CANCELAR_MS),
+      );
     // Nada nuestro suena: si la síntesis dice estar ocupada es una frase vieja o un estado trabado del iPhone.
     if (sintesis.speaking || sintesis.pending) cancelar();
     if (recienCancelada) {

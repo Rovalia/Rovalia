@@ -123,6 +123,7 @@ De mayor a menor: **1. la voz de la persona**, **2. los obstáculos** (bloquean 
 - **Posición para un pedido nuevo:** sale del último código ya pasado (el error queda detrás de la persona, nunca adelante), del destino si llegó, o de donde quedó si un bloqueo cortó la ruta (antes volvía al escenario).
 - **Bloqueo detrás de la persona:** si ya pasó el punto donde la ruta nueva se separa de la vieja, se pide también desde el próximo código por delante; si desde ahí el camino sigue igual, no se dice nada. Límite que queda: si lo de adelante sí cambió, la ruta nueva la lleva de vuelta al punto donde se separan (con balizas tan espaciadas no hay un punto mejor desde donde pedir).
 - **Voz:** una frase solo se pide otra vez si la síntesis nunca dijo estar hablando (iOS a veces no avisa ni el comienzo ni el fin de una frase que sí sonó).
+- **Cuarta prueba en el iPhone (bitácora):** la síntesis empieza cada frase (`onstart`) pero **nunca** avisa el fin, ni siquiera de la bienvenida, y sigue diciendo que habla (7 sonaron / 0 fin). Cada frase esperaba el tiempo máximo (2 s + 110 ms por letra), los giros salían segundos tarde y los «Vas bien» se descartaban por voz ocupada. Ahora, si la síntesis nunca avisó un fin y ya venció una frase, cada frase se da por dicha en lo que tarda decirla (400 ms + 70 ms por letra + 250 ms por signo).
 - **Obstáculo guardado:** conserva si era cercano (o se vuelve cercano si ahora pita rápido) al decirse después de lo que pidió la persona.
 
 ## 6. Frases (describen, no ordenan)

@@ -208,7 +208,7 @@ function mostrarEstado() {
   const avance = recorrido ? `${recorrido.recorrido.toFixed(1)} / ${recorrido.largo.toFixed(1)} m` : "sin ruta";
   const rumbo = r === null ? "sin rumbo" : `rumbo ${Math.round(r)}°`;
   const v = hablante.diagnostico();
-  const vozDiag = `voz ${v.empezadas} sonaron / ${v.terminadas} fin / ${v.vencidas} sin fin / cola ${v.cola}`;
+  const vozDiag = `voz ${v.empezadas} sonaron / ${v.terminadas} fin / ${v.vencidas} sin fin / ${v.estimadas} estimadas / cola ${v.cola}`;
   const sensor = ultimaLectura === null ? "sin sensor" : `sensor ${((performance.now() - ultimaLectura) / 1000).toFixed(1)} s`;
   estado.textContent =
     `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance} · ${rumbo} · ${sensor} · ` +
