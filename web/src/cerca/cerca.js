@@ -8,7 +8,7 @@ import "./cerca.css";
 import { assistance } from "./asistencia.js";
 import { drawPlacesPreview, drawRoutePreview } from "./route-preview.js";
 import * as rovalia from "./backend";
-import { guardarTrayecto, rutaConRecorrido, trayectoDesdeRuta } from "../trayecto/almacen";
+import { guardarTrayecto, guardarUltimoPerfil, rutaConRecorrido, trayectoDesdeRuta } from "../trayecto/almacen";
 import {
   cajaParaCapas, describirEstadoMetro, describirProtocolo, describirResumen, ErrorRovalia, mensajeDeError, textoEtiqueta
 } from "./textos";
@@ -965,6 +965,7 @@ function bindBackendRoutes() {
         origen: backendRoute.origin, origenNombre: backendRoute.originName,
         destino: backendRoute.destination, destinoNombre: backendRoute.destinationName
       });
+      guardarUltimoPerfil(backendRoute.perfil);
       await guardarTrayecto(trayecto);
       location.href = "guia.html?trayecto=" + encodeURIComponent(trayecto.id);
     } catch {
