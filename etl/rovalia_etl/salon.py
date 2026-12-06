@@ -1,0 +1,212 @@
+"""Seed del salón de la demo: el auditorio de la hackathon como recinto interior.
+
+python -m rovalia_etl.salon [--puesto-ancho M] [--puesto-fondo M] [--pasillo-v M] [--pasillo-h M]
+                            [--escenario M] [--salida ARCHIVO]
+
+Escribe un SQL que borra y vuelve a crear el recinto `auditorio-demo` (nodos, tramos, puestos,
+zonas). Por defecto lo deja en supabase/seeds/salon_auditorio.sql.
+
+Plano (spec de la demo): el escenario es una franja a la izquierda; a su derecha hay 6 filas de
+11 puestos. En cada fila, los 3 primeros y los 3 últimos van pegados; los 5 del medio están
+separados por pasillos. Los puestos se numeran en zigzag: fila 1 A1–A8 (los 3 primeros son la
+mesa de staff), fila 2 A9–A19 de derecha a izquierda, fila 3 A20–A30, y así hasta A63.
+
+Coordenadas en metros, origen en la esquina de arriba del escenario: x hacia el fondo, y hacia
+abajo. Los cruces de pasillos son los nodos del grafo (8 pasillos verticales × 7 horizontales).
+Con las medidas reales del salón, vuelve a correrlo con los argumentos.
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+
+RECINTO = "auditorio-demo"
+NOMBRE = "Auditorio de la hackathon"
+FILAS, COLUMNAS = 6, 11
+# Columnas seguidas de un pasillo vertical (los grupos de 3 de cada punta van pegados).
+PASILLO_DESPUES_DE = {2, 3, 4, 5, 6, 7}
+
+# Balizas (QR) en cruces de pasillos: (pasillo vertical, pasillo horizontal).
+# Pasillos verticales: 0 = junto al escenario, 1..6 entre columnas, 7 = pared del fondo.
+# Pasillos horizontales: 0 = arriba de la fila 1, k = entre la fila k y la k+1, 6 = abajo de la fila 6.
+# R2–R5 son los cuatro puntos verdes del boceto; el resto marca los desvíos.
+BALIZAS = {
+    "R1": (0, 3), "R2": (1, 3), "R3": (2, 2), "R4": (4, 3), "R5": (6, 3), "R6": (7, 3),
+    "R7": (5, 0), "R8": (7, 0), "R9": (6, 5), "R10": (3, 5), "R11": (5, 1),
+    "R12": (0, 1), "R13": (0, 5),
+}
+
+
+@dataclass(frozen=True)
+class Medidas:
+    puesto_ancho: float = 1.8   # a lo largo del salón (eje x)
+    puesto_fondo: float = 0.9   # eje y
+    pasillo_v: float = 1.2      # pasillos entre columnas y en las puntas
+    pasillo_h: float = 1.2      # pasillos entre filas, arriba y abajo
+    escenario: float = 1.6      # franja del escenario
+
+
+def etiqueta(fila: int, col: int) -> str | None:
+    """Código del puesto en (fila, columna), 0-indexado; None para la mesa de staff."""
+    if fila == 0:
+        return None if col < 3 else f"A{col - 2}"
+    base = [None, 9, 20, 31, 42, 53][fila]
+    return f"A{base + (COLUMNAS - 1 - col) if fila % 2 else base + col}"
+
+
+def geometria(m: Medidas):
+    """x de cada columna, x de cada pasillo vertical, y de cada fila e y de cada pasillo horizontal."""
+    col_x, pas_x = [], [m.escenario + m.pasillo_v / 2]
+    x = m.escenario + m.pasillo_v
+    for c in range(COLUMNAS):
+        col_x.append(x)
+        x += m.puesto_ancho
+        if c in PASILLO_DESPUES_DE:
+            pas_x.append(x + m.pasillo_v / 2)
+            x += m.pasillo_v
+    pas_x.append(x + m.pasillo_v / 2)
+    largo = x + m.pasillo_v
+
+    fila_y, pas_y = [], [m.pasillo_h / 2]
+    y = m.pasillo_h
+    for _ in range(FILAS):
+        fila_y.append(y)
+        y += m.puesto_fondo
+        pas_y.append(y + m.pasillo_h / 2)
+        y += m.pasillo_h
+    return col_x, pas_x, fila_y, pas_y, largo, y
+
+
+def construir(m: Medidas) -> dict:
+    col_x, pas_x, fila_y, pas_y, largo, ancho = geometria(m)
+    nid = lambda i, j: 1 + i * len(pas_y) + j  # noqa: E731
+    por_celda = {v: k for k, v in BALIZAS.items()}
+    nodos = [dict(id=nid(i, j), x=x, y=y, baliza=por_celda.get((i, j)))
+             for i, x in enumerate(pas_x) for j, y in enumerate(pas_y)]
+    pos = {n["id"]: (n["x"], n["y"]) for n in nodos}
+
+    tramos = []
+    for j in range(len(pas_y)):
+        for i in range(len(pas_x) - 1):
+            tramos.append((nid(i, j), nid(i + 1, j)))
+    for i in range(len(pas_x)):
+        for j in range(len(pas_y) - 1):
+            tramos.append((nid(i, j), nid(i, j + 1)))
+    tramos = [dict(id=k + 1, source=s, target=t,
+                   largo_m=abs(pos[s][0] - pos[t][0]) + abs(pos[s][1] - pos[t][1]))
+              for k, (s, t) in enumerate(tramos)]
+
+    def rect(f0, f1, c0, c1):
+        return (col_x[c0], fila_y[f0], col_x[c1] + m.puesto_ancho, fila_y[f1] + m.puesto_fondo)
+
+    puestos = []
+    for f in range(FILAS):
+        for c in range(COLUMNAS):
+            cod = etiqueta(f, c)
+            if cod is None:
+                continue
+            x0, y0, x1, y1 = rect(f, f, c, c)
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            # Se llega por el cruce más cercano; en empate, el del pasillo de arriba y el más cercano al escenario.
+            acceso = min(nodos, key=lambda n: (round(abs(n["x"] - cx) + abs(n["y"] - cy), 6), n["y"], n["x"]))
+            puestos.append(dict(codigo=cod, rect=(x0, y0, x1, y1), nodo_acceso=acceso["id"]))
+
+    zonas = [
+        dict(codigo="congestion-a2", tipo="congestion", nombre="Zona de congestión (A2, A3, A14, A15)",
+             rect=rect(0, 1, 4, 5), severidad=0.7, dinamica=True,
+             mensaje="Más adelante hay mucha gente. La ruta te lleva por un pasillo más tranquilo."),
+        dict(codigo="peluqueria", tipo="lugar_con_protocolo",
+             nombre="Peluquería con protocolo de neurodivergencia (A4, A5, A12, A13)",
+             rect=rect(0, 1, 6, 7), severidad=0, dinamica=False,
+             mensaje="Cerca tienes la peluquería con protocolo para personas neurodivergentes."),
+        dict(codigo="accidente-a10", tipo="accidente", nombre="Accidente (A10, A11, A28, A29)",
+             rect=rect(1, 2, 8, 9), severidad=1, dinamica=True,
+             mensaje="Hay un accidente en el pasillo. La ruta lo rodea."),
+        dict(codigo="congestion-a31", tipo="congestion", nombre="Zona de congestión (A31, A32, A51, A52)",
+             rect=rect(3, 4, 9, 10), severidad=0.6, dinamica=True,
+             mensaje="Junto a A31 y A32 se juntó gente. Ve con calma o espera un momento."),
+        dict(codigo="silenciosa-a46", tipo="zona_silenciosa", nombre="Zona silenciosa (A46, A47, A58, A59)",
+             rect=rect(4, 5, 4, 5), severidad=0, dinamica=False,
+             mensaje="Cerca tienes una zona silenciosa si necesitas una pausa."),
+        dict(codigo="sin-protocolo-a49", tipo="ruido", nombre="Local sin protocolo (A49, A50, A55, A56)",
+             rect=rect(4, 5, 7, 8), severidad=0.6, dinamica=False,
+             mensaje="El local de A49 y A50 no tiene protocolo: puede haber ruido."),
+        dict(codigo="silenciosa-escenario", tipo="zona_silenciosa", nombre="Zona silenciosa del escenario",
+             rect=(0, fila_y[4], m.escenario, ancho), severidad=0, dinamica=False,
+             mensaje="Junto al escenario, abajo, hay una zona silenciosa."),
+    ]
+    # El margen alcanza el centro de los pasillos que rodean una zona dibujada sobre los puestos.
+    margen = round(max(m.pasillo_v, m.pasillo_h) / 2 + 0.1, 2)
+    return dict(largo=largo, ancho=ancho, margen=margen, medidas=m,
+                nodos=nodos, pos=pos, tramos=tramos, puestos=puestos, zonas=zonas)
+
+
+def _q(v) -> str:
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(round(v, 3)) if isinstance(v, float) else str(v)
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def _poly(r) -> str:
+    x0, y0, x1, y1 = (round(v, 3) for v in r)
+    return f"'POLYGON(({x0} {y0},{x1} {y0},{x1} {y1},{x0} {y1},{x0} {y0}))'"
+
+
+def sql(s: dict) -> str:
+    m = s["medidas"]
+    attrs = ('{"medidas": {' + ", ".join(f'"{k}": {v}' for k, v in m.__dict__.items())
+             + '}, "escala": "provisoria hasta medir el salón"}')
+    out = [
+        f"-- Generado por: python -m rovalia_etl.salon (medidas: {m}). No editar a mano.",
+        "begin;",
+        f"delete from public.recintos where id = {_q(RECINTO)};",
+        "insert into public.recintos (id, nombre, largo_m, ancho_m, margen_zona_m, atributos) values "
+        f"({_q(RECINTO)}, {_q(NOMBRE)}, {_q(round(s['largo'], 2))}, {_q(round(s['ancho'], 2))}, "
+        f"{_q(s['margen'])}, '{attrs}');",
+        "insert into public.recinto_nodos (id, recinto_id, geom, baliza) values",
+        ",\n".join(f"  ({n['id']}, {_q(RECINTO)}, 'POINT({round(n['x'], 3)} {round(n['y'], 3)})', {_q(n['baliza'])})"
+                   for n in s["nodos"]) + ";",
+        "insert into public.recinto_tramos (id, recinto_id, source, target, geom, largo_m) values",
+    ]
+    lineas = []
+    for t in s["tramos"]:
+        (x0, y0), (x1, y1) = s["pos"][t["source"]], s["pos"][t["target"]]
+        lineas.append(f"  ({t['id']}, {_q(RECINTO)}, {t['source']}, {t['target']}, "
+                      f"'LINESTRING({round(x0, 3)} {round(y0, 3)},{round(x1, 3)} {round(y1, 3)})', {_q(t['largo_m'])})")
+    out.append(",\n".join(lineas) + ";")
+    out.append("insert into public.recinto_puestos (recinto_id, codigo, geom, nodo_acceso) values")
+    out.append(",\n".join(f"  ({_q(RECINTO)}, {_q(p['codigo'])}, {_poly(p['rect'])}, {p['nodo_acceso']})"
+                          for p in s["puestos"]) + ";")
+    out.append("insert into public.recinto_zonas (recinto_id, codigo, tipo, nombre, geom, severidad, dinamica, activa, mensaje) values")
+    out.append(",\n".join(f"  ({_q(RECINTO)}, {_q(z['codigo'])}, {_q(z['tipo'])}, {_q(z['nombre'])}, {_poly(z['rect'])}, "
+                          f"{_q(float(z['severidad']))}, {_q(z['dinamica'])}, true, {_q(z['mensaje'])})"
+                          for z in s["zonas"]) + ";")
+    out.append("commit;")
+    return "\n".join(out) + "\n"
+
+
+def main(argv=None) -> None:
+    d = Medidas()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--puesto-ancho", type=float, default=d.puesto_ancho)
+    ap.add_argument("--puesto-fondo", type=float, default=d.puesto_fondo)
+    ap.add_argument("--pasillo-v", type=float, default=d.pasillo_v)
+    ap.add_argument("--pasillo-h", type=float, default=d.pasillo_h)
+    ap.add_argument("--escenario", type=float, default=d.escenario)
+    ap.add_argument("--salida", type=Path,
+                    default=Path(__file__).parents[2] / "supabase" / "seeds" / "salon_auditorio.sql")
+    a = ap.parse_args(argv)
+    s = construir(Medidas(a.puesto_ancho, a.puesto_fondo, a.pasillo_v, a.pasillo_h, a.escenario))
+    a.salida.parent.mkdir(parents=True, exist_ok=True)
+    a.salida.write_text(sql(s), encoding="utf-8")
+    print(f"{a.salida}: {len(s['nodos'])} nodos, {len(s['tramos'])} tramos, {len(s['puestos'])} puestos, "
+          f"{len(s['zonas'])} zonas; salón de {s['largo']:.1f} × {s['ancho']:.1f} m, margen de zona {s['margen']} m")
+
+
+if __name__ == "__main__":
+    main()
