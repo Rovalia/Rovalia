@@ -159,6 +159,7 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 ## 7. Cambios en lo existente
 
 - **`navegacion.ts`:** `restanteM()` (largo − avance; 0 después de llegar) y la opción `sinInicio`.
+- **`navegacion.ts`, origen fuera de la red** (hallado al probar en el navegador): la ruta del backend empieza en el nodo de la red más cercano, a veces a 30–45 m de la persona, y la guía decía al tiro "Te alejaste de la ruta.". Una sola función arma la línea que se sigue (`puntosDelTrayecto`): `unirTramos(tramos, origen)` y, si tiene al menos un punto y el origen queda a más de 1 m del primero, el origen va al comienzo. La usan `crearNavegacion` y `largoDelTrayecto`, así el resumen, el inicio, "Te llevo a … N metros" y `restanteM` dicen el mismo largo. Una ruta sin puntos sigue sin recorrido.
 - **`reparto.ts`:** `escuchando(si: boolean)`: mientras escucha, `libre()` es falso y las frases no urgentes de la cámara se descartan. Sin trayecto (sin reparto), `guia.ts` hace lo mismo con las frases de la cámara.
 - **`audio.ts`:** `vozConMemoria(voz)` recuerda la última frase dicha ("repite").
 - **`almacen.ts`:** `guardarUltimoPerfil` / `leerUltimoPerfil` (clave `rovalia.ultimo-perfil`).

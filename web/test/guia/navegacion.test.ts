@@ -2,7 +2,7 @@
 // Inicio (ticket 01), giros y llegada (ticket 02), "te alejaste" (ticket 03) y la señal del GPS (ticket 04).
 import { expect, test } from "vitest";
 import type { Coordenada } from "../../src/cerca/textos";
-import { crearNavegacion, ladoRelativo, redondearMetros, textoResumen, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
+import { crearNavegacion, ladoRelativo, largoDelTrayecto, redondearMetros, textoResumen, todasLasFrasesNav, type Lectura } from "../../src/guia/navegacion";
 import { desplazar } from "../../src/guia/trayecto";
 import type { TrayectoGuardado } from "../../src/trayecto/almacen";
 
@@ -369,4 +369,23 @@ test("sinInicio: no dice la frase de inicio, pero sí los giros", () => {
   expect(caminar(nav, [lectura(p(0, 0)), lectura(p(0, 75))])).toEqual([
     { t: 2000, frase: "En 30 metros, la ruta dobla a la derecha." },
   ]);
+});
+
+// Prueba en el navegador: la ruta del backend empieza en el nodo de la red más cercano, a veces a 30–45 m de la
+// persona. La línea que se sigue empieza en el origen: no dice "te alejaste" al empezar.
+test("si el origen queda fuera de la red, la línea empieza en el origen: sin 'te alejaste' y con el tramo extra", () => {
+  const fuera: TrayectoGuardado = { ...L, origen: p(-40, 0) };
+  expect(largoDelTrayecto(fuera)).toBeCloseTo(227, 0);
+  expect(textoResumen(fuera)).toBe("Hacia Biblioteca · 230 m");
+  const nav = crearNavegacion(fuera);
+  expect(nav.restanteM()).toBeCloseTo(227, 0);
+  const frases = caminar(nav, [...rango(-40, 0).map((x) => lectura(p(x, 0))), lectura(p(0, 5))]).map((x) => x.frase);
+  expect(frases[0]).toBe("Ruta de 230 metros hasta Biblioteca.");
+  expect(frases.some((f) => f?.startsWith("Te alejaste"))).toBe(false);
+});
+
+test("una ruta sin tramos no gana un tramo por el origen: sigue sin recorrido", () => {
+  const vacia: TrayectoGuardado = { ...L, origen: p(-40, 0), tramos: [] };
+  expect(largoDelTrayecto(vacia)).toBe(0);
+  expect(crearNavegacion(vacia).decidir(lectura(p(-40, 0)), 0).frase).toBe("Llegaste a Biblioteca.");
 });

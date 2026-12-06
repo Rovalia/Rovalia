@@ -66,8 +66,22 @@ export function ladoRelativo(rumboPersona: number, rumboHacia: number): string {
 export const fraseInicio = (largoM: number, destino: string, nueva = false) =>
   nueva ? `Ruta nueva de ${redondearMetros(largoM)} metros.` : `Ruta de ${redondearMetros(largoM)} metros hasta ${destino}.`;
 
+/** El origen más lejos que esto del primer punto de la ruta se agrega al comienzo de la línea. */
+const ORIGEN_APARTE_M = 1;
+
+/**
+ * Los puntos de la línea que se sigue. La ruta del backend empieza en el nodo de la red más cercano, a veces a 30–45 m
+ * de la persona: la línea empieza en el origen, para no decir "te alejaste" al empezar. Sin puntos queda vacía (no hay
+ * recorrido, ya se está ahí).
+ */
+export function puntosDelTrayecto(t: TrayectoGuardado): Coordenada[] {
+  const puntos = unirTramos(t.tramos, t.origen);
+  if (puntos.length && distanciaM(t.origen, puntos[0]) > ORIGEN_APARTE_M) puntos.unshift(t.origen);
+  return puntos;
+}
+
 /** El largo de la línea que se sigue (no el `largoM` de la RPC, que puede no coincidir): lo usan el resumen y el inicio. */
-export const largoDelTrayecto = (t: TrayectoGuardado): number => crearLinea(unirTramos(t.tramos, t.origen)).largoM;
+export const largoDelTrayecto = (t: TrayectoGuardado): number => crearLinea(puntosDelTrayecto(t)).largoM;
 
 /** El resumen en pantalla: "Hacia Biblioteca · 850 m", con el mismo número que dice la frase de inicio. */
 export const textoResumen = (t: TrayectoGuardado) => `Hacia ${t.destinoNombre} · ${redondearMetros(largoDelTrayecto(t))} m`;
@@ -112,7 +126,7 @@ type Pendiente =
  * voz ya se anunció con "Te llevo a …").
  */
 export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean; sinInicio?: boolean } = {}) {
-  const linea = crearLinea(unirTramos(t.tramos, t.origen));
+  const linea = crearLinea(puntosDelTrayecto(t));
   const fin = linea.puntos[linea.puntos.length - 1] ?? t.destino;
   /** Origen y destino caen en el mismo punto de la red: no hay recorrido, ya se está ahí. */
   const sinRecorrido = linea.puntos.length < 2;
