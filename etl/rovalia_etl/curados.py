@@ -1,6 +1,7 @@
 """Lugares curados (etl/data/lugares_curados.json): protocolo, accesibilidad, fuente y estado de verificación.
 
 Entrada de lugar: {"clave", "nombre", "lat"?, "lon"?, "tipo"?, "protocolo"?, "accesibilidad"?,
+                   "contacto"? ({"telefono"?, "direccion"?}), "pendiente"? (lo que falta confirmar),
                    "fuente_url", "estado", "verificado_en"}
   - clave existente (p. ej. "osm:way/207738085") → se fusiona en ese lugar.
   - clave "curado:<slug>" con lat/lon → lugar nuevo (fuente "curado", tipo por defecto "safepoint").
@@ -24,6 +25,7 @@ from shapely.geometry import Point
 log = logging.getLogger(__name__)
 
 ESTADOS = {"fuente_publica", "verificado"}
+CONTACTO = {"telefono", "direccion"}
 _FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -56,6 +58,12 @@ def validar_curados(curados: list[dict]) -> None:
             raise ValueError(f"{n}: falta clave o nombre")
         if e["clave"].startswith("curado:") and (e.get("lat") is None or e.get("lon") is None):
             raise ValueError(f"{n}: lugar curado nuevo sin lat/lon")
+        c = e.get("contacto")
+        if c is not None and (not isinstance(c, dict) or not c or set(c) - CONTACTO
+                              or not all(isinstance(v, str) and v for v in c.values())):
+            raise ValueError(f"{n}: contacto debe tener solo {sorted(CONTACTO)} con texto")
+        if "pendiente" in e and not (isinstance(e["pendiente"], str) and e["pendiente"].strip()):
+            raise ValueError(f"{n}: pendiente vacío")
 
 
 def _con_protocolo(protocolo: dict | None) -> bool:
@@ -67,8 +75,9 @@ def _fusionar(atributos: dict, e: dict) -> dict:
     a = dict(atributos) if isinstance(atributos, dict) else {}
     if "protocolo" in e:
         a["protocolo"] = e["protocolo"]
-    if "accesibilidad" in e:
-        a["accesibilidad"] = e["accesibilidad"]
+    for campo in ("accesibilidad", "contacto", "pendiente"):
+        if campo in e:
+            a[campo] = e[campo]
     a.update(fuente_url=e["fuente_url"], estado=e["estado"], verificado_en=e.get("verificado_en"))
     return a
 

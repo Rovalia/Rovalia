@@ -42,6 +42,25 @@ def test_curado_fusiona_existente():
     assert len(g) == len(base())
 
 
+def test_curado_con_contacto_y_pendiente():
+    g = aplicar_curados(base(), [{"clave": "osm:node/14", "nombre": "Café",
+                                  "contacto": {"telefono": "226543162", "direccion": "Manuel Montt 101"},
+                                  "pendiente": "Ruido por confirmar.", "fuente_url": FUENTE,
+                                  "estado": "fuente_publica", "verificado_en": None}])
+    a = por_clave(g)["osm:node/14"]["atributos"]
+    assert a["contacto"] == {"telefono": "226543162", "direccion": "Manuel Montt 101"}
+    assert a["pendiente"] == "Ruido por confirmar."
+    assert "protocolo" not in a
+
+
+@pytest.mark.parametrize("cambio", [{"contacto": "226543162"}, {"pendiente": ""}, {"contacto": {"fax": "1"}}])
+def test_contacto_o_pendiente_invalido(cambio):
+    e = {"clave": "osm:node/14", "nombre": "Café", "fuente_url": FUENTE, "estado": "fuente_publica",
+         "verificado_en": None, **cambio}
+    with pytest.raises(ValueError):
+        validar_curados([e])
+
+
 def test_curado_sin_protocolo_no_es_safepoint():
     g = aplicar_curados(base(), [{"clave": "osm:node/14", "nombre": "Café", "protocolo": {"sala_calma": False},
                                   "fuente_url": FUENTE, "estado": "fuente_publica", "verificado_en": None}])

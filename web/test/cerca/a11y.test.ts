@@ -1,0 +1,28 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import axe from "axe-core";
+import { expect, test } from "vitest";
+
+const html = readFileSync(resolve(import.meta.dirname, "../../index.html"), "utf8");
+
+test("Cerca, con todas las secciones a la vista, no tiene violaciones de axe", async () => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  document.documentElement.lang = doc.documentElement.lang;
+  document.title = doc.title;
+  document.body.innerHTML = doc.body.innerHTML;
+  for (const oculto of document.body.querySelectorAll("[hidden]")) oculto.removeAttribute("hidden");
+  // Lo que el JS llena al cargar: un título para la ficha del lugar y opciones en los select vacíos.
+  document.getElementById("place-title")!.textContent = "Biblioteca";
+  document.getElementById("guardian-person")!.textContent = "Permiso activo para Sam";
+  for (const select of document.querySelectorAll("select")) {
+    if (!select.options.length) select.append(new Option("Opción", "x"));
+  }
+  const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
+  expect(r.violations.map(v => `${v.id}: ${v.help} (${v.nodes.map(n => n.target.join(" ")).join(", ")})`)).toEqual([]);
+});
+
+test("Trayectos no pide la clave de Supabase ni ofrece el perfil 'ciego'", () => {
+  expect(html).not.toContain("backend-key");
+  expect(html).not.toContain('value="ciego"');
+});
