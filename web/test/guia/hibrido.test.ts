@@ -113,6 +113,28 @@ test("si el modelo local no carga, no se reintenta en cada cuadro sino a los 10 
   expect(crear).toHaveBeenCalledTimes(2);
 });
 
+const AVISO_COCO = "En modo sin conexión solo reconozco bancas y obstáculos.";
+const localCoco: Detector = { detectar: async () => DE_LOCAL, aviso: AVISO_COCO };
+
+test("respaldo limitado (COCO): el aviso se dice al pasar a local, no al precargar", async () => {
+  const h = new DetectorHibrido(remoto, async () => localCoco, (f) => avisos.push(f));
+  await h.precargar();
+  expect(avisos).toEqual([]);
+  remoto.sano = false;
+  await h.detectar(cuadro);
+  await h.detectar(cuadro);
+  expect(avisos).toEqual([`Modo sin conexión. ${AVISO_COCO}`]);
+});
+
+test("respaldo limitado sin servidor: el aviso se dice una vez, al primer cuadro", async () => {
+  const h = new DetectorHibrido(null, async () => localCoco, (f) => avisos.push(f));
+  await h.precargar();
+  expect(avisos).toEqual([]);
+  await h.detectar(cuadro);
+  await h.detectar(cuadro);
+  expect(avisos).toEqual([AVISO_COCO]);
+});
+
 test("sin servidor configurado: local sin aviso", async () => {
   const h = new DetectorHibrido(null, async () => local, (f) => avisos.push(f));
   expect(h.modo).toBe("local");

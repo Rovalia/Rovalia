@@ -23,7 +23,12 @@ export class DetectorHibrido implements Detector {
     this.sondeoMs = opciones.sondeoMs ?? 2000;
     this.exitosParaVolver = opciones.exitosParaVolver ?? 3;
     this.modo = remoto ? "remoto" : "local";
+    // Sin servidor se empieza en local: el aviso del detector local (si lo tiene) se dice al primer cuadro.
+    if (!remoto) this.avisoPendiente = [];
   }
+
+  /** Avisos por decir al entrar en modo local; null si no hay nada pendiente. */
+  private avisoPendiente: string[] | null = null;
 
   async detectar(cuadro: Cuadro): Promise<Deteccion[]> {
     if (this.modo === "remoto" && this.remoto) {
@@ -35,7 +40,33 @@ export class DetectorHibrido implements Detector {
     } else {
       this.quizasSondear(cuadro);
     }
-    return (await this.obtenerLocalConEspera()).detectar(cuadro);
+    let local: Detector;
+    try {
+      local = await this.obtenerLocalConEspera();
+    } catch (e) {
+      this.decirAvisoPendiente(null);
+      throw e;
+    }
+    this.decirAvisoPendiente(local);
+    return local.detectar(cuadro);
+  }
+
+  /**
+   * Un solo aviso al entrar en modo local: "Modo sin conexión" y, si el detector local es
+   * limitado (respaldo COCO), su propio aviso. Así uno no corta al otro.
+   */
+  private decirAvisoPendiente(local: Detector | null) {
+    const partes = this.avisoPendiente;
+    if (!partes) return;
+    if (local) {
+      this.avisoPendiente = null;
+      const todas = local.aviso ? [...partes, local.aviso] : partes;
+      if (todas.length) this.avisar(todas.join(". "));
+    } else if (partes.length) {
+      // Sin modelo local todavía: se dice lo que hay y el aviso del local queda para cuando cargue.
+      this.avisar(partes.join(". "));
+      this.avisoPendiente = [];
+    }
   }
 
   /** Carga el detector local de antemano: si después se corta el wifi, ya no se puede descargar el modelo. */
@@ -71,7 +102,7 @@ export class DetectorHibrido implements Detector {
     this.modo = "local";
     this.exitos = 0;
     this.ultimoSondeo = Date.now();
-    this.avisar("Modo sin conexión");
+    this.avisoPendiente = ["Modo sin conexión"];
   }
 
   /** En modo local, cada `sondeoMs` prueba el remoto con el cuadro actual, en segundo plano. */

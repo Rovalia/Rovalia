@@ -213,13 +213,10 @@ export function iniciar(raiz: HTMLElement): void {
   let pantalla: ReturnType<typeof pantallaGuia> | null = null;
   const avisar = (frase: string) => pantalla?.anunciar(frase);
 
+  // El aviso del respaldo limitado (DetectorLocal.aviso) lo dice el híbrido al pasar a local.
   const local = async () => {
     const base = import.meta.env.BASE_URL;
-    const d = await DetectorLocal.crear(`${base}modelos/guia.onnx`, `${base}modelos/clases.json`);
-    if (d.info.objetivos_disponibles.length < OBJETIVOS.length) {
-      avisar("En modo sin conexión solo reconozco bancas y obstáculos.");
-    }
-    return d;
+    return DetectorLocal.crear(`${base}modelos/guia.onnx`, `${base}modelos/clases.json`);
   };
 
   const detector = new DetectorHibrido(remoto, local, avisar);

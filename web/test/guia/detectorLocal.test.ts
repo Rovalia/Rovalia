@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { aTensor, calcularLetterbox, parsearSalida } from "../../src/guia/detectorLocal";
+import { aTensor, avisoDeRespaldo, calcularLetterbox, parsearSalida } from "../../src/guia/detectorLocal";
 
 const CLASES = ["puerta", "escalera", "ascensor", "banca", "salida", "persona"];
 const letterbox = { escala: 0.5, padX: 0, padY: 40, ancho: 640, alto: 480 };
@@ -76,6 +76,15 @@ test("aTensor: NCHW RGB/255 con relleno gris 114", () => {
   expect(t[area + centro]).toBe(0); // G
   expect(t[2 * area + centro]).toBe(0); // B
   expect(t[319 * 320]).toBeCloseTo(114 / 255); // última fila: relleno
+});
+
+test("avisoDeRespaldo: solo si el modelo local no tiene todos los objetivos", () => {
+  expect(
+    avisoDeRespaldo({ modelo: "yoloe-26n", clases: [], objetivos_disponibles: ["puerta", "escalera", "ascensor", "banca", "salida"] }),
+  ).toBeUndefined();
+  expect(avisoDeRespaldo({ modelo: "yolo26n-coco", clases: {}, objetivos_disponibles: ["banca"] })).toBe(
+    "En modo sin conexión solo reconozco bancas y obstáculos.",
+  );
 });
 
 test("calcularLetterbox de 640×480 a 320", () => {

@@ -12,6 +12,8 @@ export type Cuadro = { jpeg: Blob; imagen: ImageData };
 
 export interface Detector {
   detectar(cuadro: Cuadro): Promise<Deteccion[]>;
+  /** Aviso que se dice al empezar a usar este detector (p. ej. respaldo con menos clases). */
+  readonly aviso?: string;
 }
 
 export type Tono = { pan: number; intervaloMs: number };

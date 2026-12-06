@@ -1,5 +1,5 @@
 // Detector de respaldo en el celular: el mismo vocabulario exportado a ONNX (onnxruntime-web).
-import type { Cuadro, Deteccion, Detector } from "./tipos";
+import { OBJETIVOS, type Cuadro, type Deteccion, type Detector } from "./tipos";
 
 export const LADO = 320;
 const GRIS = 114;
@@ -71,6 +71,12 @@ export type InfoModelo = {
   objetivos_disponibles: string[];
 };
 
+/** Si el modelo local no reconoce todos los objetivos (respaldo COCO), lo que hay que avisar. */
+export function avisoDeRespaldo(info: InfoModelo): string | undefined {
+  if (info.objetivos_disponibles.length >= OBJETIVOS.length) return undefined;
+  return "En modo sin conexión solo reconozco bancas y obstáculos.";
+}
+
 export function clasesComoLista(info: InfoModelo): (string | null)[] {
   if (Array.isArray(info.clases)) return info.clases;
   const lista: (string | null)[] = [];
@@ -85,6 +91,10 @@ type Sesion = {
 };
 
 export class DetectorLocal implements Detector {
+  get aviso(): string | undefined {
+    return avisoDeRespaldo(this.info);
+  }
+
   private constructor(
     private readonly sesion: Sesion,
     private readonly TensorCtor: new (tipo: "float32", datos: Float32Array, forma: number[]) => unknown,
