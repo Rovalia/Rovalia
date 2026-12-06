@@ -15,10 +15,12 @@ import { crearGuia, FRASE_TAPA } from "../guia/orientacion";
 import type { Mensaje } from "../guia/tipos";
 import { destinoDe, type Destino } from "./destinos";
 import { crearDetectorPasos } from "./pasos";
+import { cierre, crearVigia } from "./bloqueo";
+import { desvio, type Plano } from "./grafo";
 import { conA, crearRecorrido, esPrescindible, paraVoz, type RutaSalon } from "./recorrido";
 import { normalizar, promedioCircular, rumboDelCelular } from "./rumbo";
-import { FRASES_ERROR, pedirPuestos, pedirRuta } from "./ruta";
-import { crearVoz, type OpcionesRuta } from "./voz";
+import { FRASES_ERROR, pedirPlano, pedirRuta } from "./ruta";
+import { crearVoz, duracionEstimada, type OpcionesRuta } from "./voz";
 import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "./zonas";
 
 const parametros = new URLSearchParams(location.search);
@@ -44,7 +46,18 @@ const PULSACION_LARGA_MS = 800;
 /** Tras el último aviso o pitido cercano de un obstáculo, la guía espera esto a que la persona lo rodee (nivel 2 > 3). */
 const RODEO_MS = 4000;
 /** Un pitido con pulsos a esto o menos (o continuo) es un obstáculo cerca: la persona lo está rodeando. */
-const PITIDO_CERCA_MS = 400;
+const PITIDO_CERCA_MS = 465; // caja de más de la mitad del cuadro: lo que la guía llama «cerca»
+/** Lo que la cámara ve cerca al frente está a esta distancia sobre la ruta: ese tramo es el bloqueado. */
+const ALCANCE_CAMARA_M = 1.5;
+/** Un tramo bloqueado por un obstáculo se recuerda esto: los desvíos siguientes tampoco pasan por ahí. */
+const BLOQUEO_RECUERDO_MS = 180_000;
+/** «{Cosa} en el camino.» dicho hace más que esto ya no nombra lo que ahora está cerca. */
+const COSA_VIGENTE_MS = 10_000;
+const EN_EL_CAMINO = " en el camino.";
+/** Tras decir el desvío, la persona tiene esto para empezar a moverse antes de que el mismo obstáculo cuente otra vez. */
+const TRAS_DESVIO_MS = 5000;
+/** Sin otro camino, no se repite antes de esto. */
+const SIN_OTRO_CAMINO_MS = 30_000;
 /** Si la escucha no termina en esto (el reconocedor se colgó), se da por fallida: la persona no queda sin guía. */
 const ESCUCHA_TOPE_MS = 25_000;
 /** Cada esto se leen las zonas del salón (accidente, congestiones) que se prenden desde el panel. */
@@ -156,6 +169,15 @@ function rumboActual(): number | null {
 // Pasos y recorrido.
 /** Centro de cada puesto (plano_recinto, al empezar): al llegar se dice de qué lado queda. Vacío si no llegó. */
 let puestos = new Map<string, { x: number; y: number }>();
+/** El plano como grafo (plano_recinto, al empezar): para desviar si un obstáculo bloquea el camino. Null si no llegó. */
+let grafo: Plano | null = null;
+/** Tramos de la ruta que un obstáculo bloqueó (entre qué puntos y cuándo). */
+let tramosBloqueados: { a: { x: number; y: number }; b: { x: number; y: number }; t: number }[] = [];
+const vigia = crearVigia();
+/** Lo último que la guía dijo que estaba en el camino («Silla»), y cuándo. */
+let ultimaCosa: { nombre: string; t: number } | null = null;
+/** Hasta esta hora (performance.now) no hay otro bloqueo: se está diciendo el desvío y la persona empieza a moverse. */
+let sinBloqueoHasta = -Infinity;
 let recorrido: ReturnType<typeof crearRecorrido> | null = null;
 /** La ruta que se sigue y adónde va: para pedirla de nuevo si un bloqueo cambia. */
 let rutaActual: { ruta: RutaSalon; destino: Destino } | null = null;
@@ -173,7 +195,8 @@ function posicionActual(): string {
 let ultimoObstaculo = -Infinity;
 /** Un obstáculo que apareció mientras la persona pedía algo (nivel 1): se dice al terminar, si sigue ahí. */
 let obstaculoPendiente: { frase: string; cerca: boolean } | null = null;
-const rodeando = () => performance.now() - ultimoObstaculo < RODEO_MS;
+// Tras un bloqueo la persona se aleja del obstáculo (no lo rodea): la guía del giro y los desvíos cuentan enseguida.
+const rodeando = () => performance.now() - ultimoObstaculo < RODEO_MS && !vigia.enPausa(performance.now());
 /**
  * Lo que diga la persona va antes que todo (la ruta y la cámara): puede ser urgente. Desde que pide hablar hasta que
  * termina la respuesta a su pedido, la cámara no habla. "escuchando": el micrófono abierto, sin pitido ni pasos (los
@@ -240,7 +263,7 @@ function mostrarEstado() {
   estado.textContent =
     `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance}${recorrido?.girando ? " (girando)" : ""} · ${rumbo} · ${sensor} · ` +
     `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"}${rodeando() ? " (rodeando)" : ""} · ` +
-    `bloqueos ${zonas === null ? "?" : zonas.filter((z) => z.activa).length} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
+    `bloqueos ${zonas === null ? "?" : zonas.filter((z) => z.activa).length}${tramosBloqueados.length ? ` + ${tramosBloqueados.length} por obstáculo` : ""} · ${vozDiag} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
 }
 
 // Cámara (spec §5 bis): el modelo del celular y la lógica de la guía; solo dice lo urgente, para no tapar la ruta.
@@ -304,10 +327,21 @@ function avisarObstaculo(m: Mensaje) {
   const ahora = performance.now();
   const pitaCerca = Boolean(m.tono && m.tono.intervaloMs <= PITIDO_CERCA_MS);
   if (pitaCerca) ultimoObstaculo = ahora;
+  if (m.frase?.endsWith(EN_EL_CAMINO)) ultimaCosa = { nombre: m.frase.slice(0, -EN_EL_CAMINO.length), t: ahora };
   const nuevo = m.frase && esObstaculo(m) ? { frase: m.frase, cerca: m.urgente || m.frase === FRASE_TAPA } : null;
   if (fase !== "libre") {
     if (nuevo) obstaculoPendiente = nuevo;
     return;
+  }
+  // Sin pitido, la cercanía se dice; y si sigue ahí con una ruta en curso, el camino está bloqueado (spec §5 nonies).
+  const cosa = ultimaCosa && ahora - ultimaCosa.t <= COSA_VIGENTE_MS ? ultimaCosa.nombre : "Algo";
+  const enRuta = Boolean(ahora >= sinBloqueoHasta && recorrido && !recorrido.llegado && recorrido.enRumbo(rumboActual()));
+  const evento = vigia.ver(pitaCerca, ahora, enRuta);
+  if (evento) {
+    obstaculoPendiente = null;
+    if (evento === "bloqueado") return desviar(cosa);
+    registrar(`cámara (cerca): Alto. ${cosa} muy cerca.`);
+    return decirUrgente(`Alto. ${cosa} muy cerca.`);
   }
   // Lo que apareció mientras la persona pedía algo, si sigue pitando; cercano si lo era o si ahora pita cerca.
   const guardado = m.tono && obstaculoPendiente ? { ...obstaculoPendiente, cerca: obstaculoPendiente.cerca || pitaCerca } : null;
@@ -315,12 +349,63 @@ function avisarObstaculo(m: Mensaje) {
   obstaculoPendiente = null;
   if (!aviso) return;
   const { frase, cerca } = aviso;
+  if (cerca && pitaCerca && frase.endsWith(EN_EL_CAMINO)) return; // «Alto. … muy cerca.» ya lo dijo
   registrar(`cámara${cerca ? " (cerca)" : ""}: ${frase}`);
   if (cerca) {
     ultimoObstaculo = ahora;
     decirUrgente(frase);
   } else hablante.siguienteAhora(frase);
 }
+
+/**
+ * Un obstáculo bloquea el camino (spec §5 nonies): otra ruta, calculada aquí sobre el plano, sin el tramo que la
+ * cámara tiene al frente. Sale de donde va la persona: de vuelta al punto anterior, o al próximo si está muy cerca y
+ * el bloqueo queda más allá.
+ */
+function desviar(cosa: string) {
+  const r0 = recorrido;
+  const pos = r0?.posicion();
+  const frente = r0?.frente(ALCANCE_CAMARA_M);
+  const sinOtro = (porque: string) => {
+    registrar(`bloqueo por ${cosa}: ${porque}`);
+    sinBloqueoHasta = performance.now() + SIN_OTRO_CAMINO_MS;
+    decir("Camino bloqueado y no hay otro. Pasa con cuidado por un lado, o espera.", { cortar: true });
+  };
+  if (!r0 || !rutaActual || !pos || !frente) return;
+  if (!grafo) return sinOtro("sin el plano del salón");
+  const ahora = performance.now();
+  tramosBloqueados = tramosBloqueados.filter((b) => ahora - b.t < BLOQUEO_RECUERDO_MS);
+  const { cerrados, salidas } = cierre(pos, frente);
+  for (const [a, b] of cerrados) tramosBloqueados.push({ a, b, t: ahora });
+  const { destino, ruta: vieja } = rutaActual;
+  const nueva = desvio(grafo, {
+    punto: pos.punto,
+    salidas,
+    destino: vieja.puntos[vieja.puntos.length - 1],
+    bloqueados: tramosBloqueados.map((b): [typeof b.a, typeof b.b] => [b.a, b.b]),
+    perfil: PERFIL,
+    estado: zonas && new Map(zonas.map((z) => [z.codigo, z.activa])),
+  });
+  if (!nueva) return sinOtro("sin otro camino");
+  const origen = posicionActual();
+  recorrido = crearRecorrido({
+    ruta: nueva,
+    origen,
+    destino: destino.codigo,
+    nombre: destino.nombre,
+    largoPaso: LARGO_PASO,
+    lugar: () => puestos.get(destino.codigo),
+  });
+  rutaActual = { ruta: nueva, destino };
+  avanzados = desviados = 0;
+  registrar(`desvío por ${cosa}: ${nueva.largo_m} m, ${nueva.puntos.length} puntos`);
+  const frase = recorrido.reinicio(rumboActual(), "Camino bloqueado. Vamos por otro lado");
+  // La frase es larga y la cámara sigue viendo el obstáculo: sin esto, otro bloqueo la cortaría con otro plan.
+  sinBloqueoHasta = ahora + duracionEstimada(frase) + TRAS_DESVIO_MS;
+  decir(frase, { cortar: true });
+  mostrarEstado();
+}
+if (import.meta.env.DEV) (window as unknown as { __salon?: unknown }).__salon = { avisarObstaculo }; // para probar sin cámara
 
 /** Si iOS pausó el video (al abrir el micrófono), lo reanuda. */
 function reanudarVideo() {
@@ -481,7 +566,7 @@ async function pedir(textos: string[], pedido: number) {
       destino: destino.codigo,
       nombre: destino.nombre,
       largoPaso: LARGO_PASO,
-      lugar: puestos.get(destino.codigo) ?? null,
+      lugar: () => puestos.get(destino.codigo),
     });
     rutaActual = { ruta: r.ruta, destino };
     avanzados = desviados = 0;
@@ -555,7 +640,7 @@ async function revisarZonas() {
     nombre: destino.nombre,
     largoPaso: LARGO_PASO,
     recorridoInicial: caminado,
-    lugar: puestos.get(destino.codigo) ?? null,
+    lugar: () => puestos.get(destino.codigo),
   });
   rutaActual = { ruta: r.ruta, destino };
   avanzados = desviados = 0;
@@ -585,7 +670,10 @@ function empezar() {
   if (CON_CAMARA) void encenderCamara(); // también dentro del toque; no se espera: la ruta no depende de la cámara
   registrar(`prueba: pitido ${CON_PITIDO ? "sí" : "no"} · cámara ${CON_CAMARA ? "sí" : "no"} · audio ${AUDIO_PARLANTE ? "parlante" : "normal"}`);
   void pedirZonas().then((z) => (zonas ??= z));
-  void pedirPuestos().then((p) => (puestos = p));
+  void pedirPlano().then((p) => {
+    puestos = p.puestos;
+    grafo = p.grafo;
+  });
   void vigilarZonas();
   golpes.vigilar(() => void hablar());
   void Promise.all([movimiento, orientacion]).then(([conMovimiento, conOrientacion]) => {

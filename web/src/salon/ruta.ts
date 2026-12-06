@@ -1,5 +1,6 @@
 // Pide la ruta del salón a `ruta_recinto` (Supabase, PR #14). Misma URL y clave publicable que cerca/backend.ts,
 // sin importarlo: la demo no toca la app.
+import { cajaDe, leerPlano, type Plano } from "./grafo";
 import type { RutaSalon } from "./recorrido";
 
 export const RECINTO = "auditorio-demo";
@@ -45,12 +46,15 @@ export async function pedirRuta(origen: string, destino: string, perfil: string,
   return { ruta: { ...(cuerpo as RutaSalon), avisos: Array.isArray(cuerpo.avisos) ? cuerpo.avisos : [] } };
 }
 
+/** El plano del salón: el centro de cada puesto (para el lado de la llegada) y el grafo (para desviar por un obstáculo). */
+export type PlanoSalon = { puestos: Map<string, { x: number; y: number }>; grafo: Plano | null };
+
 /**
- * El centro de cada puesto del salón (de `plano_recinto`), para decir al llegar de qué lado queda. Sin red o con un
- * cuerpo raro, ninguno: la llegada no dice el lado, nada más.
+ * `plano_recinto`, una vez al empezar. Sin red o con un cuerpo raro: ningún puesto y sin grafo (la llegada no dice el
+ * lado y un obstáculo no puede cambiar la ruta, nada más).
  */
-export async function pedirPuestos(f: Fetch = fetch): Promise<Map<string, { x: number; y: number }>> {
-  const puestos = new Map<string, { x: number; y: number }>();
+export async function pedirPlano(f: Fetch = fetch): Promise<PlanoSalon> {
+  const plano: PlanoSalon = { puestos: new Map(), grafo: null };
   try {
     const respuesta = await f(`${URL_SUPABASE}/rest/v1/rpc/plano_recinto`, {
       method: "POST",
@@ -58,22 +62,17 @@ export async function pedirPuestos(f: Fetch = fetch): Promise<Map<string, { x: n
       body: JSON.stringify({ recinto: RECINTO }),
       signal: AbortSignal.timeout(ESPERA_MAX_MS),
     });
-    if (!respuesta.ok) return puestos;
+    if (!respuesta.ok) return plano;
     const cuerpo = (await respuesta.json()) as { puestos?: unknown } | null;
-    if (!cuerpo || !Array.isArray(cuerpo.puestos)) return puestos;
-    for (const p of cuerpo.puestos as { codigo?: unknown; geom?: { coordinates?: unknown } | null }[]) {
-      const anillo = (p?.geom?.coordinates as unknown[] | undefined)?.[0];
-      if (typeof p?.codigo !== "string" || !Array.isArray(anillo)) continue;
-      const vertices = (anillo as unknown[]).filter(
-        (v): v is [number, number] => Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "number",
-      );
-      if (!vertices.length) continue;
-      const xs = vertices.map((v) => v[0]);
-      const ys = vertices.map((v) => v[1]);
-      puestos.set(p.codigo, { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 });
+    plano.grafo = leerPlano(cuerpo);
+    if (!cuerpo || !Array.isArray(cuerpo.puestos)) return plano;
+    for (const p of cuerpo.puestos as { codigo?: unknown; geom?: unknown }[]) {
+      const caja = cajaDe(p?.geom);
+      if (typeof p?.codigo !== "string" || !caja) continue;
+      plano.puestos.set(p.codigo, { x: (caja[0] + caja[2]) / 2, y: (caja[1] + caja[3]) / 2 });
     }
   } catch {
-    // sin plano: la llegada sin lado
+    // sin plano
   }
-  return puestos;
+  return plano;
 }

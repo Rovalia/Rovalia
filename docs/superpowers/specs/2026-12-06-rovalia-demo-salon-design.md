@@ -139,6 +139,23 @@ En R1 → peluquería (A13): 15,6 m al frente hasta R4, giro a la izquierda y 4,
 - **Ajustes de la revisión:** se avisa solo el próximo giro (dos giros cerca no se cruzan), y si al pasar un cruce antes de tiempo ya toca el siguiente, solo «Ahora…». La guía del giro mira la brújula aunque la voz hable: «Ahí» sale igual (corta una corrección); las correcciones esperan 2,5 s de voz libre. Tras 3 pasos que avanzan en el rumbo pedido (a 60° o menos) deja de corregir: la referencia de la brújula puede estar corrida unos grados y no debe insistir todo el tramo. Sin brújula, no hay guía del giro. Un giro en el último metro no se dice, y el lado al llegar se mide desde el tramo de 1 m antes del final. Un plan cuyo primer tramo mide menos de 0,5 m (cambio de camino justo antes de un giro) empieza por el giro, que ya no se repite. El centro del puesto se consulta al llegar (el plano puede tardar más que la ruta).
 
 
+## 5 nonies. Un obstáculo que bloquea el camino cambia la ruta (octava prueba)
+
+"Cuando hay un obstáculo no recalcula sino que a medida que uno se acerca deja de avisarlo y uno le pasa por arriba; en esos casos debe recalcular la ruta y guiar a la persona por otro lado."
+
+**Por qué dejaba de avisar.** La guía dice «{Cosa} en el camino.» una vez, al entrar al camino; la cercanía la daba el pitido, que se apagó en la séptima prueba porque cortaba la voz. Sin pitido, después de la primera frase no se oía nada más.
+
+**Lo nuevo** (todo en `web/src/salon/`; ni la guía ni el backend cambian):
+
+- **«Alto».** Cuando el obstáculo del camino queda cerca (el pitido que la guía calcula, aunque no suene, a 400 ms o menos): «Alto. {Cosa} muy cerca.», urgente, una vez por acercamiento (se olvida si deja de estar cerca 1 s). {Cosa} es la del último «… en el camino.» («Algo» si no hubo).
+- **Bloqueo.** Si sigue cerca 2,5 s seguidos con una ruta en curso, el camino está bloqueado: se busca otro. No más de un bloqueo cada 8 s (la persona se está dando vuelta y la cámara todavía lo ve).
+- **Desvío en el celular.** `ruta_recinto` no permite excluir un tramo, así que el desvío se calcula en el celular sobre el grafo de `plano_recinto` (nodos y tramos, que ya se pide al empezar para el lado de la llegada), con los mismos costos del backend (`costo_tramo_recinto`: el largo por 1 + severidad × factor de cada zona activa a `margen_zona_m` o menos del punto medio; un accidente de severidad 1 excluye el tramo). El tramo bloqueado es el que queda 1,5 m adelante sobre la ruta, y se recuerda 3 minutos (los desvíos siguientes tampoco pasan por ahí). La ruta nueva parte de donde va la persona: de vuelta al punto anterior, o hacia el próximo punto si el bloqueo está más allá.
+- **Frases.** «Camino bloqueado. Vamos por otro lado: quedan {n} metros. {plan}» (el plan de §5 octies: «Date vuelta y camina unos 3 metros; ahí giras…», con la guía del giro). Sin otro camino: «Camino bloqueado y no hay otro. Pasa con cuidado por un lado, o espera.».
+- **Por dónde sale.** Si el obstáculo está en el tramo por el que va, sale hacia atrás. Si el tramo al alcance de la cámara es el siguiente, solo sigue hasta el próximo punto si este está a 0,75 m o menos (la cámara ve «cerca» a un metro o más: el obstáculo está pasado el punto); si no, el obstáculo puede estar antes: se cierran los dos tramos y sale hacia atrás.
+- **Sin bloqueos encadenados.** Solo hay bloqueo si la persona mira hacia donde sigue la ruta (lo que ve la cámara está en el camino). Tras decir un desvío no hay otro hasta que termine la frase (lo que tarda decirla) y pasen 5 s para empezar a moverse; sin otro camino, no se repite en 30 s. Mientras tanto la guía del giro funciona enseguida («rodeando» no cuenta en los 8 s tras un bloqueo).
+- **Límites aceptados.** El desvío no trae los avisos de la ruta («A la altura de…»). Si después cambia una zona del panel, la ruta se pide otra vez al backend, que no sabe del obstáculo. Una persona parada 2,5 s cerca y al frente cuenta como bloqueo.
+
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

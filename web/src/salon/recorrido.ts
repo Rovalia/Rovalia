@@ -51,7 +51,8 @@ const enMetros = (m: number) => {
 /** "unos 3 metros", "1 metro". */
 const unos = (m: number) => (Math.max(1, Math.round(m)) === 1 ? "1 metro" : `unos ${enMetros(m)}`);
 
-type Tramo = { desde: number; hasta: number; rumbo: number };
+/** `p` → `q`: los puntos de la ruta entre los que va. */
+type Tramo = { desde: number; hasta: number; rumbo: number; p: PuntoRuta; q: PuntoRuta };
 
 /** "el escenario" → "al escenario"; "la peluquería" → "a la peluquería". */
 export const conA = (nombre: string) => (nombre.startsWith("el ") ? `al ${nombre.slice(3)}` : `a ${nombre}`);
@@ -83,7 +84,7 @@ export function crearRecorrido(o: {
     if (!q) return;
     const largo = Math.hypot(q.x - p.x, q.y - p.y);
     if (largo < 0.01) return;
-    tramos.push({ desde: acum, hasta: acum + largo, rumbo: rumboTramo(p, q) });
+    tramos.push({ desde: acum, hasta: acum + largo, rumbo: rumboTramo(p, q), p, q });
     acum += largo;
   });
   const largo = acum;
@@ -199,13 +200,13 @@ export function crearRecorrido(o: {
       }
       return `Vamos ${conA(nombre)}, a ${enMetros(largo)}. ${plan(d, rumbo)}`;
     },
-    /** Lo que se dice si la ruta cambió en el camino (un bloqueo): cuánto queda y hacia dónde sigue. */
-    reinicio(rumbo: number | null): string {
+    /** Lo que se dice si la ruta cambió en el camino (un bloqueo): cuánto queda y el plan desde donde va. */
+    reinicio(rumbo: number | null, comienzo = "El camino cambió"): string {
       if (!tramos.length || largo - d <= LLEGADA_M) {
         llegado = true;
         return `Ya estás en ${nombre}.`;
       }
-      return `El camino cambió: quedan ${enMetros(largo - d)}. ${plan(d, rumbo)}`;
+      return `${comienzo}: quedan ${enMetros(largo - d)}. ${plan(d, rumbo)}`;
     },
     /**
      * Un paso, caminando con `rumbo` en el plano (null: sin brújula, todo paso avanza). `rodeando`: la persona esquiva un
@@ -281,6 +282,30 @@ export function crearRecorrido(o: {
       if (Math.abs(dif) > 150) return ["Date vuelta."];
       if (Math.abs(dif) > DESVIO_MAX) return [`Gira ${lado}.`];
       return [`Un poco más ${lado}.`];
+    },
+    /** Dónde va en el plano (según lo recorrido) y entre qué puntos de la ruta. Null si la ruta no tiene tramos. */
+    posicion(): { punto: Punto; desde: PuntoRuta; hasta: PuntoRuta } | null {
+      if (!tramos.length) return null;
+      const t = tramoEn(d);
+      const f = Math.max(0, Math.min(1, (d - t.desde) / (t.hasta - t.desde)));
+      return { punto: { x: t.p.x + (t.q.x - t.p.x) * f, y: t.p.y + (t.q.y - t.p.y) * f }, desde: t.p, hasta: t.q };
+    },
+    /** El tramo de la ruta que queda `metros` adelante (lo que la cámara ve al frente). Null si no hay tramos. */
+    frente(metros: number): { desde: PuntoRuta; hasta: PuntoRuta } | null {
+      if (!tramos.length) return null;
+      const t = tramoEn(d + metros);
+      return { desde: t.p, hasta: t.q };
+    },
+    /**
+     * Mira hacia donde sigue la ruta: lo que la cámara ve al frente está en el camino. También si, cerca del cruce, ya
+     * mira hacia el tramo siguiente. Sin brújula (null) se supone que sí.
+     */
+    enRumbo(rumbo: number | null): boolean {
+      if (rumbo === null || !tramos.length) return true;
+      const t = tramoEn(d);
+      if (alineado(t, rumbo)) return true;
+      const siguiente = tramos[tramos.indexOf(t) + 1];
+      return Boolean(siguiente && d >= t.hasta - ANTICIPO_GIRO_M && alineado(siguiente, rumbo));
     },
     /** Se le pidió girar y todavía no llegó al rumbo (diagnóstico y pruebas). */
     get girando() {

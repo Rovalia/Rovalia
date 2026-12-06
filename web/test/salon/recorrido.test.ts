@@ -404,3 +404,36 @@ test("sin brújula (un paso con rumbo null) no queda girando", () => {
   r.paso(null);
   expect(r.girando).toBe(false);
 });
+
+test("posicion: dónde va en el plano y entre qué puntos; frente: el tramo que queda adelante sobre la ruta", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  expect(r.posicion()).toEqual({ punto: { x: 2.2, y: 6.9 }, desde: R1_A13.puntos[0], hasta: R1_A13.puntos[1] });
+  pasos(r, 12, 0); // 7,8 m: x = 10,0, entre R2 (8,8) y el punto de 11,8
+  const p = r.posicion()!;
+  expect(p.punto.x).toBeCloseTo(10.0);
+  expect(p.punto.y).toBeCloseTo(6.9);
+  expect([p.desde, p.hasta]).toEqual([R1_A13.puntos[1], R1_A13.puntos[2]]);
+  expect(r.frente(1.5)).toEqual({ desde: R1_A13.puntos[1], hasta: R1_A13.puntos[2] }); // 9,3 m: el mismo tramo
+  expect(r.frente(2.5)).toEqual({ desde: R1_A13.puntos[2], hasta: R1_A13.puntos[3] }); // 10,3 m: el siguiente
+  hastaElGiro(r, 0);
+  pasos(r, 5, -90); // casi al final
+  expect(r.frente(5)).toEqual({ desde: R1_A13.puntos[5], hasta: R1_A13.puntos[6] }); // no pasa del último tramo
+});
+
+test("enRumbo: mira hacia donde sigue la ruta (o hacia el tramo siguiente, cerca del cruce); sin brújula, sí", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  expect(r.enRumbo(10)).toBe(true);
+  expect(r.enRumbo(-90)).toBe(false);
+  expect(r.enRumbo(180)).toBe(false);
+  expect(r.enRumbo(null)).toBe(true);
+  pasos(r, 23, 0); // 14,95 m: a menos de 1,5 m del cruce (15,6 m)
+  expect(r.enRumbo(-90)).toBe(true);
+});
+
+test("el camino cambió por un obstáculo: el mismo plan con otro comienzo", () => {
+  expect(nuevo().reinicio(90, "Camino bloqueado. Vamos por otro lado")).toBe(
+    "Camino bloqueado. Vamos por otro lado: quedan 15 metros. Camina derecho unos 2 metros; ahí giras a tu izquierda y caminas unos 13 metros más.",
+  );
+});

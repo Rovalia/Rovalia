@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { pedirPuestos, pedirRuta, RECINTO } from "../../src/salon/ruta";
+import { pedirPlano, pedirRuta, RECINTO } from "../../src/salon/ruta";
 
 const responde = (cuerpo: unknown, ok = true) => vi.fn(async () => ({ ok, json: async () => cuerpo }));
 
@@ -41,20 +41,29 @@ test("avisos nulo (Postgres) se normaliza a []", async () => {
   });
 });
 
-test("pedirPuestos: el centro de cada puesto de plano_recinto (para decir de qué lado queda al llegar)", async () => {
+test("pedirPlano: el centro de cada puesto (para decir de qué lado queda al llegar) y el grafo (para los desvíos)", async () => {
   const cuadro = (x1: number, y1: number, x2: number, y2: number) => ({
     type: "Polygon",
     coordinates: [[[x1, y1], [x2, y1], [x2, y2], [x1, y2], [x1, y1]]],
   });
   const f = responde({
-    nodos: [],
+    recinto: { margen_zona_m: 0.7 },
+    nodos: [{ id: 1, x: 0, y: 0, baliza: "R1" }, { id: 2, x: 3, y: 0, baliza: null }],
+    tramos: [{ id: 1, source: 1, target: 2, largo_m: 3 }],
+    zonas: [{ codigo: "z", tipo: "accidente", severidad: 1, activa: true, geom: cuadro(1, -1, 2, 1) }],
     puestos: [
       { codigo: "A13", geom: cuadro(18.4, 3.3, 20.2, 4.2), nodo_acceso: 7 },
       { codigo: "A99", geom: null },
       { codigo: null, geom: cuadro(0, 0, 1, 1) },
     ],
   });
-  const puestos = await pedirPuestos(f);
+  const { puestos, grafo } = await pedirPlano(f);
+  expect(grafo).toEqual({
+    margen: 0.7,
+    nodos: [{ id: 1, x: 0, y: 0, baliza: "R1" }, { id: 2, x: 3, y: 0, baliza: null }],
+    tramos: [{ source: 1, target: 2, largo_m: 3 }],
+    zonas: [{ codigo: "z", tipo: "accidente", severidad: 1, activa: true, caja: [1, -1, 2, 1] }],
+  });
   expect(puestos.size).toBe(1);
   expect(puestos.get("A13")!.x).toBeCloseTo(19.3);
   expect(puestos.get("A13")!.y).toBeCloseTo(3.75);
@@ -63,12 +72,13 @@ test("pedirPuestos: el centro de cada puesto de plano_recinto (para decir de qu�
   expect(JSON.parse(init.body as string)).toEqual({ recinto: RECINTO });
 });
 
-test("pedirPuestos: sin red o con un cuerpo raro, ningún puesto (la llegada no dice el lado)", async () => {
+test("pedirPlano: sin red o con un cuerpo raro, ni puestos ni grafo", async () => {
   const caida = vi.fn(async () => {
     throw new TypeError("Failed to fetch");
   });
-  expect((await pedirPuestos(caida)).size).toBe(0);
-  expect((await pedirPuestos(responde(null))).size).toBe(0);
-  expect((await pedirPuestos(responde({ puestos: "x" }))).size).toBe(0);
-  expect((await pedirPuestos(responde({}, false))).size).toBe(0);
+  for (const f of [caida, responde(null), responde({ puestos: "x" }), responde({}, false)]) {
+    const plano = await pedirPlano(f);
+    expect(plano.puestos.size).toBe(0);
+    expect(plano.grafo).toBeNull();
+  }
 });
