@@ -30,7 +30,7 @@
       }
       #boton {
         flex: 1;
-        min-height: 40vh;
+        min-height: 30vh;
         font-size: 2.2rem;
         font-weight: 700;
         border: 0;
@@ -48,6 +48,14 @@
         color: #aaa;
         margin: 0;
       }
+      /* Bitácora para el presentador: lo último que pasó (frases pedidas, empezadas, terminadas; escucha; bloqueos). */
+      #bitacora {
+        font: 0.72rem/1.25 ui-monospace, monospace;
+        color: #8c8;
+        margin: 0;
+        white-space: pre-wrap;
+        min-height: 12.5em;
+      }
       /* La cámara se ve chica: el presentador confirma que funciona, y Safari entrega cuadros de un video visible. */
       #video {
         width: 100%;
@@ -64,6 +72,7 @@
       <button id="boton" type="button">Empezar</button>
       <p id="frase" aria-live="polite"></p>
       <p id="estado"></p>
+      <pre id="bitacora" aria-hidden="true"></pre>
       <video id="video" playsinline muted aria-hidden="true"></video>
     </main>
     <script type="module" src="./src/salon/salon.ts"></script>

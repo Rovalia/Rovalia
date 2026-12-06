@@ -60,7 +60,11 @@ export function crearVoz<U>(
   crearEnunciado: (texto: string, avisos: AvisosEnunciado) => U,
   mostrar: (texto: string) => void,
   { programar, ahora }: Reloj = relojNavegador,
+  /** Diagnóstico: cada cosa que pasa con las frases (para la bitácora del presentador). */
+  registrar: (evento: string) => void = () => {},
 ) {
+  const corto = (t: string) => (t.length > 28 ? `${t.slice(0, 28)}…` : t);
+  const estadoSintesis = () => `${sintesis.speaking ? "habla" : "calla"}${sintesis.pending ? "+cola" : ""}`;
   /** Por decir, en orden; la primera es la que suena (si `actual`). Sale de la cola al terminar, fallar o vencer. */
   let cola: Frase[] = [];
   /** La frase que suena (y su enunciado: si nada lo referencia, el navegador puede soltarlo y no avisar el fin). */
@@ -70,6 +74,7 @@ export function crearVoz<U>(
   const diag = { empezadas: 0, terminadas: 0, vencidas: 0 };
 
   function cancelar() {
+    registrar(`cancel (${estadoSintesis()})`);
     recienCancelada = true;
     sintesis.cancel();
   }
@@ -108,16 +113,21 @@ export function crearVoz<U>(
       empezar: () => {
         if (listo) return;
         empezo = true;
+        registrar(`▶ ${corto(frase.texto)}`);
         diag.empezadas += 1;
         mostrar(frase.texto);
       },
       terminar: () => {
+        if (!listo && ajeno()) registrar("fin ajeno, ignorado");
         if (listo || ajeno()) return;
+        registrar("■ fin");
         diag.terminadas += 1;
         cerrar(true);
       },
       fallar: () => {
+        if (!listo && ajeno()) registrar("error ajeno, ignorado");
         if (listo || ajeno()) return;
+        registrar(`✕ error: ${corto(frase.texto)}`);
         cerrar(false);
       },
     });
@@ -131,6 +141,7 @@ export function crearVoz<U>(
     };
     const vencer = () => {
       if (listo) return;
+      registrar(`■ sin aviso (${empezo ? "empezó" : vistoHablando ? "habló" : "nunca habló"})`);
       diag.vencidas += 1;
       cerrar(true);
     };
@@ -139,6 +150,7 @@ export function crearVoz<U>(
       if (!sintesis.speaking && !sintesis.pending) {
         if (empezo || vistoHablando || reintentada) return vencer(); // calló sin avisar el fin
         // Nunca empezó (Safari la perdió): se pide otra vez, una sola.
+        registrar("reintento: nunca habló");
         reintentada = true;
         pedidaEn = ahora();
         cancelar();
@@ -154,10 +166,12 @@ export function crearVoz<U>(
       vistoHablando = false;
       pedidaEn = ahora();
       relojes.push(programar(revisar, REVISAR_DESDE_MS));
+      registrar(`speak ${corto(frase.texto)} (${estadoSintesis()})`);
       try {
         sintesis.resume?.();
         sintesis.speak(u);
       } catch {
+        registrar("speak lanzó error");
         cerrar(false);
       }
     };

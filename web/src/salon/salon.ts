@@ -59,6 +59,16 @@ const boton = document.querySelector<HTMLButtonElement>("#boton")!;
 const frase = document.querySelector<HTMLElement>("#frase")!;
 const estado = document.querySelector<HTMLElement>("#estado")!;
 const video = document.querySelector<HTMLVideoElement>("#video")!;
+const bitacora = document.querySelector<HTMLElement>("#bitacora")!;
+
+/** Bitácora en pantalla para el presentador: las últimas cosas que pasaron, con su hora (s desde que abrió la página). */
+const LINEAS_BITACORA = 10;
+const lineas: string[] = [];
+function registrar(evento: string) {
+  lineas.push(`${(performance.now() / 1000).toFixed(1).padStart(6)} ${evento}`);
+  if (lineas.length > LINEAS_BITACORA) lineas.shift();
+  bitacora.textContent = lineas.join("\n");
+}
 
 // Voz (salon/voz.ts, cola propia): las frases de la ruta no se pierden y, si un aviso urgente de la cámara las corta,
 // se repiten después del aviso. `cortar` (ruta nueva, bienvenida) deja obsoletas las anteriores.
@@ -75,10 +85,15 @@ const hablante = crearVoz(
     u.rate = 1.05;
     u.onstart = () => avisos.empezar();
     u.onend = () => avisos.terminar();
-    u.onerror = () => avisos.fallar();
+    u.onerror = (e) => {
+      registrar(`onerror ${e.error}`);
+      avisos.fallar();
+    };
     return u;
   },
   (texto) => (frase.textContent = texto),
+  undefined,
+  registrar,
 );
 /** Una frase de la ruta (o un aviso de la app): se encola y no se pierde si la cámara la corta. */
 const decir = (texto: string, opciones?: OpcionesRuta) => hablante.ruta(texto, opciones);
@@ -176,8 +191,11 @@ function alMover(e: Event) {
   if (recorrido) {
     const antes = recorrido.recorrido;
     for (const f of recorrido.paso(rumboActual(), rodeando())) {
-      if (!esConfirmacion(f)) decir(f);
-      else if (!hablante.ocupada()) decir(f, { prescindible: true }); // encolada diría una distancia vieja
+      if (!esConfirmacion(f)) {
+        registrar(`ruta: ${f.slice(0, 30)}`);
+        decir(f);
+      } else if (!hablante.ocupada()) decir(f, { prescindible: true }); // encolada diría una distancia vieja
+      else registrar("«Vas bien» omitido: voz ocupada");
     }
     if (recorrido.recorrido > antes) avanzados += 1;
     else desviados += 1;
@@ -270,6 +288,7 @@ function avisarObstaculo(m: Mensaje) {
   obstaculoPendiente = null;
   if (!aviso) return;
   const { frase, cerca } = aviso;
+  registrar(`cámara${cerca ? " (cerca)" : ""}: ${frase}`);
   if (cerca) {
     ultimoObstaculo = ahora;
     decirUrgente(frase);
@@ -370,6 +389,7 @@ async function hablar() {
   if (escuchando()) return; // ya escucha: otro golpecito no corta lo que la persona está diciendo
   quitarRespaldo();
   fase = "escuchando";
+  registrar("escucha: abre");
   pedidoActual += 1;
   const pedido = pedidoActual;
   hablante.callar();
@@ -387,6 +407,7 @@ async function hablar() {
     }),
   ]);
   clearTimeout(tope);
+  registrar(`escucha: ${"error" in r ? r.error : r.textos[0]}`);
   reanudarVideo(); // iOS pausa el video de la cámara mientras usa el micrófono
   if (pedido !== pedidoActual) return;
   fase = "buscando";
@@ -407,6 +428,7 @@ async function pedir(textos: string[], pedido: number) {
     const r = await pedirRuta(origen, destino.codigo, PERFIL);
     if (pedido !== pedidoActual) return;
     if ("error" in r) return responder(FRASES_ERROR[r.error], pedido);
+    registrar(`ruta ${origen}→${destino.codigo}: ${r.ruta.largo_m.toFixed(1)} m, ${r.ruta.puntos.length} puntos`);
     recorrido = crearRecorrido({ ruta: r.ruta, origen, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
     rutaActual = { ruta: r.ruta, destino };
     avanzados = desviados = 0;
@@ -439,6 +461,7 @@ async function revisarZonas() {
     return;
   }
   if (fase !== "libre") return; // la persona está pidiendo algo (nivel 1): se revisa en la próxima vuelta
+  registrar(`bloqueos: ${huella(ahora) || "ninguno"}`);
   const pedido = pedidoActual;
   const r0 = recorrido;
   const { destino, ruta: vieja } = rutaActual;
