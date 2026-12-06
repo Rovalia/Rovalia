@@ -1,13 +1,13 @@
 // web/src/guia/atender.ts
 // Qué hace la guía con cada pedido hablado. Puro: la pantalla le pasa el estado y ejecuta la acción.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-voz-design.md §4
-import { redondearMetros } from "./navegacion";
+import { fraseLlegada, redondearMetros } from "./navegacion";
 import type { LugarPedido, Pedido } from "./pedidos";
 
 export type Accion = "pausar" | "seguir" | { buscar: LugarPedido } | null;
 export type EstadoPedido = {
   activo: boolean;
-  /** Metros que faltan del trayecto; null sin trayecto en curso. */
+  /** Metros que faltan del trayecto; 0 si ya llegó; null sin trayecto en curso. */
   restanteM: number | null;
   destino: string | null;
   ultimaFrase: string | null;
@@ -37,7 +37,8 @@ export function atenderPedido(pedido: Pedido, e: EstadoPedido): Respuesta {
   const solo = (decir: string): Respuesta => ({ decir, accion: null });
   switch (pedido.tipo) {
     case "cuanto_falta":
-      return solo(e.restanteM === null || e.destino === null ? FRASE_SIN_TRAYECTO : fraseFalta(e.restanteM, e.destino));
+      if (e.restanteM === null || e.destino === null) return solo(FRASE_SIN_TRAYECTO);
+      return solo(e.restanteM === 0 ? fraseLlegada(e.destino) : fraseFalta(e.restanteM, e.destino));
     case "repite":
       return solo(e.ultimaFrase ?? FRASE_NADA_DICHO);
     case "pausa":

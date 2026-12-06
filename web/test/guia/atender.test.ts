@@ -11,6 +11,10 @@ test("cuánto falta: con trayecto, la distancia redondeada como en la navegació
   expect(atenderPedido({ tipo: "cuanto_falta" }, estado())).toEqual({ decir: "Faltan 320 metros hasta Biblioteca.", accion: null });
 });
 
+test("cuánto falta: ya llegó (restanteM 0)", () => {
+  expect(atenderPedido({ tipo: "cuanto_falta" }, estado({ restanteM: 0 }))).toEqual({ decir: "Llegaste a Biblioteca.", accion: null });
+});
+
 test("cuánto falta: sin trayecto", () => {
   expect(atenderPedido({ tipo: "cuanto_falta" }, estado({ restanteM: null, destino: null }))).toEqual({
     decir: "No hay un trayecto en curso.", accion: null,

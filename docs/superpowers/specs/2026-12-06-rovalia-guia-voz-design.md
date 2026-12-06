@@ -99,11 +99,12 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 
 ## 4. Qué hace con cada pedido (`web/src/guia/atender.ts`, puro)
 
-`atenderPedido(pedido, estado)` devuelve `{ decir: string | null; accion: Accion }`, con `Accion = "pausar" | "seguir" | { buscar: LugarPedido } | null`. El estado es `{ activo, restanteM: number | null, destino: string | null, ultimaFrase: string | null, enLinea }`.
+`atenderPedido(pedido, estado)` devuelve `{ decir: string | null; accion: Accion }`, con `Accion = "pausar" | "seguir" | { buscar: LugarPedido } | null`. El estado es `{ activo, restanteM: number | null, destino: string | null, ultimaFrase: string | null, enLinea }`. `restanteM` es null sin trayecto y 0 si ya llegó: `guia.ts` da 0 cuando la navegación marca la llegada (`nav.estado().llegada`) y también después de terminar el trayecto.
 
 | Pedido | Estado | Decir | Acción |
 |---|---|---|---|
 | cuanto_falta | con trayecto | "Faltan 320 metros hasta Biblioteca." (distancia redondeada como en la navegación) | — |
+| cuanto_falta | ya llegó (`restanteM` 0) | "Llegaste a Biblioteca." (`fraseLlegada`, la misma de la navegación) | — |
 | cuanto_falta | sin trayecto | "No hay un trayecto en curso." | — |
 | repite | hay última frase | esa frase | — |
 | repite | no hay | "Todavía no dije nada." | — |

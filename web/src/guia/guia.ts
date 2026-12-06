@@ -465,10 +465,17 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     mostrar(frase);
   }
 
+  /** Lo que falta para "cuánto falta": 0 si ya llegó ("Llegaste a …"), aunque ya se haya terminado. */
+  function restanteParaPedido(): number | null {
+    if (!trayecto) return null;
+    if (terminado || nav?.estado().llegada) return 0;
+    return nav ? nav.restanteM() : restantePausa ?? largoDelTrayecto(trayecto);
+  }
+
   function estadoPedido(): EstadoPedido {
     return {
       activo,
-      restanteM: !trayecto || terminado ? null : nav ? nav.restanteM() : restantePausa ?? largoDelTrayecto(trayecto),
+      restanteM: restanteParaPedido(),
       destino: trayecto?.destinoNombre ?? null,
       ultimaFrase: voz.ultimaFrase(),
       enLinea: (deps.enLinea ?? (() => navigator.onLine))(),

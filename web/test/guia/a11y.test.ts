@@ -353,6 +353,21 @@ test("con trayecto, '¿cuánto falta?' dice los metros hasta el destino", async 
   await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith("Faltan 140 metros hasta Biblioteca.", true));
 });
 
+test("después de llegar, '¿cuánto falta?' dice que llegó", async () => {
+  let leer: ((l: Lectura) => void) | undefined;
+  const deps = depsFalsas({
+    trayecto: trayectoDePrueba,
+    posicion: { vigilar: vi.fn((alLeer) => { leer = alLeer; return () => {}; }) },
+    escucha: escuchaFalsa({ textos: ["¿cuánto falta?"] }),
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar trayecto").click();
+  leer!({ punto: trayectoDePrueba.destino, precisionM: 5, rumboMarcha: null, rumboBrujula: null });
+  expect(deps.voz.decir).toHaveBeenCalledWith("Llegaste a Biblioteca.", false);
+  hablar().click();
+  await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith("Llegaste a Biblioteca.", true));
+});
+
 test("'repite' dice de nuevo, urgente, la última frase dicha", async () => {
   const deps = depsFalsas({ escucha: escuchaFalsa({ textos: ["repite"] }) });
   pantalla = pantallaGuia(raiz, deps);
