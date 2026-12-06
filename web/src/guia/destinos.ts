@@ -30,6 +30,9 @@ export const FRASE_YA_BUSCANDO = "Ya estoy buscando.";
 export const fraseNoEncontre = (lugar: LugarPedido) => `No encontré ${LUGAR_CON_ARTICULO[lugar]} cerca.`;
 export const fraseTeLlevo = (nombre: string, m: number) => `Te llevo a ${nombre}, a ${redondearMetros(m)} metros.`;
 export const fraseYaEstas = (nombre: string) => `Ya estás en ${nombre}.`;
+/** El trayecto llegó con la guía en pausa (se pausó mientras buscaba): queda listo, sin "Te llevo". */
+export const fraseTrayectoListo = (nombre: string, m: number) =>
+  `Trayecto listo hasta ${nombre}, a ${redondearMetros(m)} metros. La guía está en pausa.`;
 
 export type BackendDestinos = Pick<typeof Backend, "ruta" | "safepointCercano" | "capas">;
 export type FuenteDestinos = {
@@ -140,6 +143,7 @@ export function todasLasFrasesDestinos(): string[] {
   return [
     FRASE_SIN_POSICION, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_YA_BUSCANDO,
     fraseTeLlevo("Biblioteca de Providencia", 350), fraseYaEstas("Biblioteca de Providencia"),
+    fraseTrayectoListo("Biblioteca de Providencia", 350),
     ...lugares.map(fraseNoEncontre),
   ];
 }

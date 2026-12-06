@@ -3,8 +3,8 @@ import { expect, test, vi } from "vitest";
 import type { LugarEnMapa } from "../../src/cerca/backend";
 import { ErrorRovalia, type Coordenada, type RutaRovalia } from "../../src/cerca/textos";
 import {
-  buscarDestino, cajaAlrededor, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_SIN_POSICION, lugarMasCercano, NOMBRE_TIPO,
-  posicionDelNavegador, todasLasFrasesDestinos, type BackendDestinos, type FuenteDestinos,
+  buscarDestino, cajaAlrededor, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_SIN_POSICION, fraseTrayectoListo, lugarMasCercano,
+  NOMBRE_TIPO, posicionDelNavegador, todasLasFrasesDestinos, type BackendDestinos, type FuenteDestinos,
 } from "../../src/guia/destinos";
 import { desplazar, distanciaM } from "../../src/guia/trayecto";
 import { esperarSinOrdenes } from "./sinOrdenes";
@@ -150,6 +150,11 @@ test("posicionDelNavegador: GPS preciso, 10 s, acepta una lectura de hasta 30 s"
   expect(await posicionDelNavegador({ getCurrentPosition })).toEqual([-70.6, -33.4]);
   expect(getCurrentPosition.mock.calls[0][2]).toEqual({ enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 });
   await expect(posicionDelNavegador(undefined)).rejects.toThrow();
+});
+
+test("trayecto listo con la guía en pausa: lo dice sin 'te llevo', con los metros redondeados", () => {
+  expect(fraseTrayectoListo("Baño del parque", 347)).toBe("Trayecto listo hasta Baño del parque, a 350 metros. La guía está en pausa.");
+  expect(todasLasFrasesDestinos()).toContain(fraseTrayectoListo("Biblioteca de Providencia", 350));
 });
 
 test("ninguna frase de la búsqueda da órdenes", () => {

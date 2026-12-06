@@ -9,7 +9,10 @@ import { guardarTrayecto, leerTrayecto, leerUltimoPerfil, rutaConRecorrido, tray
 import { atenderPedido, type EstadoPedido } from "./atender";
 import { crearTono, crearVoz, vozConMemoria, type ReproductorTono, type Voz } from "./audio";
 import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
-import { buscarDestino, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_YA_BUSCANDO, posicionDelNavegador, RECIENTE_MS, type ResultadoDestino } from "./destinos";
+import {
+  buscarDestino, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_YA_BUSCANDO, fraseTrayectoListo, posicionDelNavegador, RECIENTE_MS,
+  type ResultadoDestino,
+} from "./destinos";
 import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
 import { crearDobleToque } from "./dobleToque";
@@ -467,7 +470,11 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       const reciente = ultimaLectura && performance.now() - ultimaLecturaEn < RECIENTE_MS ? ultimaLectura.punto : null;
       const perfil = (trayecto?.perfil as Perfil | undefined) ?? (deps.ultimoPerfil ?? leerUltimoPerfil)();
       const r = await deps.buscarDestino(lugar, { reciente, perfil });
-      if (r.trayecto) ponerTrayecto(r.trayecto, turno === turnoAlPedir);
+      if (r.trayecto) {
+        ponerTrayecto(r.trayecto, turno === turnoAlPedir);
+        // Se pausó mientras buscaba: el trayecto queda listo, sin "Te llevo a …".
+        if (!activo) return responder(fraseTrayectoListo(r.trayecto.destinoNombre, largoDelTrayecto(r.trayecto)));
+      }
       responder(r.frase);
     } catch {
       responder(FRASE_SIN_CONEXION_BUSQUEDA);

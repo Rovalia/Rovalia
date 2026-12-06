@@ -143,6 +143,7 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
   - **Ruta vacía** (`rutaConRecorrido` falso): "Ya estás en Biblioteca de Providencia.".
   - **Sin red o pasados 10 s:** "No pude buscar el lugar. Revisa la conexión.".
 - **Mientras busca:** una segunda búsqueda se ignora y dice "Ya estoy buscando.".
+- **Si la guía se pausa mientras busca** (o se pausa y se reanuda), el trayecto se pone pero queda en pausa ("Empezar trayecto" lo sigue). En vez de "Te llevo a …" dice "Trayecto listo hasta Biblioteca de Providencia, a 350 metros. La guía está en pausa." (`fraseTrayectoListo`, con el mismo largo redondeado).
 - **Carga del backend:** `../cerca/backend` se carga recién al buscar (`import()`), como el recálculo.
 
 ## 6. Un trayecto que llega por voz

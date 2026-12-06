@@ -386,6 +386,28 @@ test("sin trayecto y en pausa, 'llévame a un baño' arma el trayecto y la guía
   expect((raiz.querySelector(".principal") as HTMLButtonElement).textContent).toBe("Pausar trayecto");
 });
 
+test("si la guía se pausa mientras busca, el trayecto queda listo en pausa y no dice 'Te llevo'", async () => {
+  let entregar: ((r: { frase: string; trayecto: typeof trayectoDePrueba }) => void) | undefined;
+  const buscarDestino = vi.fn(() => new Promise<{ frase: string; trayecto: typeof trayectoDePrueba }>((ok) => { entregar = ok; }));
+  const deps = depsFalsas({
+    posicion: { vigilar: vi.fn(() => () => {}) },
+    enLinea: () => true,
+    ultimoPerfil: () => "normal",
+    escucha: escuchaFalsa({ textos: ["llévame a un baño"] }),
+    buscarDestino,
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar guía").click();
+  hablar().click();
+  await vi.waitFor(() => expect(buscarDestino).toHaveBeenCalled());
+  pantalla.pausar();
+  entregar!({ frase: "Te llevo a Biblioteca, a 140 metros.", trayecto: trayectoDePrueba });
+  const listo = "Trayecto listo hasta Biblioteca, a 140 metros. La guía está en pausa.";
+  await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith(listo, true));
+  expect(llamadasVoz(deps).map(([f]) => f)).not.toContain("Te llevo a Biblioteca, a 140 metros.");
+  expect(boton("Empezar trayecto")).toBeTruthy();
+});
+
 test("una escucha cancelada no dice nada", async () => {
   const escucha = escuchaFalsa({ error: "cancelada" });
   const deps = depsFalsas({ escucha });
