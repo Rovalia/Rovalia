@@ -40,6 +40,7 @@ afterEach(() => {
 const boton = (nombre: string) =>
   [...raiz.querySelectorAll("button")].find((b) => b.textContent?.trim() === nombre) as HTMLButtonElement;
 const region = () => raiz.querySelector('[aria-live="assertive"]') as HTMLElement;
+const fraseVisible = () => raiz.querySelector(".frase") as HTMLElement;
 
 test("la pantalla no tiene violaciones de axe", async () => {
   pantalla = pantallaGuia(raiz, depsFalsas());
@@ -94,7 +95,11 @@ test("un ciclo: el ascensor a la derecha se dice y se muestra", async () => {
   await vi.waitFor(() =>
     expect(deps.voz.decir).toHaveBeenCalledWith("Ascensor a la derecha, a unos pasos.", false),
   );
-  await vi.waitFor(() => expect(region().textContent).toBe("Ascensor a la derecha, a unos pasos."));
+  // La frase se ve, pero no va a una región viva: la voz ya la dice (si no, el lector la repetiría).
+  await vi.waitFor(() => expect(fraseVisible().textContent).toBe("Ascensor a la derecha, a unos pasos."));
+  expect(fraseVisible().closest("[aria-live]")).toBeNull();
+  expect(region().textContent).not.toContain("Ascensor a la derecha");
+  expect(raiz.querySelectorAll("[aria-live]")).toHaveLength(1);
   expect(deps.tono.actualizar).toHaveBeenCalledWith({ pan: expect.closeTo(0.6), intervaloMs: 600 });
   expect(boton("Pausar guía")).toBeTruthy();
   expect(deps.voz.decir).toHaveBeenCalledWith(expect.stringContaining("No reemplaza tu bastón ni tu perro guía"), false);

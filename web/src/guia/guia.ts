@@ -62,6 +62,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       <h2 id="titulo-objetivo">¿Qué buscas?</h2>
       <div class="objetivos" role="group" aria-labelledby="titulo-objetivo"></div>
       <button type="button" class="principal">Empezar guía</button>
+      <p class="frase"></p>
       <p class="estado" aria-live="assertive" aria-atomic="true"></p>
       <a class="ayuda" href="red.html">Pedir ayuda a un voluntario</a>
       <video class="camara" aria-hidden="true" muted playsinline></video>
@@ -70,6 +71,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   const grupo = raiz.querySelector(".objetivos") as HTMLElement;
   const principal = raiz.querySelector(".principal") as HTMLButtonElement;
   const estado = raiz.querySelector(".estado") as HTMLElement;
+  const fraseVisible = raiz.querySelector(".frase") as HTMLElement;
   const video = raiz.querySelector("video") as HTMLVideoElement;
 
   let objetivo: Objetivo | null = null;
@@ -91,14 +93,20 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     return [o, b] as const;
   });
 
+  /** Frases de guía: las dice la voz; aquí solo se ven (no es región viva, para no oírlas dos veces). */
   function mostrar(frase: string) {
-    estado.textContent = frase;
+    fraseVisible.textContent = frase;
   }
 
-  /** Avisos del sistema (modo sin conexión, errores): se dicen cortando lo anterior y se muestran. */
+  /** Estado y errores: van a la región aria-live. */
+  function mostrarEstado(texto: string) {
+    estado.textContent = texto;
+  }
+
+  /** Avisos del sistema (modo sin conexión, errores): se dicen cortando lo anterior y van a la región viva. */
   function anunciar(frase: string) {
     voz.decir(frase, true);
-    mostrar(frase);
+    mostrarEstado(frase);
   }
 
   function elegir(o: Objetivo) {
@@ -154,7 +162,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       ? ""
       : ` No encontré una voz en español; usaré ${voz.voz}.`;
     voz.decir(TEXTO_INICIO + avisoVoz, false);
-    mostrar(TEXTO_INICIO + avisoVoz);
+    mostrar(TEXTO_INICIO);
+    mostrarEstado(avisoVoz.trim());
     try {
       await camara.abrir(video);
     } catch (e) {
@@ -187,7 +196,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   principal.addEventListener("click", () => {
     if (activo) {
       pausar();
-      mostrar("Guía en pausa.");
+      mostrarEstado("Guía en pausa.");
     } else {
       void empezar();
     }
