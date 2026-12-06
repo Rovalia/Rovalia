@@ -730,10 +730,10 @@ let fueraDesde: number | null = null;
 let ultimaReruta = -Infinity;
 let ultimoAlReves = -Infinity;
 /** Con esta precisión o mejor una lectura corrige el avance. */
-const GPS_BUENO_M = 20;
+const GPS_BUENO_M = 25;
 /** Adelante de lo contado por pasos más que esto: se adelanta. Atrás más que esto: se retrocede. */
-const ADELANTAR_M = 6;
-const RETROCEDER_M = 15;
+const ADELANTAR_M = 3;
+const RETROCEDER_M = 8;
 /** A más de esto de la ruta (o de la precisión, si es peor) por un rato, se pide otra ruta desde donde está. */
 const FUERA_M = 25;
 const FUERA_MS = 6000;
