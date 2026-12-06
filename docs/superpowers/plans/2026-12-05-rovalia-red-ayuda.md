@@ -151,7 +151,7 @@ def test_un_solo_sos_activo(db):                                # segundo insert
 
 **Interfaces:**
 - Consumes: tablas y helpers de Task 1.
-- Produces (todas `security definer`, `set search_path = public`, `grant execute to authenticated`, y usan `auth.uid()`; si es null → `raise exception 'no_autenticado'`):
+- Produces (todas `security definer`, `set search_path = public, extensions` (PostGIS vive en el esquema `extensions`), `grant execute to authenticated`, y usan `auth.uid()`; si es null → `raise exception 'no_autenticado'`):
   - `guardar_perfil(nombre text, roles text[], preferencias jsonb) returns void`.
     - `roles ⊆ {'persona','voluntario'}`: nadie puede darse `'central'` ni `voluntario_verificado`; si no → `raise exception 'rol_invalido'`.
     - `preferencias`: solo las 4 claves booleanas de Global Constraints y `nota` (texto ≤ 200); si no → `raise exception 'preferencias_invalidas'`.
