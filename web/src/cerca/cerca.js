@@ -11,6 +11,7 @@ import "./cerca.css";
 import { assistance } from "./asistencia.js";
 import { drawPlacesPreview, drawRoutePreview } from "./route-preview.js";
 import * as rovalia from "./backend";
+import { agregarMascaraUdd, CENTRO_UDD, direccionesEnCampus, MODO_UDD, opcionesMapaUdd, soloCampus } from "./udd";
 import { CLAVE_VIAJE } from "../guia/viaje";
 import {
   cajaParaCapas, describirEstadoMetro, describirPeligro, describirProtocolo, describirResumen, distanciaARuta,
@@ -42,7 +43,7 @@ const presetPoints = [
   { name: "Metro Escuela Militar", position: [-70.58341, -33.41380] },
   { name: "Hospital del Salvador", position: [-70.62487, -33.43402] }
 ];
-const mapCenter = [-70.609, -33.425];
+const mapCenter = MODO_UDD ? CENTRO_UDD : [-70.609, -33.425];
 const listLimit = 40;
 const typeNames = {
   comercio: "Comercio", parada: "Parada", banca: "Banca", parque: "Parque o plaza", templo: "Templo", bano: "Baño público",
@@ -545,7 +546,7 @@ async function loadPlaces() {
   const box = currentBox();
   byId("place-status").textContent = "Buscando lugares en esta zona.";
   try {
-    const result = await rovalia.capas(box, request.signal);
+    const result = soloCampus(await rovalia.capas(box, request.signal));
     if (layersRequest !== request) return;
     placesInView = result.features;
     byId("place-status").textContent = box.recortada ? "Se muestran los lugares del centro del mapa. Acerca el mapa para ver otra zona." : "";
@@ -567,7 +568,7 @@ async function loadBarriers() {
   const request = new AbortController();
   barriersRequest = request;
   try {
-    const result = await rovalia.puntosFalla(currentBox(), request.signal);
+    const result = soloCampus(await rovalia.puntosFalla(currentBox(), request.signal));
     if (barriersRequest === request) map.getSource("barriers").setData(result);
   } catch (error) {
     if (barriersRequest === request) byId("place-status").textContent = errorText(error);
@@ -581,7 +582,7 @@ async function loadHazards() {
   const request = new AbortController();
   hazardsRequest = request;
   try {
-    const result = await rovalia.peligros(currentBox(), request.signal);
+    const result = soloCampus(await rovalia.peligros(currentBox(), request.signal));
     if (hazardsRequest !== request) return;
     const ids = new Set(result.features.map(feature => feature.properties.id));
     const features = [...result.features, ...routeHazards.filter(feature => !ids.has(feature.properties.id))];
@@ -657,7 +658,7 @@ async function searchAddresses() {
   addressRequest = request;
   byId("address-status").textContent = "Buscando la dirección.";
   try {
-    const results = await rovalia.buscarDireccion(text, request.signal);
+    const results = direccionesEnCampus(await rovalia.buscarDireccion(text, request.signal));
     if (addressRequest !== request) return;
     byId("addresses").replaceChildren(...results.map(result =>
       resultButton("→", result.nombre, result.detalle || "Dirección", () => chooseAddress(result))));
@@ -717,7 +718,7 @@ function updateTripOptions() {
   const options = [
     ["ubicacion", "Mi ubicación"],
     ...(originPoint ? [["mapa", "Punto marcado en el mapa"]] : []),
-    ...presetPoints.map((point, index) => ["p" + index, point.name])
+    ...(MODO_UDD ? [] : presetPoints.map((point, index) => ["p" + index, point.name]))
   ];
   select.replaceChildren(...options.map(([value, text]) => new Option(text, value)));
   select.value = options.some(([value]) => value === previous) ? previous : "ubicacion";
@@ -1560,7 +1561,7 @@ function updateMapMode() {
       : "Toca el mapa en el lugar del peligro"
     : tracking ? "Seguimiento simulado · sin ubicación en vivo"
     : currentView === "lugar" ? "Toca el mapa para marcar desde dónde sales"
-    : "Providencia y Las Condes · verde: lugares de pausa · granate: acceso informado · naranja: peligros";
+    : (MODO_UDD ? "Campus UDD" : "Providencia y Las Condes") + " · verde: lugares de pausa · granate: acceso informado · naranja: peligros";
   byId("map").setAttribute("aria-label", tracking ? "Mapa del trayecto compartido de prueba" : "Mapa de Santiago");
   updateRoutePreview();
   if (!mapReady) return;
@@ -1620,7 +1621,7 @@ function focusMapMode() {
   } else if (currentView === "guia" && trip) {
     focusTrip();
   } else {
-    map.jumpTo({ center: destination ? destination.position : mapCenter, zoom: 15.1 });
+    map.jumpTo({ center: destination ? destination.position : mapCenter, zoom: MODO_UDD ? 16.6 : 15.1 });
   }
 }
 
@@ -1660,7 +1661,8 @@ function initMap() {
       style: "https://tiles.openfreemap.org/styles/liberty",
       center: mapCenter,
       zoom: 15,
-      cooperativeGestures: true
+      cooperativeGestures: true,
+      ...opcionesMapaUdd()
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.on("error", event => {
@@ -1672,6 +1674,7 @@ function initMap() {
       for (const source of ["route", "backend-route", "places", "selected-place", "barriers", "hazards", "me"]) {
         map.addSource(source, { type: "geojson", data: empty });
       }
+      agregarMascaraUdd(map);
       map.addLayer({
         id: "barriers-lines", type: "line", source: "barriers", filter: ["==", ["geometry-type"], "LineString"],
         paint: {

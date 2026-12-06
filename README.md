@@ -45,6 +45,14 @@ node --test supabase/functions/voz/voz.test.ts
 
 `cerca-android/` envuelve el build (`npm run build`, carpeta `web/dist`) en un WebView: copia `dist/` a los assets de la app. Todavía no tiene proyecto de Gradle.
 
+## Relevamiento del campus
+
+`web/relevar.html` es la herramienta con la que el equipo recorre el campus de la UDD (demo de la hackathon) y etiqueta el grafo: por cada tramo, si es accesible en silla (y por qué no), pendiente, ruido, gente, banca cerca y guía podotáctil; además marca puntos (rampa, ascensor, escalera, entrada o baño accesible, guía podotáctil, acceso al campus) y graba caminos que faltan. Cada marca cambia `tramos` al instante: la ruta de Aúna se puede probar durante el recorrido. Sin señal, las marcas quedan en el teléfono y se envían solas. Spec: `docs/superpowers/specs/2026-12-06-rovalia-relevamiento-campus-design.md`.
+
+- Solo escribe quien tiene el **código de equipo**. Se crea a mano en SQL (no se versiona): `insert into privado.relevamiento_codigos (codigo_sha256, equipo) values (sha256(convert_to('<código>', 'UTF8')), '<nombre del equipo>');`
+- Las marcas viven en `public.relevamiento`; el ETL las vuelve a aplicar al final de cada carga (`privado.reaplicar_relevamiento()`), buscando cada tramo por su geometría.
+- Para usarla en el celular hace falta HTTPS (GPS): el túnel de la guía por cámara sirve igual, con `https://<túnel>/relevar.html`.
+
 ## Guía por cámara
 
 Una página para el celular (`web/guia.html`) que una persona ciega lleva al pecho, con la cámara hacia adelante y auriculares. Le dice lo nuevo que aparece delante (puertas, escaleras, ascensores, obstáculos…) y, con un pitido que se acelera al acercarse, le avisa de lo que tiene en el camino. No necesita mapa. Spec: `docs/superpowers/specs/2026-12-05-rovalia-design.md` §13 y `docs/superpowers/specs/2026-12-06-rovalia-guia-camara-describe-todo-design.md`.

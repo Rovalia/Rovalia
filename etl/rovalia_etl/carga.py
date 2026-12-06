@@ -58,6 +58,12 @@ def cargar(conn: psycopg.Connection, nodos, tramos, lugares, relaciones, esquema
                 with cur.copy(q) as cp:
                     for fila in _filas(tablas[t], cols):
                         cp.write_row(fila)
+            # Las marcas del relevamiento en terreno (y los caminos grabados) se vuelven a aplicar
+            # sobre los tramos recién cargados, en la misma transacción.
+            if esquema == "public":
+                cur.execute("select to_regprocedure('privado.reaplicar_relevamiento()') is not null")
+                if cur.fetchone()[0]:
+                    cur.execute("select privado.reaplicar_relevamiento()")
         conn.commit()
     except Exception:
         conn.rollback()
