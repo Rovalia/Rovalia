@@ -78,7 +78,7 @@ Decisiones del equipo (2026-12-06):
   - `distanciaM`: cuánto se avanzó sobre la ruta.
   - `alejamientoM`: la distancia en línea recta de la persona a la ruta.
 - **Solo busca hacia adelante:** busca desde `desdeM − 10 m` hasta `desdeM + 200 m`. Así, una ruta que vuelve por la misma vereda no hace saltar la posición hacia atrás ni hacia adelante.
-- **Si en esa ventana nada queda a menos de 25 m**, busca en toda la ruta. Esto sirve cuando la persona estuvo fuera de la ruta.
+- **Si en esa ventana nada queda a menos de 25 m**, busca en toda la ruta, pero solo si la persona estaba alejada de la ruta (vuelve en otra parte) o si todavía no se ubicó (primera lectura buena). Si no, se mantiene el avance: un salto del GPS no lo mueve lejos ni da por dichos los giros del medio.
 
 ## 5. Qué dice y cuándo (`web/src/guia/navegacion.ts`, puro)
 

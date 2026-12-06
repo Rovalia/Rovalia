@@ -308,3 +308,29 @@ test("buscando tu ubicación no se dice si la primera lectura buena llega a tiem
   expect(nav.decidir(lectura(p(0, 0)), 14000).frase).toBe("Ruta de 190 metros hasta Biblioteca.");
   for (const t of rango(14250, 20000, 250)) expect(nav.decidir(null, t).frase).toBeNull();
 });
+
+// Hallazgo 8: saltos sobre la ruta. Ruta U: al norte 300 m, al este 30 m y de vuelta al sur por la vereda de enfrente.
+const U = trayecto([p(0, 0), p(0, 300), p(30, 300), p(30, 0)]);
+
+test("un salto del GPS hacia la otra vereda no adelanta la posición ni da por dichos los giros", () => {
+  const lecturas = [
+    ...rango(0, 50).map((y) => lectura(p(0, y))),
+    lectura(p(40, 50)), // salto: a 10 m de la vuelta (avance 580), a 40 m de donde va
+    ...rango(55, 295).map((y) => lectura(p(0, y))),
+  ];
+  const frases = caminar(crearNavegacion(U), lecturas).map((x) => x.frase);
+  expect(frases).toContain("En 30 metros, la ruta dobla a la derecha.");
+  expect(frases).toContain("La ruta dobla a la derecha.");
+});
+
+test("estando alejada, volver a la ruta en otra parte sí mueve la posición", () => {
+  const lecturas = [
+    ...rango(0, 50).map((y) => lectura(p(0, y))),
+    lectura(p(60, 50)),
+    lectura(p(60, 50)), // te alejaste
+    ...rango(0, 35).map((d) => lectura(p(30, 40 - d))), // vuelve por la vereda de enfrente, cerca del final
+  ];
+  const frases = caminar(crearNavegacion(U), lecturas).map((x) => x.frase);
+  expect(frases).toContain("Volviste a la ruta.");
+  expect(frases.at(-1)).toBe("Llegaste a Biblioteca.");
+});

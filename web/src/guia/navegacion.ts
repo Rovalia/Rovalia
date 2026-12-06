@@ -206,6 +206,9 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
         else cola.set("senal", { r: "senal", que: "con" });
       }
       ultimaBuenaEn = ahoraMs;
+      // Fuera de la ventana alrededor del avance solo se busca si todavía no se ubicó o si estaba alejada (vuelve en
+      // otra parte). Si no, un salto del GPS movería el avance lejos y daría por dichos los giros del medio.
+      const reubicable = !iniciado || alejadaDesde !== null;
       if (sinRecorrido) {
         llego = true;
         cola.clear();
@@ -217,7 +220,7 @@ export function crearNavegacion(t: TrayectoGuardado, opciones: { nueva?: boolean
         cola.set("inicio", { r: "inicio" });
       }
 
-      const p = proyectar(linea, lectura.punto, avanceM);
+      const p = proyectar(linea, lectura.punto, avanceM, reubicable);
       const enRuta = p.alejamientoM <= ALEJADO_M;
       if (enRuta) avanceM = p.distanciaM;
       ultima = { lectura, cercano: p.puntoMasCercano, alejamientoM: p.alejamientoM };

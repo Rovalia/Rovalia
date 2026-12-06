@@ -123,9 +123,10 @@ export function girosDe(linea: Linea): Giro[] {
 
 /**
  * Dónde va la persona sobre la línea. Busca solo entre `desdeM − 10` y `desdeM + 200`, así una ruta que vuelve
- * por la misma vereda no hace saltar la posición; si ahí nada queda a menos de 25 m, busca en toda la línea.
+ * por la misma vereda no hace saltar la posición; si ahí nada queda a menos de 25 m y `buscarTodo`, busca en toda
+ * la línea (para quien estuvo fuera de la ruta y vuelve en otra parte).
  */
-export function proyectar(linea: Linea, punto: Coordenada, desdeM = 0): Proyeccion {
+export function proyectar(linea: Linea, punto: Coordenada, desdeM = 0, buscarTodo = true): Proyeccion {
   // Una línea sin puntos (ruta vacía) no tiene dónde proyectar.
   if (!linea.puntos.length) return { distanciaM: 0, alejamientoM: Infinity, puntoMasCercano: punto };
   const p = aMetros(linea.origen, punto);
@@ -149,7 +150,7 @@ export function proyectar(linea: Linea, punto: Coordenada, desdeM = 0): Proyecci
     return mejor;
   };
   let r = buscar(desdeM - VENTANA_ATRAS_M, desdeM + VENTANA_ADELANTE_M);
-  if (!r || r.dist > BUSCAR_TODO_SI_M) {
+  if (buscarTodo && (!r || r.dist > BUSCAR_TODO_SI_M)) {
     const todo = buscar(-Infinity, Infinity);
     if (todo && (!r || todo.dist < r.dist)) r = todo;
   }
