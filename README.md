@@ -8,7 +8,9 @@ Una página para el celular (`web/guia.html`) que una persona ciega lleva al pec
 
 **Rovalia describe, nunca ordena.** Dice "Ascensor a la derecha, a unos pasos.", nunca "gira" ni "cruza". Acompaña al bastón o al perro guía; no los reemplaza, y no sirve para decidir cuándo cruzar una calle.
 
-### 1. Servidor de detección en el notebook
+Para probar en el celular basta con la página: `cd web && npm install && npx vite --host`, un túnel a ese puerto (`cloudflared tunnel --url http://localhost:5173`) y abrir `https://<túnel>/guia.html`. Vite bloquea los hosts desconocidos: para el túnel hay que arrancarlo con `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.trycloudflare.com npx vite --host`. El servidor del notebook (pasos 1 y 2) solo sirve para desarrollo. Mejoras de 2026-12-05: `docs/superpowers/specs/2026-12-05-rovalia-guia-camara-mejoras-design.md`.
+
+### 1. Servidor de detección en el notebook (solo desarrollo)
 
 ```bash
 cd vision
@@ -22,7 +24,7 @@ ROVALIA_MODELO=1 .venv/Scripts/python -m uvicorn servidor:app --port 8000
 - El servidor no guarda las imágenes ni las escribe en los logs: las procesa en memoria y las descarta.
 - Tests: `.venv/Scripts/python -m pytest -v` (rápidos) y `.venv/Scripts/python -m pytest -m modelo -v` (carga el modelo real).
 
-### 2. Túnel (la página es HTTPS y necesita `wss://`)
+### 2. Túnel (la página es HTTPS y necesita `wss://`) (solo desarrollo)
 
 ```bash
 cloudflared tunnel --url http://localhost:8000

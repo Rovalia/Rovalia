@@ -40,13 +40,15 @@ Hoy cada clase del modelo es un nombre de la guía. Ahora **varias clases del mo
 | `a flower pot` | `macetero` | obstáculo |
 | `a pillar` | `columna` | obstáculo |
 
+La puerta de vidrio usa además un ensamble en `DESCRIPCIONES` ("a photo of a glass door", "glass doors", "a glass entrance door"): en el modelo del celular subió de 0,10 a 0,20 en la captura de prueba.
+
 - `CLASES` (una clave por clase del modelo, con repetidos) va a `clases.json`, y la página ya lo lee como lista por índice: no cambia el formato.
 - `OBSTACULOS` (Python y `web/src/guia/tipos.ts`) suma `mesa`, `mostrador`, `macetero`, `columna`.
 - Umbrales: sin cambios. `puerta` 0,15 con confirmación en 2 de 3 cuadros (vale para los dos prototipos de puerta); el resto 0,35.
 - Frases nuevas posibles: "Mesa al frente, cerca.", "Columna a la izquierda, a unos pasos.", etc. Describen, no ordenan.
 - Se regenera `web/public/modelos/guia.onnx` con `exportar_onnx.py`.
 
-**Medido (YOLOE-26n a 320 px, cuadros del 2026-12-05):** puerta de vidrio 0,20; mesa con paño 0,80; puerta de madera 0,08–0,66.
+**Medido (YOLOE-26n a 320 px, cuadros del 2026-12-05):** puerta de vidrio 0,20 (con ensamble); mesa con paño 0,80; puerta de madera 0,08–0,66.
 
 ### 3.2 "Pasaste la puerta"
 
@@ -54,8 +56,11 @@ En `web/src/guia/orientacion.ts`, solo cuando el objetivo es `puerta`:
 
 1. Se guarda el momento en que la puerta **confirmada** estuvo `cerca` y `al frente`.
 2. Si después la puerta no se ve durante **4 cuadros seguidos** (~1 s) y eso empieza **dentro de los 2 s** desde la última vez que estuvo cerca y al frente, la guía dice una vez **"Pasaste la puerta."** (no urgente).
-3. Durante los **5 s** siguientes no dice "No veo la puerta.".
-4. Si la puerta vuelve a verse cerca y al frente, el ciclo empieza de nuevo.
+3. Mientras puede estar cruzándola (estuvo cerca y al frente hace ≤ 2 s y ya no se ve), no dice "No veo la puerta.".
+4. Durante los **5 s** siguientes a "Pasaste la puerta." tampoco dice "No veo la puerta.".
+5. Si la puerta vuelve a verse cerca y al frente, el ciclo empieza de nuevo.
+
+El estado de la guía se reinicia cada vez que se reanuda, para que una pausa larga no produzca un "Pasaste la puerta." falso.
 
 Limitación conocida: si la persona se da vuelta frente a la puerta, también deja de verla y la guía diría "Pasaste la puerta.". Se acepta para la demo.
 
