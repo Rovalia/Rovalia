@@ -941,25 +941,20 @@ function saveTripForGuide() {
   }
 }
 
+// Demo UDD: la guía es la página de demo-salon (doble toque para hablar), tal como la abre su Cerca.
 async function openCameraGuide() {
-  saveTripForGuide();
-  // La guía nueva (voz, doble toque para hablar) sigue el trayecto guardado en el celular (IndexedDB).
-  let src = "guia.html?viaje=" + Date.now();
-  if (trip) {
-    try {
-      const trayecto = trayectoDesdeRuta(trip, {
-        origen: trip.origin, origenNombre: trip.originName || "Tu ubicación",
-        destino: trip.destination, destinoNombre: trip.destinationName
-      });
-      guardarUltimoPerfil(trip.perfil);
-      await guardarTrayecto(trayecto);
-      src += "&trayecto=" + encodeURIComponent(trayecto.id);
-    } catch {
-      // Sin IndexedDB la guía abre sin trayecto.
-    }
+  if (!trip) return;
+  try {
+    const trayecto = trayectoDesdeRuta(trip, {
+      origen: trip.origin, origenNombre: trip.originName || "Tu ubicación",
+      destino: trip.destination, destinoNombre: trip.destinationName
+    });
+    guardarUltimoPerfil(trip.perfil);
+    await guardarTrayecto(trayecto);
+    location.href = "guia.html?trayecto=" + encodeURIComponent(trayecto.id);
+  } catch {
+    byId("guide-summary").textContent = "No pude guardar el trayecto en este celular.";
   }
-  byId("guide-frame").src = src;
-  showCameraGuide(true);
 }
 
 /** La guía va a pantalla completa; minimizada sigue funcionando (voz, cámara y GPS) mientras se ve el mapa. */

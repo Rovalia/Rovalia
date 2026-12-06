@@ -30,7 +30,7 @@ let pantalla: ReturnType<typeof pantallaGuia> | null = null;
 
 beforeEach(() => {
   document.documentElement.lang = "es";
-  document.title = "Aúna: guía por cámara";
+  document.title = "Rovalia: guía por cámara";
   document.body.innerHTML = "";
   raiz = document.createElement("div");
   document.body.append(raiz);
