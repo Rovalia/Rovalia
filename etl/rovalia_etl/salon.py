@@ -33,11 +33,12 @@ PASILLO_DESPUES_DE = {2, 3, 4, 5, 6, 7}
 # Balizas (QR) en cruces de pasillos: (pasillo vertical, pasillo horizontal).
 # Pasillos verticales: 0 = junto al escenario, 1..6 entre columnas, 7 = pared del fondo.
 # Pasillos horizontales: 0 = arriba de la fila 1, k = entre la fila k y la k+1, 6 = abajo de la fila 6.
-# R2–R5 son los cuatro puntos verdes del boceto; el resto marca los desvíos.
+# R2–R5 son los cuatro puntos verdes del boceto; el resto marca los desvíos. R14 y R15 van en el
+# pasillo de abajo del central, por donde rodea la ruta normal cuando hay accidente.
 BALIZAS = {
     "R1": (0, 3), "R2": (1, 3), "R3": (2, 2), "R4": (4, 3), "R5": (6, 3), "R6": (7, 3),
     "R7": (5, 0), "R8": (7, 0), "R9": (6, 5), "R10": (3, 5), "R11": (5, 1),
-    "R12": (0, 1), "R13": (0, 5),
+    "R12": (0, 1), "R13": (0, 5), "R14": (3, 4), "R15": (6, 4),
 }
 
 

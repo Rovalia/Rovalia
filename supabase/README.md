@@ -155,7 +155,7 @@ const { data } = await supabase.rpc("ruta_recinto", { recinto: "auditorio-demo",
 const { data: plano } = await supabase.rpc("plano_recinto", { recinto: "auditorio-demo" })
 ```
 
-- `origen` y `destino`: código de **baliza** (`R1`…`R13`, el QR pegado en ese cruce de pasillos) o de **puesto** (`A1`…`A63`, se llega por su `nodo_acceso`). No distingue mayúsculas.
+- `origen` y `destino`: código de **baliza** (`R1`…`R15`, el QR pegado en ese cruce de pasillos) o de **puesto** (`A1`…`A63`, se llega por su `nodo_acceso`). No distingue mayúsculas.
 - Costo de un tramo: `largo_m × Π (1 + severidad·k)` sobre las zonas activas a ≤ `recintos.margen_zona_m` de su punto medio (las zonas se dibujan sobre los puestos; el margen alcanza el pasillo de al lado). Un `accidente` con severidad 1 excluye el tramo en todos los perfiles.
 
 | `tipo` de zona | normal | neuro | silla | mayor | ciego |
@@ -168,13 +168,13 @@ const { data: plano } = await supabase.rpc("plano_recinto", { recinto: "auditori
 {"perfil": "neuro", "largo_m": 40.8, "costo": 40.8,
  "puntos": [{"x": 2.2, "y": 6.9, "baliza": "R1"}, {"x": 8.8, "y": 6.9, "baliza": "R2"}],
  "balizas": ["R1", "R2", "R4", "R11", "R7", "R8", "R6"],
- "avisos": [{"codigo": "peluqueria", "tipo": "lugar_con_protocolo", "refugio": true, "a_m": 19.7,
+ "avisos": [{"codigo": "peluqueria", "tipo": "lugar_con_protocolo", "refugio": true, "puesto": "A13", "baliza_previa": "R4", "a_m": 19.2,
              "nombre": "Peluquería con protocolo de neurodivergencia (A4, A5, A12, A13)", "mensaje": "..."}],
  "evitadas": [{"codigo": "accidente-a10", "tipo": "accidente", "nombre": "Accidente (A10, A11, A28, A29)"}]}
 ```
 
 - `puntos` (recortado aquí) y `balizas` van en el orden del recorrido. `balizas` es la secuencia de QR que la persona va a ver.
-- `avisos`: zonas activas que la ruta toca (o refugios a ≤ margen + 1 m), una vez cada una, ordenadas por `a_m` = metros desde el origen. `mensaje` es el texto para leer en voz alta.
+- `avisos`: zonas activas que la ruta toca (o refugios a ≤ margen + 1 m), una vez cada una, en el orden del recorrido. `mensaje` es el texto para leer en voz alta. Para ubicar el aviso, usa `puesto` (el puesto junto al que se va caminando cuando aparece la zona: "a la altura de A33") y `baliza_previa` (la última baliza antes de ella), **no** `a_m`: las medidas del salón son estimadas y `a_m` sirve solo para ordenar.
 - `evitadas`: zonas negativas activas que la ruta no toca.
 - Errores (`200`): `{"error":"recinto_desconocido"}`, `{"error":"punto_desconocido","codigo":"Z99"}`, `{"error":"sin_ruta"}`. Excepción `perfil_invalido`.
 - `plano_recinto` devuelve `recinto`, `nodos`, `tramos`, `puestos` y `zonas` (polígonos en GeoJSON, coordenadas en metros) para dibujar el plano.

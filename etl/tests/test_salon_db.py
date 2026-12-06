@@ -22,6 +22,8 @@ def salon(db):
                              ("public.capa_recinto(text)", "20261206000017_recinto_georef.sql")):
         if db.execute("select to_regprocedure(%s)", (funcion,)).fetchone()[0] is None:
             db.execute((MIGRACIONES / archivo).read_text(encoding="utf-8"))
+    if not db.execute("select prosrc like '%%baliza_previa%%' from pg_proc where proname = 'ruta_recinto'").fetchone()[0]:
+        db.execute((MIGRACIONES / "20261206000018_recinto_avisos_por_puesto.sql").read_text(encoding="utf-8"))
     seed = "\n".join(l for l in sql(construir(Medidas())).splitlines() if l not in ("begin;", "commit;"))
     db.execute(seed)
     return db
@@ -44,7 +46,16 @@ def test_sin_accidente_normal_va_derecho_y_neuro_esquiva_la_congestion(salon):
     n = ruta(salon, "R1", "R6", "normal")
     assert n["balizas"] == ["R1", "R2", "R4", "R5", "R6"]
     assert n["largo_m"] == pytest.approx(28.2)
-    assert "congestion-a31" in codigos(n["avisos"])
+    aviso = next(a for a in n["avisos"] if a["codigo"] == "congestion-a31")
+    # Se entra al último tramo por R5; a cada lado del pasillo hay un puesto (A28 y A33) y gana el
+    # que está pegado a la zona.
+    assert (aviso["puesto"], aviso["baliza_previa"]) == ("A33", "R5")
+
+    # Con el accidente, normal rodea por el pasillo de abajo y pasa por R14 y R15.
+    activar(salon, "accidente-a10", True)
+    con = ruta(salon, "R1", "R6", "normal")
+    assert {"R14", "R15"} <= set(con["balizas"])
+    assert next(a for a in con["avisos"] if a["codigo"] == "congestion-a31")["baliza_previa"] == "R15"
 
     q = ruta(salon, "R1", "R6", "neuro")
     assert q["largo_m"] == pytest.approx(32.4)
@@ -74,6 +85,7 @@ def test_avisos_en_orden_de_distancia(salon):
     distancias = [a["a_m"] for a in r["avisos"]]
     assert distancias == sorted(distancias)
     assert r["avisos"][0]["codigo"] == "silenciosa-escenario"
+    assert all(a["puesto"] and a["baliza_previa"] for a in r["avisos"])
 
 
 def test_destino_por_puesto_y_errores(salon):
@@ -123,4 +135,4 @@ def test_georreferencia_rota_y_traslada(salon):
 
     capa = salon.execute("select capa_recinto('auditorio-demo')").fetchone()[0]
     capas = [f["properties"]["capa"] for f in capa["features"]]
-    assert (capas.count("puesto"), capas.count("zona"), capas.count("baliza")) == (63, 7, 13)
+    assert (capas.count("puesto"), capas.count("zona"), capas.count("baliza")) == (63, 7, 15)
