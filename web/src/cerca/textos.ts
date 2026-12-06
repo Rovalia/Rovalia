@@ -11,7 +11,7 @@ export class ErrorRovalia extends Error {
 
 const MENSAJES: Record<string, string> = {
   fuera_de_area: "Uno de los puntos está fuera de la zona que cubre Rovalia (Providencia y Las Condes).",
-  muy_lejos: "El origen y el destino están a más de 10 km. Rovalia calcula trayectos a pie.",
+  muy_lejos: "El origen y el destino están a más de 10 km: es mucho para ir solo a pie. En «Cómo ir», elige «A pie, en Metro y micro».",
   sin_ruta: "Rovalia no encontró un trayecto para este perfil.",
   perfil_invalido: "Ese perfil de ruta no está disponible.",
   sin_safepoint: "No hay lugares de pausa a menos de 2 km.",
@@ -50,6 +50,15 @@ export type Safepoint = {
 
 export type Linea = { type: "Feature"; geometry: { type: "LineString"; coordinates: Coordenada[] }; properties: Record<string, unknown> };
 
+export type ParadaEtapa = { id: string; nombre: string; lat: number; lon: number };
+export type Afluencia = { indice: number; nivel: "baja" | "media" | "alta" | "muy alta" };
+export type EtapaTransporte = {
+  modo: "metro" | "bus"; linea: string; linea_nombre: string | null; color: string; direccion: string;
+  paradas: number; desde: ParadaEtapa; hasta: ParadaEtapa; espera_min: number; viaje_min: number; minutos: number;
+  largo_m: number; afluencia: Afluencia | null;
+};
+export type Etapa = { modo: "a_pie"; largo_m: number; minutos: number } | EtapaTransporte;
+
 export type RutaRovalia = {
   perfil: string;
   geojson: { type: "FeatureCollection"; features: Linea[] };
@@ -58,6 +67,21 @@ export type RutaRovalia = {
   ruido_medio: number | null;
   tramos_desconocidos: number;
   safepoints: Safepoint[];
+  /** Solo `ruta_transporte`: a pie, en Metro o en micro, en orden. */
+  etapas?: Etapa[];
+  minutos?: number;
+  largo_pie_m?: number;
+};
+
+const esParada = (p: unknown): p is ParadaEtapa => {
+  const x = p as ParadaEtapa | null;
+  return Boolean(x) && typeof x!.nombre === "string" && esCoordenada([x!.lon, x!.lat]);
+};
+const esEtapa = (e: unknown): e is Etapa => {
+  const x = e as Etapa | null;
+  if (!x) return false;
+  if (x.modo === "a_pie") return Number.isFinite(x.largo_m);
+  return (x.modo === "metro" || x.modo === "bus") && typeof x.linea === "string" && esParada(x.desde) && esParada(x.hasta);
 };
 
 const esCoordenada = (p: unknown): p is Coordenada =>
@@ -87,7 +111,31 @@ export function validarRuta(json: unknown): RutaRovalia {
     ruido_medio: Number.isFinite(r.ruido_medio) ? Number(r.ruido_medio) : null,
     tramos_desconocidos: Number(r.tramos_desconocidos) || 0,
     safepoints: (Array.isArray(r.safepoints) ? r.safepoints : []).filter(esLugarValido),
+    ...(Array.isArray(r.etapas) ? {
+      etapas: r.etapas.filter(esEtapa),
+      minutos: Number(r.minutos) || 0,
+      largo_pie_m: Number(r.largo_pie_m) || 0,
+    } : {}),
   };
+}
+
+/** "Línea 1 del Metro" o "la micro 430". */
+export function nombreLinea(e: Pick<EtapaTransporte, "modo" | "linea" | "linea_nombre">): string {
+  if (e.modo === "metro") return (e.linea_nombre || e.linea.replace(/^L/, "Línea ")) + " del Metro";
+  return "la micro " + e.linea;
+}
+
+const minutos = (m: number) => (m <= 1 ? "1 minuto" : `${Math.round(m)} minutos`);
+
+/** Una etapa del trayecto en palabras, para la lista de la guía y para la voz. */
+export function describirEtapa(e: Etapa): string {
+  if (e.modo === "a_pie") return `A pie, unos ${Math.max(10, Math.round(e.largo_m / 10) * 10)} metros (${minutos(e.minutos)}).`;
+  const linea = nombreLinea(e);
+  const tramo = e.modo === "metro" ? (e.paradas === 1 ? "1 estación" : `${e.paradas} estaciones`) : (e.paradas === 1 ? "1 parada" : `${e.paradas} paradas`);
+  const espera = e.espera_min >= 1 ? `, más ${e.espera_min <= 1 ? "" : "unos "}${minutos(e.espera_min)} de espera` : "";
+  const afluencia = e.afluencia ? ` Afluencia a esta hora: ${e.afluencia.nivel}.` : "";
+  return `${linea.charAt(0).toUpperCase() + linea.slice(1)}, dirección ${e.direccion}: de ${e.desde.nombre} a ${e.hasta.nombre}, `
+    + `${tramo} (${minutos(e.viaje_min)}${espera}).${afluencia}`;
 }
 
 export function describirProtocolo(p: Protocolo | undefined): string[] {

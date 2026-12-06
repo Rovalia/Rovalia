@@ -1678,3 +1678,40 @@ body.camera-open .help-trigger {
     min-height: 0;
   }
 }
+
+/* Etapas del trayecto con transporte público: a pie, en Metro o en micro */
+.trip-stages {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+  counter-reset: etapa;
+}
+
+.trip-stages .stage {
+  counter-increment: etapa;
+  position: relative;
+  padding: 10px 12px 10px 44px;
+  border: 1px solid rgba(20, 98, 131, .25);
+  border-left: 8px solid var(--stage-color, #146283);
+  border-radius: 10px;
+  background: rgba(255, 250, 240, .85);
+  line-height: 1.4;
+}
+
+.trip-stages .stage::before {
+  content: counter(etapa);
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  font-weight: 800;
+}
+
+.trip-stages .stage-a_pie {
+  border-left-style: dotted;
+}
+
+.trip-stages .stage-crowded {
+  background: #fff0e6;
+}

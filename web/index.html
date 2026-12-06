@@ -117,6 +117,10 @@
                 <h3>Cómo vas</h3>
                 <label>Desde <select id="trip-origin" required></select></label>
                 <label>Perfil de ruta <select id="trip-profile"></select></label>
+                <label>Cómo ir <select id="trip-mode">
+                  <option value="pie">Solo a pie</option>
+                  <option value="transporte">A pie, en Metro y micro</option>
+                </select></label>
                 <p class="muted" id="trip-origin-note">Si no compartes tu ubicación, elige una estación o toca el mapa para marcar desde dónde sales.</p>
                 <div><button type="submit" class="primary" id="trip-start">Iniciar guía</button></div>
                 <p id="trip-status" class="status" role="status"></p>
@@ -190,6 +194,7 @@
               <div class="eyebrow">Guía en curso</div>
               <h2 id="guide-title">Tu trayecto</h2>
               <p id="guide-summary"></p>
+              <ol class="trip-stages" id="guide-stages" hidden></ol>
               <button type="button" class="primary camera-return" id="camera-return" hidden>Volver a la guía por cámara</button>
               <p class="muted">La guía por cámara te lleva hasta el destino: dice por dónde sigue el camino, los giros, los peligros avisados y la llegada, y avisa los obstáculos que la cámara ve delante. Acompaña al bastón o al perro guía; no los reemplaza.</p>
               <div class="actions guide-actions">

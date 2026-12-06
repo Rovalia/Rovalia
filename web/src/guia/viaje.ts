@@ -2,7 +2,7 @@
 // guia.html; la guía, con el mismo toque, enciende la cámara (obstáculos) y este acompañante (GPS y brújula),
 // que dice por dónde sigue el camino, los giros, los peligros avisados y la llegada. Una sola voz para todo:
 // el obstáculo del camino va primero; la indicación espera a que la voz quede libre, salvo que sea urgente.
-import { crearNavegador, type Indicacion, type PeligroEnRuta, type Punto } from "./navegacion";
+import { crearNavegador, type EtapaViaje, type Indicacion, type PeligroEnRuta, type Punto } from "./navegacion";
 
 export const CLAVE_VIAJE = "cerca.viaje";
 
@@ -13,6 +13,8 @@ export type DatosViaje = {
   tramos: Punto[][];
   peligros: PeligroEnRuta[];
   largo_m?: number;
+  /** Etapas en Metro o micro, si el trayecto las tiene. */
+  etapas?: EtapaViaje[];
 };
 
 export const TIPOS_PELIGRO_GUIA: readonly [string, string][] = [
@@ -42,9 +44,13 @@ export function leerViaje(guardado: string | null): DatosViaje | null {
     const tramos = v.tramos.filter((t): t is Punto[] => Array.isArray(t) && t.length >= 2 && t.every(esPunto));
     const peligros = (Array.isArray(v.peligros) ? v.peligros : []).filter(
       (p): p is PeligroEnRuta => Boolean(p) && esPunto(p.punto) && typeof p.texto === "string");
+    const etapas = (Array.isArray(v.etapas) ? v.etapas : []).filter(
+      (e): e is EtapaViaje => Boolean(e) && (e.modo === "metro" || e.modo === "bus") && typeof e.linea === "string"
+        && typeof e.direccion === "string" && esPunto(e.desde?.punto) && esPunto(e.hasta?.punto)
+        && typeof e.desde.nombre === "string" && typeof e.hasta.nombre === "string");
     return {
       destino: v.destino, puntoDestino: v.puntoDestino, origen: esPunto(v.origen) ? v.origen : undefined, tramos, peligros,
-      largo_m: Number(v.largo_m) || undefined,
+      largo_m: Number(v.largo_m) || undefined, ...(etapas.length ? { etapas } : {}),
     };
   } catch {
     return null;
@@ -118,6 +124,7 @@ export function crearAcompanante(datos: DatosViaje, deps: DepsAcompanante = {}):
   const ahora = deps.ahora ?? (() => performance.now());
   const nav = crearNavegador(datos.tramos, {
     destino: datos.destino, puntoDestino: datos.puntoDestino, origen: datos.origen, peligros: datos.peligros,
+    etapas: datos.etapas,
   });
   let indicacion: HTMLElement | null = null;
   let detalle: HTMLElement | null = null;
