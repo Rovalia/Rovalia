@@ -163,7 +163,8 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 - `ponerTrayecto(t)`:
   - muestra el resumen y el botón de cámara;
   - crea la navegación con `{ sinInicio: true }`, para no repetir el largo ya dicho en "Te llevo a …" (`{ nueva: true }` diría "Ruta nueva de … metros.");
-  - si la guía estaba en pausa, la empieza (el toque doble es un gesto válido para audio y ubicación);
+  - si la guía estaba en pausa al pedirlo, la empieza (el toque doble es un gesto válido para audio y ubicación);
+  - si se pausó mientras buscaba (o se pausó y se reanudó), no la empieza: el trayecto queda puesto en pausa y se dice "Trayecto listo hasta …" (§5);
   - si estaba solo con cámara, la cámara sigue encendida.
 - **Un trayecto en curso** se reemplaza.
 - **El título** pasa a "Guía del trayecto".
