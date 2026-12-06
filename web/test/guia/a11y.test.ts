@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import axe from "axe-core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Escucha, ResultadoEscucha } from "../../src/guia/escucha";
 import { pantallaGuia, type DepsGuia } from "../../src/guia/guia";
 import type { Lectura } from "../../src/guia/navegacion";
 import type { Cuadro, Deteccion } from "../../src/guia/tipos";
@@ -57,10 +58,13 @@ test("el botón grande se llama 'Empezar guía'; no hay enlace a red.html mientr
   expect(region()).toBeTruthy();
 });
 
-test("no pregunta qué buscas: un solo botón, sin botones de objetivo", () => {
+test("no pregunta qué buscas: 'Hablar con la guía' y 'Empezar guía', sin botones de objetivo", () => {
   pantalla = pantallaGuia(raiz, depsFalsas());
   expect(raiz.textContent).not.toContain("¿Qué buscas?");
-  expect([...raiz.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["Empezar guía"]);
+  const visibles = [...raiz.querySelectorAll("button")].filter((b) => !b.hidden);
+  expect(visibles.map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim())).toEqual(["Hablar con la guía", "Empezar guía"]);
+  // El botón de la cámara existe, pero sin trayecto está oculto.
+  expect((raiz.querySelector(".boton-camara") as HTMLButtonElement).hidden).toBe(true);
   expect(raiz.querySelector("[aria-pressed]")).toBeNull();
 });
 
@@ -219,7 +223,8 @@ test("con trayecto: resumen, 'Empezar trayecto' y la cámara se enciende aparte"
   const deps = depsFalsas({ trayecto: trayectoDePrueba, posicion: { vigilar: vi.fn(() => () => {}) } });
   pantalla = pantallaGuia(raiz, deps);
   expect(raiz.querySelector(".resumen")?.textContent).toBe("Hacia Biblioteca · 140 m");
-  const [principal, botonCamara] = raiz.querySelectorAll("button");
+  const principal = raiz.querySelector(".principal") as HTMLButtonElement;
+  const botonCamara = raiz.querySelector(".boton-camara") as HTMLButtonElement;
   expect(principal.textContent).toBe("Empezar trayecto");
   expect(botonCamara.textContent).toBe("Encender cámara");
   expect((botonCamara as HTMLButtonElement).disabled).toBe(true);
@@ -268,7 +273,7 @@ test("con trayecto, sin permiso de ubicación: lo dice", async () => {
     posicion: { vigilar: vi.fn((_leer, fallar) => { fallar({ code: 1 }); return () => {}; }) },
   });
   pantalla = pantallaGuia(raiz, deps);
-  raiz.querySelector("button")!.click();
+  (raiz.querySelector(".principal") as HTMLButtonElement).click();
   await Promise.resolve();
   expect(raiz.querySelector(".estado")?.textContent).toBe("Necesito tu ubicación para seguir el trayecto.");
   expect(deps.voz.decir).toHaveBeenCalledWith("Necesito tu ubicación para seguir el trayecto.", true);
@@ -281,7 +286,7 @@ test("con trayecto: la primera lectura buena dice el inicio", async () => {
     posicion: { vigilar: vi.fn((alLeer) => { leer = alLeer; return () => {}; }) },
   });
   pantalla = pantallaGuia(raiz, deps);
-  raiz.querySelector("button")!.click();
+  (raiz.querySelector(".principal") as HTMLButtonElement).click();
   leer!({ punto: trayectoDePrueba.origen, precisionM: 5, rumboMarcha: null, rumboBrujula: null });
   expect(deps.voz.decir).toHaveBeenCalledWith("Ruta de 140 metros hasta Biblioteca.", false);
   expect(fraseVisible().textContent).toBe("Ruta de 140 metros hasta Biblioteca.");
@@ -311,4 +316,94 @@ test("un trayecto que no está en el celular: sigue solo con la cámara y lo avi
   boton("Empezar guía").click();
   await vi.waitFor(() => expect(region().textContent).toContain("No encontré el trayecto. Prepáralo en Trayectos."));
   expect(deps.camara.abrir).toHaveBeenCalled();
+});
+
+// Pedidos hablados (spec voz).
+
+const hablar = () => raiz.querySelector(".hablar") as HTMLButtonElement;
+const llamadasVoz = (deps: DepsGuia) => (deps.voz.decir as ReturnType<typeof vi.fn>).mock.calls as [string, boolean?][];
+
+function escuchaFalsa(...resultados: ResultadoEscucha[]): Escucha {
+  return {
+    escuchar: vi.fn(async () => resultados.shift() ?? { error: "nada" as const }),
+    cancelar: vi.fn(),
+  };
+}
+
+test("toque doble: un click sin pointerdown escucha; calla la voz, detiene el tono y suena el aviso", async () => {
+  const escucha = escuchaFalsa({ textos: ["cuánto falta"] });
+  const deps = depsFalsas({ escucha, vibrar: vi.fn() });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalledTimes(1));
+  expect(deps.voz.callar).toHaveBeenCalled();
+  expect(deps.tono.detener).toHaveBeenCalled();
+  expect(deps.tono.avisoEscucha).toHaveBeenCalled();
+  expect(deps.vibrar).toHaveBeenCalledWith(60);
+});
+
+test("con trayecto, '¿cuánto falta?' dice los metros hasta el destino", async () => {
+  const deps = depsFalsas({
+    trayecto: trayectoDePrueba,
+    posicion: { vigilar: vi.fn(() => () => {}) },
+    escucha: escuchaFalsa({ textos: ["¿cuánto falta?"] }),
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith("Faltan 140 metros hasta Biblioteca.", true));
+});
+
+test("'repite' dice de nuevo, urgente, la última frase dicha", async () => {
+  const deps = depsFalsas({ escucha: escuchaFalsa({ textos: ["repite"] }) });
+  pantalla = pantallaGuia(raiz, deps);
+  pantalla.anunciar("Modo sin conexión");
+  hablar().click();
+  await vi.waitFor(() =>
+    expect(llamadasVoz(deps).filter(([f, u]) => f === "Modo sin conexión" && u === true)).toHaveLength(2),
+  );
+});
+
+test("sin trayecto y en pausa, 'llévame a un baño' arma el trayecto y la guía lo sigue", async () => {
+  const frase = "Te llevo a Baño público, a 140 metros.";
+  const buscarDestino = vi.fn(async () => ({ frase, trayecto: trayectoDePrueba }));
+  const deps = depsFalsas({
+    posicion: { vigilar: vi.fn(() => () => {}) },
+    enLinea: () => true,
+    ultimoPerfil: () => "normal",
+    escucha: escuchaFalsa({ textos: ["llévame a un baño"] }),
+    buscarDestino,
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith(frase, true));
+  expect(buscarDestino).toHaveBeenCalledWith("bano", { reciente: null, perfil: "normal" });
+  const dichas = llamadasVoz(deps).map(([f]) => f);
+  expect(dichas.indexOf("Buscando un baño.")).toBeGreaterThanOrEqual(0);
+  expect(dichas.indexOf("Buscando un baño.")).toBeLessThan(dichas.indexOf(frase));
+  expect(raiz.querySelector("h1")?.textContent).toBe("Guía del trayecto");
+  expect((raiz.querySelector(".resumen") as HTMLElement).hidden).toBe(false);
+  expect((raiz.querySelector(".boton-camara") as HTMLButtonElement).hidden).toBe(false);
+  expect((raiz.querySelector(".principal") as HTMLButtonElement).textContent).toBe("Pausar trayecto");
+});
+
+test("una escucha cancelada no dice nada", async () => {
+  const escucha = escuchaFalsa({ error: "cancelada" });
+  const deps = depsFalsas({ escucha });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 0));
+  expect(deps.voz.decir).not.toHaveBeenCalled();
+});
+
+test("el botón grande se llama siempre 'Hablar con la guía', aunque cambie la frase visible", async () => {
+  const deps = depsFalsas({ escucha: escuchaFalsa({ textos: ["algo sin sentido"] }) });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(fraseVisible().textContent).toContain("No entendí."));
+  expect(hablar().getAttribute("aria-label")).toBe("Hablar con la guía");
+  expect(hablar().contains(fraseVisible())).toBe(true);
+  expect(fraseVisible().getAttribute("aria-hidden")).toBe("true");
+  const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
+  expect(r.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
