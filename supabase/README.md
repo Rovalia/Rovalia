@@ -1,6 +1,8 @@
 # Grafo de Rovalia en Supabase: contrato de las RPC
 
-Proyecto `kfysmokfvcqryupexher`. Datos de **Providencia y Las Condes** (OSM, Croma Red Movilidad, Copernicus DEM).
+Proyecto `kfysmokfvcqryupexher`.
+
+> **Migraciones en producción:** se aplicaron con `apply_migration` y quedaron registradas con marcas de tiempo (`20261206004405`…) que no coinciden con los nombres de archivo de `supabase/migrations/`. No uses `supabase db push` sin antes alinear el historial (`supabase migration repair`): intentaría reaplicar todas. Una migración nueva se aplica sola, por ejemplo con `psql -f` o `apply_migration`. Datos de **Providencia y Las Condes** (OSM, Croma Red Movilidad, Copernicus DEM).
 Todas las funciones se llaman por PostgREST con la clave `anon` (o con un usuario logueado, rol `authenticated`).
 Las lecturas van por RPC (o por RLS, solo las filas propias). Los roles de la API **solo escriben** por estas RPC: `calificar`, `reportar_calificacion`, `avisar_peligro`, `quitar_peligro` y `valorar_trayecto`; además, cada persona escribe y borra su propia fila de `fichas`. No hay INSERT/UPDATE directo sobre `peligros`, `calificaciones` ni `encuestas_trayecto` (migración `20261206000020_escritura_solo_por_rpc.sql`): las RPC son las que validan.
 
@@ -259,7 +261,7 @@ Como `ruta`, pero puede combinar caminata con Metro y micros. Sin el límite de 
     cd etl && DATABASE_URL=$LOCAL .venv/Scripts/python -m pytest
     ```
 
-    Las migraciones se aplican con `psql` y en orden de nombre (no con `supabase db reset`: hay dos archivos con el prefijo `20261206000017` y la CLI usa el prefijo como versión). No hace falta la carga del ETL: los tests arman sus propios datos en ZONA_TEST o en `rovalia_test`. Todavía no se probó de punta a punta con un stack local; si una migración falla, revisa que el stack traiga las extensiones que usa (`postgis`, `pgrouting`, `pg_cron`, `pg_net`).
+    Las migraciones se aplican con `psql` y en orden de nombre (también sirve `supabase db reset`). No hace falta la carga del ETL: los tests arman sus propios datos en ZONA_TEST o en `rovalia_test`. Todavía no se probó de punta a punta con un stack local; si una migración falla, revisa que el stack traiga las extensiones que usa (`postgis`, `pgrouting`, `pg_cron`, `pg_net`).
 
 ## Calificaciones
 
