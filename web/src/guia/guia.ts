@@ -153,6 +153,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   // Pedidos hablados.
   let escuchando = false;
   let buscando = false;
+  /** Un aviso que llegó mientras escuchaba, sin reparto: se muestra en el estado al terminar de escuchar. */
+  let avisoEnEspera: string | null = null;
 
   /** Frases de guía: las dice la voz; aquí solo se ven (no es región viva, para no oírlas dos veces). */
   function mostrar(frase: string) {
@@ -164,8 +166,20 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     estado.textContent = texto;
   }
 
-  /** Avisos del sistema (modo sin conexión, errores): se dicen cortando lo anterior y van a la región viva. */
+  /**
+   * Avisos del sistema (modo sin conexión, errores): se dicen cortando lo anterior y van a la región viva. Mientras
+   * escucha no se habla encima del micrófono: con el reparto, el aviso espera su turno ahí; sin él, se muestra en el
+   * estado al terminar de escuchar (los avisos de la cámara que falla se repiten igual).
+   */
   function anunciar(frase: string) {
+    if (escuchando) {
+      if (!reparto) {
+        avisoEnEspera = frase;
+        return;
+      }
+      reparto.sistema(frase);
+      return mostrarEstado(frase);
+    }
     voz.decir(frase, true);
     mostrarEstado(frase);
   }
@@ -466,6 +480,11 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     buscando = true;
     /** Si la guía se pausa (o se pausa y se reanuda) mientras busca, el trayecto no la vuelve a empezar solo. */
     const turnoAlPedir = turno;
+    /** Si la persona volvió a abrir el micrófono mientras buscaba, gana el resultado: puede volver a pedir. */
+    const decirResultado = (frase: string) => {
+      if (escuchando) deps.escucha?.cancelar();
+      responder(frase);
+    };
     try {
       const reciente = ultimaLectura && performance.now() - ultimaLecturaEn < RECIENTE_MS ? ultimaLectura.punto : null;
       const perfil = (trayecto?.perfil as Perfil | undefined) ?? (deps.ultimoPerfil ?? leerUltimoPerfil)();
@@ -473,11 +492,11 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       if (r.trayecto) {
         ponerTrayecto(r.trayecto, turno === turnoAlPedir);
         // Se pausó mientras buscaba: el trayecto queda listo, sin "Te llevo a …".
-        if (!activo) return responder(fraseTrayectoListo(r.trayecto.destinoNombre, largoDelTrayecto(r.trayecto)));
+        if (!activo) return decirResultado(fraseTrayectoListo(r.trayecto.destinoNombre, largoDelTrayecto(r.trayecto)));
       }
-      responder(r.frase);
+      decirResultado(r.frase);
     } catch {
-      responder(FRASE_SIN_CONEXION_BUSQUEDA);
+      decirResultado(FRASE_SIN_CONEXION_BUSQUEDA);
     } finally {
       buscando = false;
     }
@@ -526,9 +545,14 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     if ("error" in r) {
       const frase = fraseDeErrorEscucha(r.error);
       if (frase) responder(frase, false);
-      return;
+    } else {
+      atender(entenderPedido(r.textos));
     }
-    atender(entenderPedido(r.textos));
+    // El aviso que llegó mientras escuchaba (sin reparto), después de la respuesta.
+    if (avisoEnEspera !== null) {
+      mostrarEstado(avisoEnEspera);
+      avisoEnEspera = null;
+    }
   }
 
   // Toque doble con el dedo (pointerup) o el click que manda el lector de pantalla o el teclado (sin dedo).

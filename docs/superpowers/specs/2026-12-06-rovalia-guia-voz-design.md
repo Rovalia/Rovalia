@@ -46,6 +46,11 @@ Decisiones del equipo (2026-12-06):
 3. Escucha hasta **6 s** (`ESCUCHA_MAX_MS`), con un solo resultado, en `es-CL`.
 4. Otro toque doble mientras escucha **cancela**, sin decir nada.
 5. Al terminar, con un texto o con un error, se dice la respuesta, que es **urgente**: corta lo que haya.
+6. **Los avisos del sistema** (`anunciar`: cámara que falla, sin permiso de ubicación, modo sin conexión) no se dicen encima del micrófono:
+   - con trayecto, van al reparto (`reparto.sistema`, que espera mientras escucha) y al estado;
+   - sin trayecto, el último queda guardado y se muestra en el estado al terminar de escuchar, después de la respuesta (los avisos de la cámara que falla se repiten igual);
+   - las frases urgentes de la cámara (un obstáculo cerca) se dicen como siempre.
+7. **Si llega el resultado de una búsqueda** (§5) con el micrófono abierto otra vez, se cancela la escucha y se dice el resultado: gana el resultado y la persona puede volver a pedir.
 
 ### 2.4 El reconocedor (`web/src/guia/escucha.ts`)
 

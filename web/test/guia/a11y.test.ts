@@ -408,6 +408,69 @@ test("si la guía se pausa mientras busca, el trayecto queda listo en pausa y no
   expect(boton("Empezar trayecto")).toBeTruthy();
 });
 
+/** Una escucha que queda abierta hasta que se le entrega un resultado o se cancela. */
+function escuchaAbierta() {
+  let entregar: ((r: ResultadoEscucha) => void) | null = null;
+  const escucha = {
+    escuchar: vi.fn(() => new Promise<ResultadoEscucha>((ok) => { entregar = ok; })),
+    cancelar: vi.fn(() => entregar?.({ error: "cancelada" })),
+  };
+  return { escucha, entregar: (r: ResultadoEscucha) => entregar?.(r) };
+}
+
+test("si el resultado de la búsqueda llega con el micrófono abierto, cierra la escucha y lo dice", async () => {
+  const { escucha, entregar } = escuchaAbierta();
+  let resultado: ((r: { frase: string; trayecto: null }) => void) | undefined;
+  const buscarDestino = vi.fn(() => new Promise<{ frase: string; trayecto: null }>((ok) => { resultado = ok; }));
+  const deps = depsFalsas({ enLinea: () => true, ultimoPerfil: () => "normal", escucha, buscarDestino });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalledTimes(1));
+  entregar({ textos: ["llévame a un baño"] });
+  await vi.waitFor(() => expect(buscarDestino).toHaveBeenCalled());
+  hablar().click(); // vuelve a abrir el micrófono mientras busca
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalledTimes(2));
+  resultado!({ frase: "No encontré un baño cerca.", trayecto: null });
+  await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith("No encontré un baño cerca.", true));
+  expect(escucha.cancelar).toHaveBeenCalledTimes(1);
+});
+
+test("sin trayecto, un aviso mientras escucha no se dice: se muestra en el estado después de la respuesta", async () => {
+  const { escucha, entregar } = escuchaAbierta();
+  const deps = depsFalsas({ escucha });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalled());
+  pantalla.anunciar("Modo sin conexión");
+  expect(llamadasVoz(deps).map(([f]) => f)).not.toContain("Modo sin conexión");
+  expect(region().textContent).not.toContain("Modo sin conexión");
+  entregar({ textos: ["cuánto falta"] });
+  await vi.waitFor(() => expect(region().textContent).toBe("Modo sin conexión"));
+  expect(deps.voz.decir).toHaveBeenCalledWith("No hay un trayecto en curso.", true);
+  expect(llamadasVoz(deps).map(([f]) => f)).not.toContain("Modo sin conexión");
+});
+
+test("con trayecto, un aviso mientras escucha espera en el reparto y se dice al terminar de escuchar", async () => {
+  const { escucha, entregar } = escuchaAbierta();
+  let fallar: ((e: { code: number }) => void) | undefined;
+  const deps = depsFalsas({
+    trayecto: trayectoDePrueba,
+    posicion: { vigilar: vi.fn((_leer, alFallar) => { fallar = alFallar; return () => {}; }) },
+    escucha,
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar trayecto").click();
+  hablar().click();
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalled());
+  const aviso = "Necesito tu ubicación para seguir el trayecto.";
+  fallar!({ code: 1 }); // se quita el permiso de ubicación mientras escucha
+  expect(region().textContent).toBe(aviso);
+  await new Promise((r) => setTimeout(r, 600)); // pasan pasos de la navegación: mientras escucha, no se dice
+  expect(llamadasVoz(deps).map(([f]) => f)).not.toContain(aviso);
+  entregar({ error: "cancelada" });
+  await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith(aviso, false));
+});
+
 test("una escucha cancelada no dice nada", async () => {
   const escucha = escuchaFalsa({ error: "cancelada" });
   const deps = depsFalsas({ escucha });
