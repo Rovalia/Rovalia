@@ -153,11 +153,12 @@ El Worker del MVP (`GET /api/lugar/:clave`, no implementado aquí):
 Para la demo en el salón (`recinto = 'auditorio-demo'`). Es un grafo de pasillos **aparte** del de calles, con coordenadas locales en metros: `x` va del escenario al fondo, `y` hacia abajo en el plano y el origen es la esquina de arriba del escenario. Nada de lat/lon: se dibuja como plano SVG, no sobre MapLibre.
 
 ```js
-const { data } = await supabase.rpc("ruta_recinto", { recinto: "auditorio-demo", origen: "R1", destino: "A47", perfil: "neuro" })
+const { data } = await supabase.rpc("ruta_recinto", { recinto: "auditorio-demo", origen: "R1", destino: "Peluquería Calma", perfil: "neuro" })
 const { data: plano } = await supabase.rpc("plano_recinto", { recinto: "auditorio-demo" })
 ```
 
-- `origen` y `destino`: código de **baliza** (`R1`…`R15`, el QR pegado en ese cruce de pasillos) o de **puesto** (`A1`…`A63`, se llega por su `nodo_acceso`). No distingue mayúsculas.
+- `origen` y `destino`: código de **baliza** (`R1`…`R15`, el QR pegado en ese cruce de pasillos), de **puesto** (`A1`…`A63`, se llega por su `nodo_acceso`) o **nombre del local** del puesto (`"Peluquería Calma"`). No distingue mayúsculas, y en los nombres tampoco tildes.
+- **Locales.** Un puesto puede tener un local (`recinto_puestos.nombre` y `categoria`). En la demo son 19 de 63, con nombres inventados, repartidos al azar con semilla fija (salen siempre iguales) y espaciados: nunca dos pegados ni frente a frente cruzando un pasillo. Los locales con protocolo son zonas `lugar_con_protocolo` del tamaño de su puesto (`protocolo-a5`) y los ruidosos sin protocolo, zonas `ruido` (`ruido-a34`).
 - Costo de un tramo: `largo_m × Π (1 + severidad·k)` sobre las zonas activas a ≤ `recintos.margen_zona_m` de su punto medio (las zonas se dibujan sobre los puestos; el margen alcanza el pasillo de al lado). Un `accidente` con severidad 1 excluye el tramo en todos los perfiles.
 
 | `tipo` de zona | normal | neuro | silla | mayor | ciego |
@@ -167,33 +168,34 @@ const { data: plano } = await supabase.rpc("plano_recinto", { recinto: "auditori
 | `zona_silenciosa`, `lugar_con_protocolo` | sin costo: son refugios y se anuncian | | | | |
 
 ```json
-{"perfil": "neuro", "largo_m": 40.8, "costo": 40.8,
- "puntos": [{"x": 2.2, "y": 6.9, "baliza": "R1"}, {"x": 8.8, "y": 6.9, "baliza": "R2"}],
- "balizas": ["R1", "R2", "R4", "R11", "R7", "R8", "R6"],
- "avisos": [{"codigo": "peluqueria", "tipo": "lugar_con_protocolo", "refugio": true, "puesto": "A13", "baliza_previa": "R4", "a_m": 19.2,
-             "nombre": "Peluquería con protocolo de neurodivergencia (A4, A5, A12, A13)", "mensaje": "..."}],
- "evitadas": [{"codigo": "accidente-a10", "tipo": "accidente", "nombre": "Accidente (A10, A11, A28, A29)"}]}
+{"perfil": "neuro", "largo_m": 29.1, "costo": 29.1,
+ "puntos": [{"x": 2.2, "y": 6.9, "baliza": "R1", "lat": null, "lon": null}],
+ "balizas": ["R1", "R14", "R4", "R11", "R7"],
+ "avisos": [{"codigo": "protocolo-a5", "tipo": "lugar_con_protocolo", "refugio": true, "puesto": "A5", "lugar": "Peluquería Calma",
+             "baliza_previa": "R11", "a_m": 28.1, "nombre": "Peluquería Calma (A5)",
+             "mensaje": "En A5 está Peluquería Calma, con protocolo para personas neurodivergentes."}],
+ "evitadas": [{"codigo": "accidente-a28", "tipo": "accidente", "nombre": "Accidente (A28, A29)"}]}
 ```
 
 - `puntos` (recortado aquí) y `balizas` van en el orden del recorrido. `balizas` es la secuencia de QR que la persona va a ver.
-- `avisos`: zonas activas que la ruta toca (o refugios a ≤ margen + 1 m), una vez cada una, en el orden del recorrido. `mensaje` es el texto para leer en voz alta. Para ubicar el aviso, usa `puesto` (el puesto junto al que se va caminando cuando aparece la zona: "a la altura de A33") y `baliza_previa` (la última baliza antes de ella), **no** `a_m`: las medidas del salón son estimadas y `a_m` sirve solo para ordenar.
+- `avisos`: zonas activas que la ruta toca (o refugios a ≤ margen + 1 m), una vez cada una, en el orden del recorrido. `mensaje` es el texto para leer en voz alta. Para ubicar el aviso, usa `puesto` (si la zona es un local, su propio puesto; si no, el puesto junto al que se va caminando cuando aparece: "a la altura de A32"), `lugar` (el local de ese puesto, `null` si está libre: "junto a Electro Chispa") y `baliza_previa` (la última baliza antes de ella), **no** `a_m`: las medidas del salón son estimadas y `a_m` sirve solo para ordenar.
 - `evitadas`: zonas negativas activas que la ruta no toca.
 - Errores (`200`): `{"error":"recinto_desconocido"}`, `{"error":"punto_desconocido","codigo":"Z99"}`, `{"error":"sin_ruta"}`. Excepción `perfil_invalido`.
-- `plano_recinto` devuelve `recinto`, `nodos`, `tramos`, `puestos` y `zonas` (polígonos en GeoJSON, coordenadas en metros) para dibujar el plano.
+- `plano_recinto` devuelve `recinto`, `nodos`, `tramos`, `puestos` (con `nombre` y `categoria`) y `zonas` (polígonos en GeoJSON, coordenadas en metros) para dibujar el plano.
 
 **Demo en vivo.** Las zonas `dinamica` (congestiones y accidente) se prenden y apagan con `activa`, solo con la clave de servicio o desde el panel (los roles de la API solo leen). `recinto_zonas` está en la publicación `supabase_realtime`: la app se suscribe y vuelve a pedir la ruta.
 
 ```sql
 update recinto_zonas set activa = not activa, actualizado_en = now()
-where recinto_id = 'auditorio-demo' and codigo = 'accidente-a10';
+where recinto_id = 'auditorio-demo' and codigo = 'accidente-a28';
 ```
 
-Con las medidas por defecto, de R1 (escenario) a R6 (fondo): sin el accidente, `normal` va derecho por el pasillo central (28,2 m) y `neuro` sube para esquivar la congestión de A31 (32,4 m). Con el accidente, `normal` rodea por abajo cruzando esa congestión (32,4 m) y `neuro` rodea por arriba pasando por la peluquería (40,8 m).
+Con las medidas por defecto, de R1 (escenario) a R6 (fondo): sin el accidente (A28 y A29), `normal` va derecho por el pasillo central (28,2 m, R1 R2 R4 R5 R6) y `neuro` baja un pasillo para no pasar junto a los locales ruidosos de A24 y A34 ni la congestión de A31 (36,6 m, R1 R14 R4 R6). Con el accidente, `normal` rodea por el pasillo de abajo y cruza la congestión de A31 (32,4 m, R1 R14 R15 R6) y `neuro` rodea por más abajo (36,6 m, R1 R10 R9 R6).
 
 **Georreferencia (opcional).** `recintos.origen` es la lat/lon del punto (0, 0) del plano (la esquina de arriba del escenario) y `recintos.giro_grados` el rumbo, desde el norte y en sentido horario, de la línea que va del escenario al fondo; el eje y del plano queda 90° a su derecha. Con eso:
 
 - `ruta_recinto` agrega `lat` y `lon` a cada punto (vienen `null` si el recinto no tiene `origen`).
-- `capa_recinto(recinto)` devuelve el salón como FeatureCollection en lat/lon para MapLibre: `properties.capa` es `'puesto'`, `'zona'` (con `tipo`, `activa`, `severidad`) o `'baliza'`. Sin `origen`: `{"error":"sin_georreferencia"}`.
+- `capa_recinto(recinto)` devuelve el salón como FeatureCollection en lat/lon para MapLibre: `properties.capa` es `'puesto'` (con `nombre` y `categoria`), `'zona'` (con `tipo`, `activa`, `severidad`) o `'baliza'`. Sin `origen`: `{"error":"sin_georreferencia"}`.
 - `recinto_a_wgs84(recinto, geom)` pasa cualquier geometría del plano a lat/lon (rota y traslada en UTM 19S y corrige la convergencia, así que el giro es respecto del norte verdadero).
 
 La ruta se sigue calculando en metros: adentro el celular se ubica por las balizas, no por GPS.

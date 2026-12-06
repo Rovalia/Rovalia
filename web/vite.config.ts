@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 import { sinConexion } from "./offline/plugin.ts";
 
 // Proyecto de varias páginas: cada una se agrega a `input`
-// (index.html con el mapa de Cerca, guia.html y carnet.html).
+// (index.html con el mapa de Cerca, guia.html, carnet.html y relevar.html, la del relevamiento en terreno).
 export default defineConfig({
   // Rutas relativas: el mismo build sirve en Cloudflare Pages y dentro de la app Android (cerca-android),
   // que lo carga desde https://appassets.androidplatform.net/assets/.
@@ -18,6 +18,7 @@ export default defineConfig({
         index: resolve(import.meta.dirname, "index.html"),
         guia: resolve(import.meta.dirname, "guia.html"),
         carnet: resolve(import.meta.dirname, "carnet.html"),
+        relevar: resolve(import.meta.dirname, "relevar.html"),
       },
       output: {
         // Las librerías grandes van en archivos aparte: cambian poco, así el navegador (y el

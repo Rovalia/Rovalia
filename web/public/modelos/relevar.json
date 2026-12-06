@@ -1,0 +1,33 @@
+{
+  "modelo": "yoloe-26n-relevar",
+  "clases": [
+    "escalera",
+    "rampa",
+    "podotactil",
+    "ascensor",
+    "puerta",
+    "simbolo_accesible",
+    "banca",
+    "pilar",
+    "peldano",
+    "poste",
+    "basurero",
+    "macetero",
+    "bicicleta"
+  ],
+  "objetivos_disponibles": [
+    "escalera",
+    "rampa",
+    "podotactil",
+    "ascensor",
+    "puerta",
+    "simbolo_accesible",
+    "banca",
+    "pilar",
+    "peldano",
+    "poste",
+    "basurero",
+    "macetero",
+    "bicicleta"
+  ]
+}
