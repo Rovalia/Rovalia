@@ -6,11 +6,13 @@ import type { Cuadro, Deteccion } from "../../src/guia/tipos";
 
 const cuadro = {} as Cuadro;
 const ascensorDerecha: Deteccion = { clase: "ascensor", conf: 0.8, caja: [0.75, 0.35, 0.85, 0.65] };
+const sillaEnElCamino: Deteccion = { clase: "silla", conf: 0.8, caja: [0.45, 0.35, 0.55, 0.65] };
 
 function depsFalsas(cambios: Partial<DepsGuia> = {}): DepsGuia {
   return {
     detector: { detectar: vi.fn(async () => [ascensorDerecha]) },
     voz: { decir: vi.fn(), callar: vi.fn(), voz: "Paulina", lang: "es-CL" },
+    tono: { actualizar: vi.fn(), detener: vi.fn(), preparar: vi.fn() },
     camara: {
       abrir: vi.fn(async () => {}),
       capturar: vi.fn(async () => cuadro),
@@ -95,6 +97,7 @@ test("un ciclo: el ascensor a la derecha se dice y se muestra", async () => {
   expect(region().textContent).not.toContain("Ascensor a la derecha");
   expect(raiz.querySelectorAll("[aria-live]")).toHaveLength(1);
   expect(boton("Pausar guía")).toBeTruthy();
+  expect(deps.tono.actualizar).toHaveBeenCalledWith(null); // el ascensor no pita
   expect(deps.voz.decir).toHaveBeenCalledWith(expect.stringContaining("No reemplaza tu bastón ni tu perro guía"), false);
 });
 
@@ -168,4 +171,28 @@ test("avisos del detector (modo sin conexión) llegan a la voz y a la región", 
   pantalla.anunciar("Modo sin conexión");
   expect(region().textContent).toBe("Modo sin conexión");
   expect(deps.voz.decir).toHaveBeenCalledWith("Modo sin conexión", true);
+});
+
+test("empezar prepara el tono dentro del gesto del usuario", () => {
+  const deps = depsFalsas();
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar guía").click();
+  expect(deps.tono.preparar).toHaveBeenCalledTimes(1);
+});
+
+test("una silla en el camino: lo dice una vez y el pitido suena", async () => {
+  const deps = depsFalsas({ detector: { detectar: vi.fn(async () => [sillaEnElCamino]) } });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(deps.voz.decir).toHaveBeenCalledWith("Silla en el camino.", false));
+  expect(deps.tono.actualizar).toHaveBeenCalledWith({ pan: expect.any(Number), intervaloMs: expect.any(Number) });
+});
+
+test("pausar detiene el tono", async () => {
+  const deps = depsFalsas();
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(boton("Pausar guía")).toBeTruthy());
+  boton("Pausar guía").click();
+  expect(deps.tono.detener).toHaveBeenCalled();
 });

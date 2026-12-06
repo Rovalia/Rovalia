@@ -1,5 +1,5 @@
-// Pantalla de la guía por cámara y ciclo principal: capturar → detectar → decidir → voz.
-import { crearVoz, type Voz } from "./audio";
+// Pantalla de la guía por cámara y ciclo principal: capturar → detectar → decidir → voz y pitido.
+import { crearTono, crearVoz, type ReproductorTono, type Voz } from "./audio";
 import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
 import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
@@ -16,7 +16,7 @@ export type Camara = {
   cerrar(video: HTMLVideoElement): void;
 };
 
-export type DepsGuia = { detector: Detector; voz: Voz; camara: Camara };
+export type DepsGuia = { detector: Detector; voz: Voz; tono: ReproductorTono; camara: Camara };
 
 export const TEXTO_INICIO =
   "Rovalia describe lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
@@ -46,7 +46,7 @@ export function mensajeDeErrorDeCamara(e: unknown): string {
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
-  const { detector, voz, camara } = deps;
+  const { detector, voz, tono, camara } = deps;
 
   // TODO(red de ayuda): agregar el enlace "Pedir ayuda a un voluntario" a red.html (spec §8) cuando
   // exista esa página; ver docs/superpowers/plans/2026-12-05-rovalia-red-ayuda.md.
@@ -101,6 +101,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
         const dets = await detector.detectar(cuadro);
         if (!activo || turno !== miTurno || !guia) break;
         const m = guia.decidir(dets, performance.now());
+        tono.actualizar(m.tono);
         if (m.frase) {
           voz.decir(m.frase, m.urgente);
           mostrar(m.frase);
@@ -109,6 +110,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       } catch {
         // Un cuadro que falla (p. ej. el modelo local no cargó) no detiene la guía, pero no se calla.
         if (!activo || turno !== miTurno) break;
+        tono.actualizar(null); // sin detección no se sabe qué hay en el camino
         fallosSeguidos++;
         const ahora = performance.now();
         if (fallosSeguidos >= FALLOS_PARA_AVISAR && ahora - ultimoAvisoFalla >= AVISO_FALLA_CADA_MS) {
@@ -121,6 +123,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   }
 
   async function empezar() {
+    tono.preparar(); // dentro del gesto del usuario: algunos navegadores solo dejan sonar desde ahí
     guia = crearGuia(); // estado limpio: al reanudar no arrastra un "Pasaste" viejo
     activo = true;
     const miTurno = ++turno;
@@ -155,6 +158,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     activo = false;
     turno++;
     voz.callar();
+    tono.detener();
     camara.cerrar(video);
     soltarPantalla?.();
     soltarPantalla = null;
@@ -173,7 +177,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   return { anunciar, informar: mostrarEstado, pausar, empezar };
 }
 
-/** Arranque de la página real: el modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo), voz y cámara. */
+/** Arranque de la página real: el modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo), voz, pitido y cámara. */
 export function iniciar(raiz: HTMLElement): void {
   const url = urlServidor(location, localStorage);
   const remoto = url ? new DetectorRemoto(url) : null;
@@ -198,6 +202,7 @@ export function iniciar(raiz: HTMLElement): void {
   pantalla = pantallaGuia(raiz, {
     detector,
     voz: crearVoz(),
+    tono: crearTono(),
     camara: { abrir: abrirCamara, capturar, mantenerPantalla, cerrar: cerrarCamara },
   });
 }
