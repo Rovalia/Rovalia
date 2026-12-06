@@ -105,7 +105,7 @@ type EstadoClave = {
   caminoAnunciado: boolean;
 };
 
-export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mensaje } {
+export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mensaje; silenciarTono(): void } {
   const claves = new Map<string, EstadoClave>();
   /** Clave → momento en que entró a la cola de lo nuevo (a lo más una entrada por clave). */
   const cola = new Map<string, number>();
@@ -113,6 +113,7 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
   // Última frase urgente de "en el camino": otra urgente solo la corta si es de un obstáculo más cercano.
   let ultimaUrgenteEn = -Infinity;
   let altoUltimaUrgente = 0;
+  let claveUltimaUrgente = "";
   // Pitido.
   let tono: Tono | null = null;
   let sinCamino = 0; // cuadros seguidos sin obstáculo en el camino
@@ -141,6 +142,11 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
   };
 
   return {
+    /** Tras un cuadro sin detección: apaga el pitido y pide un obstáculo nuevo en el camino para volver a sonar. No toca la voz. */
+    silenciarTono() {
+      tono = null;
+      sinCamino = CUADROS_SIN_CAMINO;
+    },
     decidir(dets, ahoraMs) {
       // Por clave, la detección más cercana sobre el umbral de su clave.
       const mejores = new Map<string, Deteccion>();
@@ -234,6 +240,7 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
         if (urgente) {
           ultimaUrgenteEn = ahoraMs;
           altoUltimaUrgente = alto(det.caja);
+          claveUltimaUrgente = clave;
         }
         return decir(clave, fraseCamino(clave), urgente);
       };
@@ -249,7 +256,10 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
 
       // Prioridad: "en el camino" urgente (cerca) > "Pasaste la puerta." > "en el camino" > cola.
       // Urgente corta la voz y se salta el hueco, salvo que corte a otra urgente reciente de un obstáculo igual o más lejano.
-      if (camino && caminoCerca && (ahoraMs - ultimaUrgenteEn >= HUECO_MINIMO_MS || alto(camino.det.caja) > altoUltimaUrgente)) {
+      // La altura de la última urgente es la de ahora si sigue en el camino (puede haberse acercado desde que se dijo).
+      const ultimaUrgenteAhora = enElCamino.get(claveUltimaUrgente);
+      const altoPrevio = Math.max(altoUltimaUrgente, ultimaUrgenteAhora ? alto(ultimaUrgenteAhora.caja) : 0);
+      if (camino && caminoCerca && (ahoraMs - ultimaUrgenteEn >= HUECO_MINIMO_MS || alto(camino.det.caja) > altoPrevio)) {
         return decirCamino(camino.clave, camino.det);
       }
 

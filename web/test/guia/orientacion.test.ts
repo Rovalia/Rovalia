@@ -289,7 +289,9 @@ test("'en el camino' pendiente no se pierde si el alto baja un instante de 0,2",
     [asc, det("silla", 0.5, 0.21)],
     ...veces(8, [asc, det("silla", 0.5, 0.7)]),
   ]);
-  expect(frases(dichas)).toContain("Silla en el camino.");
+  expect(dichas.filter((x) => x.frase === "Silla en el camino.")).toEqual([
+    { t: 1000, frase: "Silla en el camino.", urgente: true },
+  ]);
 });
 
 test("'en el camino' pendiente no se pierde por un vaivén en el borde de la franja; se dice una vez", () => {
@@ -347,6 +349,33 @@ test("el tono pasa al obstáculo nuevo en el mismo cuadro en que sale el anterio
   g.decidir([det("silla", 0.5, 0.3)], 0);
   const mesa = det("mesa", 0.55, 0.5);
   expect(g.decidir([mesa], 250).tono).toEqual(tonoPara(mesa.caja));
+});
+
+test("silenciarTono: tras un cuadro fallido no suena un pitido viejo; pide un obstáculo nuevo y no toca la voz", () => {
+  const silla = [det("silla", 0.5, 0.3)];
+  const g = crearGuia();
+  const m0 = g.decidir(silla, 0);
+  expect(m0.tono).not.toBeNull();
+  expect(m0.frase).toBe("Silla en el camino.");
+  g.silenciarTono();
+  expect(g.decidir(nada, 250).tono).toBeNull();
+  const m2 = g.decidir(silla, 500);
+  expect(m2.tono).not.toBeNull();
+  expect(m2.frase).toBeNull(); // no se vuelve a anunciar
+});
+
+test("el urgente que corta compara con la altura actual del último urgente, no con la de cuando se dijo", () => {
+  const persona = (h: number) => det("persona", 0.5, h);
+  const mesa = det("mesa", 0.55, 0.6);
+  const dichas = correr(crearGuia(), [
+    [persona(0.55)],
+    [persona(0.8)],
+    ...veces(8, [persona(0.85), mesa]),
+  ]);
+  expect(dichas).toEqual([
+    { t: 0, frase: "Persona en el camino.", urgente: true },
+    { t: 1500, frase: "Mesa en el camino.", urgente: true },
+  ]);
 });
 
 test("nunca da órdenes ni dice 'No veo'", () => {

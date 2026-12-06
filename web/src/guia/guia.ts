@@ -110,6 +110,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       } catch {
         // Un cuadro que falla (p. ej. el modelo local no cargó) no detiene la guía, pero no se calla.
         if (!activo || turno !== miTurno) break;
+        guia?.silenciarTono();
         tono.actualizar(null); // sin detección no se sabe qué hay en el camino
         fallosSeguidos++;
         const ahora = performance.now();

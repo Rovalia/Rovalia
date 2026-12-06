@@ -74,6 +74,17 @@ test("permiso de cámara denegado: mensaje claro en la región aria-live", async
   expect(boton("Empezar guía")).toBeTruthy();
 });
 
+test("un error de cámara detiene el pitido", async () => {
+  const deps = depsFalsas();
+  deps.camara.abrir = vi.fn(async () => {
+    throw new DOMException("no", "NotAllowedError");
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar guía").click();
+  await vi.waitFor(() => expect(region().textContent).toContain("Necesito permiso para usar la cámara"));
+  expect(deps.tono.detener).toHaveBeenCalled();
+});
+
 test("sin cámara: lo dice", async () => {
   const deps = depsFalsas();
   deps.camara.abrir = vi.fn(async () => {
