@@ -36,11 +36,11 @@ export type Reloj = { programar: (fn: () => void, ms: number) => () => void; aho
 /** Si no llega el fin de una frase, se da por dicha pasado esto (holgado: una frase real no tarda tanto). */
 export const duracionMaxima = (texto: string) => 2000 + texto.length * 110;
 /**
- * Lo que tarda en decirse una frase (rate 1,05, español): ~70 ms por letra y una pausa en cada signo. Se usa cuando la
- * síntesis no avisa nunca el fin y sigue diciendo que habla (iPhone de la tercera prueba: 7 frases, 0 fines): esperar
- * `duracionMaxima` retrasaba cada frase segundos y descartaba los «Vas bien».
+ * Lo que tarda en decirse una frase (rate 1,05, español), con holgura: cortarla antes es peor que una pausa (quinta
+ * prueba: "cuando logra hablar se interrumpe rápidamente"). Se usa cuando la síntesis no avisa nunca el fin y sigue
+ * diciendo que habla (cuarta prueba: 7 frases, 0 fines); esperar `duracionMaxima` retrasaba cada frase segundos.
  */
-export const duracionEstimada = (texto: string) => 400 + texto.length * 70 + (texto.match(/[.,;:…]/g)?.length ?? 0) * 250;
+export const duracionEstimada = (texto: string) => 900 + texto.length * 85 + (texto.match(/[.,;:…]/g)?.length ?? 0) * 300;
 /** Cada esto se mira si la síntesis ya calló (iOS a veces no avisa el fin, pero deja de decir que habla)... */
 export const REVISAR_MS = 250;
 /** ...desde esto después de pedirle la frase (antes puede no haber empezado todavía). */

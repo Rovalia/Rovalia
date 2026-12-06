@@ -171,7 +171,7 @@ test("una síntesis que nunca avisa el fin (iPhone): tras la primera, cada frase
   pasar(duracionEstimada("Banca en el camino.") + TRAS_CANCELAR_MS);
   tras();
   expect(dichos.at(-1)).toBe("En el cruce, el camino sigue a tu izquierda.");
-  expect(duracionEstimada("Banca en el camino.")).toBeLessThan(2500);
+  expect(duracionEstimada("Banca en el camino.")).toBeLessThan(duracionMaxima("Banca en el camino."));
   expect(voz.diagnostico()).toMatchObject({ terminadas: 0, vencidas: 1, estimadas: 1 });
 });
 

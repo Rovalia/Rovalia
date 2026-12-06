@@ -1,7 +1,8 @@
 // Demo del salón (una sola vez, en la hackathon): de un punto fijo a varios destinos, con pasos y rumbo sobre la ruta,
 // y la cámara siempre encendida para avisar obstáculos.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-demo-salon-design.md. No toca la guía: solo importa sus módulos.
-// Parámetros: ?desde=R1 (o un puesto) · ?perfil=normal|neuro|silla|mayor|ciego · ?paso=0.65 (m) · ?brujula=no
+// Parámetros: ?desde=R1 (o un puesto) · ?perfil=normal|neuro|silla|mayor|ciego · ?paso=0.65 (m) · ?brujula=no ·
+// ?audio=parlante (tras escuchar, pide a Safari volver la sesión de audio a reproducción: parlante, no auricular)
 import { crearTono, elegirVoz } from "../guia/audio";
 import { abrirCamara, capturar, cerrarCamara } from "../guia/camara";
 import { DetectorLocal } from "../guia/detectorLocal";
@@ -21,6 +22,7 @@ const parametros = new URLSearchParams(location.search);
 const PERFIL = parametros.get("perfil") ?? "normal";
 const LARGO_PASO = Number(parametros.get("paso")) || 0.65;
 const CON_BRUJULA = parametros.get("brujula") !== "no";
+const AUDIO_PARLANTE = parametros.get("audio") === "parlante";
 const DESDE = (parametros.get("desde") ?? "R1").toUpperCase();
 /** El rumbo promedia las lecturas de este último lapso. */
 const VENTANA_RUMBO_MS = 500;
@@ -352,6 +354,23 @@ async function ciclo(detectorCamara: DetectorLocal) {
   }
 }
 
+// Sesión de audio de Safari (16.4+). Tras usar el micrófono, iOS puede dejarla en "grabar y reproducir": la voz sale
+// por el auricular o muy baja, y con el celular al pecho no se oye (quinta prueba: las frases empiezan y no se oyen).
+type SesionAudio = { type: string; readonly state?: string };
+const sesionAudio = (navigator as Navigator & { audioSession?: SesionAudio }).audioSession;
+const estadoAudio = () => (sesionAudio ? `${sesionAudio.type}/${sesionAudio.state ?? "?"}` : "sin audioSession");
+/** Con ?audio=parlante: antes de escuchar, "auto" (el micrófono la necesita); después, "playback" (parlante). */
+function sesionPara(tipo: "auto" | "playback") {
+  if (AUDIO_PARLANTE && sesionAudio) {
+    try {
+      sesionAudio.type = tipo;
+    } catch {
+      registrar(`audio: no pude poner ${tipo}`);
+    }
+  }
+  registrar(`audio: ${estadoAudio()}`);
+}
+
 // Pedidos.
 const escucha = crearEscucha();
 /** Cada vez que se abre la escucha sube: un pedido de ruta viejo no pisa al nuevo. */
@@ -390,6 +409,7 @@ async function hablar() {
   quitarRespaldo();
   fase = "escuchando";
   registrar("escucha: abre");
+  sesionPara("auto");
   pedidoActual += 1;
   const pedido = pedidoActual;
   hablante.callar();
@@ -408,6 +428,7 @@ async function hablar() {
   ]);
   clearTimeout(tope);
   registrar(`escucha: ${"error" in r ? r.error : r.textos[0]}`);
+  sesionPara("playback");
   reanudarVideo(); // iOS pausa el video de la cámara mientras usa el micrófono
   if (pedido !== pedidoActual) return;
   fase = "buscando";
@@ -526,6 +547,7 @@ function empezar() {
   const DO = (globalThis as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
   const orientacion = DO?.requestPermission ? DO.requestPermission().catch(() => "denied") : Promise.resolve("granted");
   tono.preparar(); // audio habilitado dentro del toque
+  sesionPara("playback");
   speechSynthesis.speak(new SpeechSynthesisUtterance(""));
   void encenderCamara(); // también dentro del toque; no se espera: la ruta no depende de la cámara
   void pedirZonas().then((z) => (zonas ??= z));
