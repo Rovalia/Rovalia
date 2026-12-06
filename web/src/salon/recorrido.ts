@@ -12,6 +12,10 @@ export const ANUNCIO_GIRO_M = 3;
 export const GIRO_ALINEADO = 20;
 /** Guía del giro: si no llega al rumbo, se corrige cada tanto (la primera vez, pasado esto desde la primera lectura). */
 export const INSISTIR_GIRO_MS = 2500;
+/** Guía del giro: tras tantos pasos que avanzan en el rumbo pedido (a 60° o menos), deja de corregir. */
+export const PASOS_GIRO_HECHO = 3;
+/** El plan no describe un primer tramo más corto que esto (un cambio de camino justo antes de un giro): empieza por el giro. */
+const TRAMO_PLAN_MIN_M = 0.5;
 /** El plan del comienzo describe hasta tantos tramos. */
 const TRAMOS_PLAN = 3;
 /** Del destino al centro de su puesto, menos que esto no tiene lado. */
@@ -63,8 +67,11 @@ export function crearRecorrido(o: {
   largoPaso: number;
   /** Ya recorrido al empezar (una ruta que cambió en el camino): los giros y avisos de antes no se dicen. */
   recorridoInicial?: number;
-  /** Centro del puesto de destino en el plano (null: sin plano o sin puesto): al llegar, de qué lado queda. */
-  lugar?: Punto | null;
+  /**
+   * Centro del puesto de destino en el plano (null o undefined: sin plano o sin puesto): al llegar, de qué lado queda.
+   * Una función se consulta al llegar (el plano puede llegar después de crear la ruta).
+   */
+  lugar?: Punto | null | (() => Punto | null | undefined);
 }) {
   const { ruta, origen, destino, nombre, largoPaso, recorridoInicial = 0, lugar = null } = o;
   const tramos: Tramo[] = [];
@@ -80,9 +87,12 @@ export function crearRecorrido(o: {
     acum += largo;
   });
   const largo = acum;
+  // Un giro en el último metro no se dice: ahí ya llegó.
   const giros = tramos.slice(1).flatMap((t, i) => {
     const giro = normalizar(t.rumbo - tramos[i].rumbo);
-    return Math.abs(giro) > GIRO_MIN ? [{ en: t.desde, giro, rumbo: t.rumbo, anunciado: false, dicho: false }] : [];
+    return Math.abs(giro) > GIRO_MIN && t.desde < largo - LLEGADA_M
+      ? [{ en: t.desde, giro, rumbo: t.rumbo, anunciado: false, dicho: false }]
+      : [];
   });
   const avisos = [...ruta.avisos].sort((a, b) => a.a_m - b.a_m).map((a) => ({ ...a, dicho: false }));
   let d = Math.max(0, Math.min(largo, recorridoInicial));
@@ -99,14 +109,20 @@ export function crearRecorrido(o: {
    * Se le pidió girar hacia `rumbo` (el comienzo, «Ahora, gira…», un desvío): la brújula guía hasta que llegue.
    * `ultima`: cuándo se corrigió por última vez (null: todavía no llegó una lectura).
    */
-  let girando: { rumbo: number; ultima: number | null } | null = null;
-  const pedirGiro = (rumbo: number) => (girando = { rumbo, ultima: null });
+  let girando: { rumbo: number; ultima: number | null; pasos: number } | null = null;
+  const pedirGiro = (rumbo: number) => (girando = { rumbo, ultima: null, pasos: 0 });
 
   const tramoEn = (x: number) => tramos.find((t) => x < t.hasta) ?? tramos[tramos.length - 1];
   const alineado = (t: Tramo, r: number) => Math.abs(normalizar(t.rumbo - r)) <= DESVIO_MAX;
 
   /** Cada tramo desde `desde`, con sus metros y hacia dónde gira; empieza en lo que pide el primero según `rumbo`. */
   function plan(desde: number, rumbo: number | null): string {
+    const proximo = giros.find((g) => g.en > desde + 1e-9);
+    if (proximo && proximo.en - desde < TRAMO_PLAN_MIN_M) {
+      // Casi en el cruce: el plan empieza por el giro, que ya no se dice otra vez.
+      proximo.dicho = proximo.anunciado = true;
+      return plan(proximo.en, rumbo);
+    }
     const lado = direccion(tramoEn(desde).rumbo - (rumbo ?? 0));
     const cortes = giros.filter((g) => g.en > desde + 1e-9);
     const limites = [desde, ...cortes.map((g) => g.en), largo];
@@ -125,11 +141,15 @@ export function crearRecorrido(o: {
     return `${texto}.`;
   }
 
-  /** «Llegaste…», con el lado del puesto respecto del último tramo (hacia donde la ruta deja mirando). */
+  /**
+   * «Llegaste…», con el lado del puesto respecto del tramo por el que llega (el de 1 m antes del final: un último
+   * tramo más corto no se dice ni se camina mirando hacia él).
+   */
   function llegada(): string {
     const fin = ruta.puntos[ruta.puntos.length - 1];
-    if (lugar && fin && Math.hypot(lugar.x - fin.x, lugar.y - fin.y) >= LADO_MIN_M) {
-      const lado = direccion(rumboTramo(fin, lugar) - tramos[tramos.length - 1].rumbo);
+    const centro = typeof lugar === "function" ? lugar() : lugar;
+    if (centro && fin && Math.hypot(centro.x - fin.x, centro.y - fin.y) >= LADO_MIN_M) {
+      const lado = direccion(rumboTramo(fin, centro) - tramoEn(Math.max(0, largo - LLEGADA_M)).rumbo);
       return `Llegaste: ${nombre} está ${lado}.`;
     }
     return `Llegaste ${conA(nombre)}.`;
@@ -139,15 +159,16 @@ export function crearRecorrido(o: {
     const frases: string[] = [];
     // Al llegar se dicen también los avisos que quedaban (su a_m puede caer en el último metro).
     const llega = !llegado && d >= largo - LLEGADA_M;
-    for (const g of giros)
-      if (!g.dicho && d >= g.en - largoPaso / 2) {
-        g.dicho = g.anunciado = true;
-        frases.push(`Ahora, gira ${ladoGiro(g.giro)}.`);
-        pedirGiro(g.rumbo);
-      } else if (!g.dicho && !g.anunciado && d >= g.en - ANUNCIO_GIRO_M) {
-        g.anunciado = true;
-        frases.push(`En ${enMetros(g.en - d)} giras ${ladoGiro(g.giro)}.`);
-      }
+    // Solo el próximo giro: dos giros cerca no se avisan cruzados.
+    const g = giros.find((x) => !x.dicho);
+    if (g && d >= g.en - largoPaso / 2) {
+      g.dicho = g.anunciado = true;
+      frases.push(`Ahora, gira ${ladoGiro(g.giro)}.`);
+      pedirGiro(g.rumbo);
+    } else if (g && !g.anunciado && d >= g.en - ANUNCIO_GIRO_M) {
+      g.anunciado = true;
+      frases.push(`En ${enMetros(g.en - d)} giras ${ladoGiro(g.giro)}.`);
+    }
     for (const a of avisos)
       if (!a.dicho && (d >= a.a_m || llega)) {
         a.dicho = true;
@@ -206,7 +227,8 @@ export function crearRecorrido(o: {
           desviados = 0;
           d = Math.min(largo, d + largoPaso);
           const frases = frasesHasta(rodeando);
-          if (yaGiro) {
+          // Si ya toca el giro siguiente, «Ahora, gira…» basta («Ahí. Sigue derecho.» lo contradiría).
+          if (yaGiro && !frases.some((f) => f.startsWith("Ahora,"))) {
             ultimaFraseEn = d;
             return [AHI, ...frases.filter((f) => !esConfirmacion(f))];
           }
@@ -223,15 +245,18 @@ export function crearRecorrido(o: {
         }
       }
       desviados = 0;
+      if (rumbo === null) girando = null; // sin brújula no hay guía del giro
+      else if (girando && Math.abs(normalizar(girando.rumbo - rumbo)) <= DESVIO_MAX && ++girando.pasos >= PASOS_GIRO_HECHO)
+        girando = null; // camina en el rumbo pedido (la brújula puede estar corrida unos grados): basta de corregir
       d = Math.min(largo, d + largoPaso);
       return frasesHasta(rodeando);
     },
     /**
      * Una lectura de la brújula (`rumbo` en el plano; null sin brújula) a la hora `ahora` (ms). Si se le pidió girar:
-     * «Ahí. Sigue derecho.» al quedar a 20° o menos; si no, cada 2,5 s una corrección (prescindible). Rodeando un
-     * obstáculo no corrige, y el reloj vuelve a empezar.
+     * «Ahí. Sigue derecho.» al quedar a 20° o menos (también con la voz ocupada: corta una corrección); si no, una
+     * corrección (prescindible) cada 2,5 s de voz libre. Rodeando un obstáculo no dice nada, y el reloj vuelve a empezar.
      */
-    orientar(rumbo: number | null, ahora: number, rodeando = false): string[] {
+    orientar(rumbo: number | null, ahora: number, rodeando = false, vozLibre = true): string[] {
       if (llegado || !girando || rumbo === null) return [];
       if (rodeando) {
         girando.ultima = ahora;
@@ -241,6 +266,10 @@ export function crearRecorrido(o: {
       if (Math.abs(dif) <= GIRO_ALINEADO) {
         girando = null;
         return [AHI];
+      }
+      if (!vozLibre) {
+        girando.ultima = ahora; // la próxima corrección, 2,5 s después de que la voz calle
+        return [];
       }
       if (girando.ultima === null) {
         girando.ultima = ahora;

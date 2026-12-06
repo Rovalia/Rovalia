@@ -126,12 +126,12 @@ function alOrientar(e: DeviceOrientationEvent) {
   guiarGiro(t);
 }
 /**
- * Guía del giro (spec §5 octies B): con la brújula, sin esperar pasos. Solo con la voz libre (lo que la persona pidió
- * y lo que suena van antes) y fuera de la escucha; rodeando un obstáculo no corrige.
+ * Guía del giro (spec §5 octies B): con la brújula, sin esperar pasos, fuera de la escucha y de la respuesta a un
+ * pedido. «Ahí» sale aunque la voz hable (corta una corrección); las correcciones, solo con la voz libre.
  */
 function guiarGiro(ahora: number) {
-  if (!recorrido?.girando || fase !== "libre" || hablante.ocupada()) return;
-  for (const f of recorrido.orientar(rumboActual(), ahora, rodeando())) {
+  if (!recorrido?.girando || fase !== "libre") return;
+  for (const f of recorrido.orientar(rumboActual(), ahora, rodeando(), !hablante.ocupada())) {
     if (esPrescindible(f)) decir(f, { prescindible: true });
     else {
       registrar(`giro: ${f}`);

@@ -321,3 +321,86 @@ test("ultimoCodigo: el último punto con código ya pasado y a cuántos metros e
   expect(r.ultimoCodigo()).toEqual({ codigo: "R5", en: 10 });
   expect(r.siguienteCodigo()).toEqual({ codigo: "R9", en: 20 });
 });
+
+test("guía del giro: tras 3 pasos que avanzan en el tramo nuevo deja de corregir (la brújula puede estar corrida)", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  hastaElGiro(r, 0);
+  pasos(r, 2, -55);
+  expect(r.girando).toBe(true);
+  r.paso(-55);
+  expect(r.girando).toBe(false);
+  expect(r.orientar(-55, 0)).toEqual([]);
+  expect(r.orientar(-55, 10000)).toEqual([]);
+});
+
+test("guía del giro con la voz ocupada: «Ahí» sale igual; las correcciones esperan 2,5 s desde que la voz calla", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  hastaElGiro(r, 0);
+  expect(r.orientar(0, 0)).toEqual([]);
+  expect(r.orientar(0, 3000, false, false)).toEqual([]); // ocupada: no corrige
+  expect(r.orientar(0, 4000)).toEqual([]); // 1 s desde que calló
+  expect(r.orientar(0, 5600)).toEqual(["Gira a tu izquierda."]);
+  expect(r.orientar(-80, 5700, false, false)).toEqual(["Ahí. Sigue derecho."]);
+});
+
+test("dos giros cerca: se avisa solo el próximo, en orden", () => {
+  const ruta: RutaSalon = {
+    largo_m: 20.6,
+    avisos: [],
+    puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 10, y: 0, baliza: null }, { x: 10, y: 0.6, baliza: null }, { x: 20, y: 0.6, baliza: "R9" }],
+  };
+  const r = nuevo(ruta);
+  r.inicio(0);
+  const dichas: string[] = [];
+  for (let i = 0; i < 17; i++) dichas.push(...r.paso(null).filter((f) => !esConfirmacion(f)));
+  expect(dichas).toEqual(["En 3 metros giras a tu derecha.", "Ahora, gira a tu derecha.", "Ahora, gira a tu izquierda."]);
+});
+
+test("si al pasar el cruce antes de tiempo ya toca el giro siguiente, solo «Ahora» (no «Ahí. Sigue derecho»)", () => {
+  const ruta: RutaSalon = {
+    largo_m: 8.8,
+    avisos: [],
+    puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 3, y: 0, baliza: null }, { x: 3, y: 0.8, baliza: null }, { x: 8, y: 0.8, baliza: "R9" }],
+  };
+  const r = nuevo(ruta);
+  r.inicio(0);
+  pasos(r, 3, 0); // 1,95 m
+  expect(r.paso(90)).toEqual(["Ahora, gira a tu izquierda."]); // pasa el cruce de los 3 m; el siguiente, a 3,8 m
+});
+
+test("un último tramo de menos de 1 m no es un giro y el lado se mide desde el tramo por el que llega", () => {
+  const ruta: RutaSalon = { largo_m: 10.5, avisos: [], puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 10, y: 0, baliza: null }, { x: 10, y: 0.5, baliza: null }] };
+  const r = crearRecorrido({ ruta, origen: "R1", destino: "A47", nombre: "el puesto A 47", largoPaso: 0.65, lugar: { x: 10, y: 1.2 } });
+  expect(r.inicio(0)).toBe("Vamos al puesto A 47, a 11 metros. Camina derecho unos 11 metros.");
+  const dichas: string[] = [];
+  while (!r.llegado) dichas.push(...r.paso(0).filter((f) => !esPrescindible(f)));
+  expect(dichas).toEqual(["Llegaste: el puesto A 47 está a tu derecha."]);
+});
+
+test("cambio de camino justo antes de un giro: el plan empieza por el giro y no repite «Ahora»", () => {
+  const r = crearRecorrido({ ruta: R1_A47, origen: "R1", destino: "A47", nombre: "el puesto A 47", largoPaso: 0.65, recorridoInicial: 1.9 });
+  expect(r.reinicio(90)).toBe("El camino cambió: quedan 13 metros. Gira a tu izquierda y camina unos 13 metros.");
+  expect(r.girando).toBe(true);
+  expect(r.paso(0)).toEqual(["Ahí. Sigue derecho."]);
+});
+
+test("el lugar puede llegar después de crear la ruta (el plano tarda): se mira al llegar", () => {
+  let lugar: { x: number; y: number } | undefined;
+  const r = crearRecorrido({ ruta: R1_A13, origen: "R1", destino: "A13", nombre: "la peluquería", largoPaso: 0.65, lugar: () => lugar });
+  r.inicio(0);
+  lugar = CENTRO_A13;
+  hastaElGiro(r, 0);
+  const dichas: string[] = [];
+  for (let i = 0; i < 20 && !r.llegado; i++) dichas.push(...r.paso(-90));
+  expect(dichas.at(-1)).toBe("Llegaste: la peluquería está a tu derecha.");
+});
+
+test("sin brújula (un paso con rumbo null) no queda girando", () => {
+  const r = peluqueria();
+  r.inicio(0);
+  hastaElGiro(r, 0);
+  r.paso(null);
+  expect(r.girando).toBe(false);
+});
