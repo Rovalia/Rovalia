@@ -2,7 +2,7 @@
 
 Proyecto `kfysmokfvcqryupexher`. Datos de **Providencia y Las Condes** (OSM, Croma Red Movilidad, Copernicus DEM).
 Todas las funciones se llaman por PostgREST con la clave `anon` (o con un usuario logueado, rol `authenticated`).
-Ninguna escribe: los roles de la API solo pueden leer.
+Las lecturas van por RPC (o por RLS, solo las filas propias). Los roles de la API **solo escriben** por estas RPC: `calificar`, `reportar_calificacion`, `avisar_peligro`, `quitar_peligro` y `valorar_trayecto`; además, cada persona escribe y borra su propia fila de `fichas`. No hay INSERT/UPDATE directo sobre `peligros`, `calificaciones` ni `encuestas_trayecto` (migración `20261206000020_escritura_solo_por_rpc.sql`): las RPC son las que validan.
 
 ```js
 const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon, perfil })
@@ -252,7 +252,7 @@ Como `ruta`, pero puede combinar caminata con Metro y micros. Sin el límite de 
 
 Lo que la gente cuenta de un lugar (spec §6.3). Se guardan por `clave` de lugar (no por `id`), en `calificaciones`, y la recarga del ETL no las toca. Si un lugar desaparece de la carga, sus calificaciones quedan pero no se muestran.
 
-Para calificar o reportar hay que iniciar sesión con Supabase Auth (la misma cuenta de la red de ayuda): el cliente de Supabase manda el JWT y `auth.uid()` identifica a la persona. Leer el resumen es público. `anon` no lee la tabla; cada persona autenticada solo ve, edita y borra sus propias filas (RLS) y no puede escribir `reportes`, `oculta`, `usuario_id` ni `creado_en`.
+Para calificar o reportar hay que iniciar sesión con Supabase Auth (la misma cuenta de la red de ayuda): el cliente de Supabase manda el JWT y `auth.uid()` identifica a la persona. Leer el resumen es público. `anon` no lee la tabla; cada persona autenticada solo ve y borra sus propias filas (RLS); crear o cambiar la propia es solo por `calificar` (sin INSERT/UPDATE directo), y nunca puede escribir `reportes`, `oculta`, `usuario_id` ni `creado_en`.
 
 ### `calificar(clave, entrada_silla, bano_accesible, protocolo_crisis, ruido, comentario) → jsonb`
 
@@ -304,7 +304,7 @@ Etiquetas inferidas por un modelo (Claude, `claude-haiku-5-5`) a partir de comen
 
 ## Panel principal de Cerca: peligros, encuestas y contactos
 
-Migración `20261206000015_panel_principal.sql`. Las funciones que escriben piden sesión (anónima sirve) y lanzan `no_autenticado` si no la hay.
+Migración `20261206000015_panel_principal.sql`. Las funciones que escriben piden sesión (anónima sirve) y lanzan `no_autenticado` si no la hay. Desde la migración `20261206000020` son la única vía de escritura: `avisar_peligro` y `valorar_trayecto` son `security definer` y no hay INSERT directo en `peligros` ni `encuestas_trayecto`. La tabla además exige `vence_en ≤ creado_en + 31 días`.
 
 - `avisar_peligro(lat, lon, tipo, descripcion) → jsonb`: `tipo ∈ obstaculo | vereda_rota | sin_rampa | obra | agua | poca_luz | transito | otro`, `descripcion` ≤ 200 (opcional). Vence a los 7 días (30 si es `obra`). Máximo 20 avisos por persona en 24 h (`demasiados_avisos`). Errores: `peligro_invalido`, `coordenadas_invalidas`.
 - `peligros(min_lat, min_lon, max_lat, max_lon) → jsonb`: GeoJSON de los vigentes en el recuadro (hasta 300, los más nuevos primero). `properties`: `id, tipo, descripcion, creado_en, propio` (si lo avisó quien consulta). Nunca devuelve `usuario_id`. Valida el recuadro como `capas`.
@@ -312,4 +312,4 @@ Migración `20261206000015_panel_principal.sql`. Las funciones que escriben pide
 - `valorar_trayecto(perfil, o_lat, o_lon, d_lat, d_lon, destino_clave, largo_m, llego, valoracion, accesible, ruido, comentario) → jsonb`: `llego ∈ si | con_dificultad | no`, `valoracion` 1–5, `accesible ∈ si | en_parte | no | null`, `ruido` 1–3 o `null`, `comentario` ≤ 500. Cada persona solo ve sus encuestas (RLS). Error: `encuesta_invalida`.
 - `fichas` suma `contactos` (jsonb, hasta 5 `{nombre ≤ 50, telefono: dígitos, espacios y + inicial (3–20), relacion? ≤ 40}`) y `perfil_ruta` (`silla | neuro | mayor | normal`, por defecto `normal`).
 
-Tests: `etl/tests/test_panel.py`.
+Tests: `etl/tests/test_panel.py` y `etl/tests/test_escritura_rpc.py`.
