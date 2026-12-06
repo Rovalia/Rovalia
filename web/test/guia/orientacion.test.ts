@@ -20,6 +20,10 @@ function correr(g: ReturnType<typeof crearGuia>, cuadros: Deteccion[][], desde =
     .filter((x) => x.frase !== null)
     .map(({ t, frase, urgente }) => ({ t, frase, urgente }));
 }
+/** Corre la guía cuadro a cuadro y devuelve el tono de cada cuadro. */
+const tonos = (g: ReturnType<typeof crearGuia>, cuadros: Deteccion[][]) =>
+  cuadros.map((dets, i) => g.decidir(dets, i * 250).tono);
+
 const frases = (dichas: { frase: string | null }[]) => dichas.map((x) => x.frase);
 const veces = <T>(n: number, x: T): T[] => Array(n).fill(x);
 const nada: Deteccion[] = [];
@@ -142,29 +146,106 @@ test("el umbral bajo es solo de la puerta: una silla con 0,2 no se dice", () => 
   expect(correr(crearGuia(), veces(8, [det("silla", 0.5, 0.7, 0.2)]))).toEqual([]);
 });
 
-test("obstáculo cerca y al frente: urgente, no espera el hueco y se repite cada 3 s", () => {
+test("pita solo por obstáculos del camino desde 'a unos pasos'; no a los lados, ni lejos, ni por puertas", () => {
+  const tono = (d: Deteccion) => crearGuia().decidir([d], 0).tono;
+  expect(tono(det("silla", 0.5, 0.3))).not.toBeNull();
+  expect(tono(det("escalera", 0.5, 0.3))).not.toBeNull();
+  expect(tono(det("banca", 0.5, 0.3))).not.toBeNull();
+  expect(tono(det("silla", 0.15, 0.6))).toBeNull(); // a un lado
+  expect(tono(det("silla", 0.5, 0.1))).toBeNull(); // lejos
+  for (const clase of ["puerta", "ascensor", "salida"]) expect(tono(det(clase, 0.5, 0.6))).toBeNull();
+});
+
+test("el pitido se acelera al acercarse y sobre 0,75 es continuo", () => {
   const g = crearGuia();
-  expect(g.decidir([det("puerta", 0.8, 0.3)], 0).frase).toBe("Puerta a la derecha, a unos pasos.");
-  const dichas = correr(g, veces(14, [det("persona", 0.5, 0.8)]), 250);
+  const intervalos = [0.25, 0.35, 0.5, 0.65, 0.8].map((h, i) => g.decidir([det("silla", 0.5, h)], i * 250).tono?.intervaloMs);
+  for (let i = 1; i < 4; i++) expect(intervalos[i]!).toBeLessThan(intervalos[i - 1]!);
+  expect(intervalos[4]).toBe(0);
+});
+
+test("con varios en el camino, el pitido sigue al más cercano y suena hacia su lado", () => {
+  const t = crearGuia().decidir([det("silla", 0.45, 0.3), det("persona", 0.6, 0.6)], 0).tono;
+  expect(t?.intervaloMs).toBe(tonoPara(caja(0.6, 0.6)).intervaloMs);
+  expect(t?.pan).toBeGreaterThan(0);
+});
+
+test("una silla a la izquierda cuyo borde entra al centro está en el camino", () => {
+  const m = crearGuia().decidir([det("silla", 0.32, 0.3)], 0);
+  expect(m.frase).toBe("Silla en el camino.");
+  expect(m.tono?.pan).toBeLessThan(0);
+});
+
+test("un cuadro sin el obstáculo no apaga el pitido; dos sí", () => {
+  const t = tonos(crearGuia(), [[det("silla", 0.5, 0.4)], nada, nada]);
+  expect(t[0]).not.toBeNull();
+  expect(t[1]).toEqual(t[0]);
+  expect(t[2]).toBeNull();
+});
+
+test("'en el camino' se dice una vez y no se repite mientras sigue en el camino", () => {
+  const dichas = correr(crearGuia(), veces(20, [det("silla", 0.5, 0.3)]));
+  expect(dichas).toEqual([{ t: 0, frase: "Silla en el camino.", urgente: false }]);
+});
+
+test("al acercarse por el camino no se anuncia de nuevo: el pitido lleva la distancia", () => {
+  const dichas = correr(crearGuia(), [
+    ...veces(8, [det("silla", 0.5, 0.1)]),
+    ...veces(8, [det("silla", 0.5, 0.3)]),
+    ...veces(8, [det("silla", 0.5, 0.6)]),
+  ]);
   expect(dichas).toEqual([
-    { t: 250, frase: "Persona al frente, cerca.", urgente: true },
-    { t: 3250, frase: "Persona al frente, cerca.", urgente: true },
+    { t: 0, frase: "Silla al frente, lejos.", urgente: false },
+    { t: 2000, frase: "Silla en el camino.", urgente: false },
   ]);
 });
 
-test("varios urgentes: el más cercano", () => {
-  const m = crearGuia().decidir([det("persona", 0.45, 0.6), det("bicicleta", 0.55, 0.9)], 0);
-  expect(m).toEqual({ frase: "Bicicleta al frente, cerca.", urgente: true });
+test("cerca, 'en el camino' es urgente: corta la voz y no espera el hueco", () => {
+  const g = crearGuia();
+  expect(g.decidir([det("puerta", 0.8, 0.3)], 0).frase).toBe("Puerta a la derecha, a unos pasos.");
+  expect(g.decidir([det("persona", 0.5, 0.8)], 250)).toMatchObject({ frase: "Persona en el camino.", urgente: true });
 });
 
-test("mientras hay un urgente no se dice nada más", () => {
+test("un parpadeo no lo repite; tras 2 s sin verlo se dice otra vez", () => {
+  const silla = [det("silla", 0.5, 0.3)];
+  expect(frases(correr(crearGuia(), [silla, nada, ...veces(6, silla)]))).toEqual(["Silla en el camino."]);
+  expect(correr(crearGuia(), [silla, ...veces(8, nada), silla]).map((x) => x.t)).toEqual([0, 2250]);
+});
+
+test("si sale del camino hacia un lado se describe como lo nuevo, y al volver tras 2 s se dice otra vez", () => {
+  const centro = [det("silla", 0.5, 0.3)];
+  const izquierda = [det("silla", 0.15, 0.3)];
+  const dichas = correr(crearGuia(), [centro, ...veces(9, izquierda), ...veces(4, centro)]);
+  expect(dichas).toEqual([
+    { t: 0, frase: "Silla en el camino.", urgente: false },
+    { t: 1500, frase: "Silla a la izquierda, a unos pasos.", urgente: false },
+    { t: 3000, frase: "Silla en el camino.", urgente: false },
+  ]);
+});
+
+test("dos obstáculos entran al camino a la vez: primero el más cercano", () => {
+  const dichas = correr(crearGuia(), veces(8, [det("silla", 0.45, 0.3), det("mesa", 0.55, 0.4)]));
+  expect(dichas.map((x) => [x.t, x.frase])).toEqual([
+    [0, "Mesa en el camino."],
+    [1500, "Silla en el camino."],
+  ]);
+});
+
+test("'en el camino' va antes que la cola de lo nuevo", () => {
+  const dichas = correr(crearGuia(), veces(8, [det("ascensor", 0.85, 0.3), det("silla", 0.5, 0.3)]));
+  expect(frases(dichas)).toEqual(["Silla en el camino.", "Ascensor a la derecha, a unos pasos."]);
+});
+
+test("tras decir el obstáculo del camino, sigue lo nuevo", () => {
   const dichas = correr(crearGuia(), veces(10, [det("persona", 0.5, 0.8), det("ascensor", 0.8, 0.3)]));
-  expect(frases(dichas)).toEqual(["Persona al frente, cerca."]);
+  expect(dichas).toEqual([
+    { t: 0, frase: "Persona en el camino.", urgente: true },
+    { t: 1500, frase: "Ascensor a la derecha, a unos pasos.", urgente: false },
+  ]);
 });
 
-test("escalera, banca y obstáculos cerca al frente son urgentes; puerta, ascensor y salida no", () => {
+test("escalera, banca y obstáculos cerca en el camino son urgentes; puerta, ascensor y salida no", () => {
   for (const clase of ["escalera", "banca", "mesa", "mostrador", "macetero", "columna"]) {
-    expect(crearGuia().decidir([det(clase, 0.5, 0.7)], 0).urgente).toBe(true);
+    expect(crearGuia().decidir([det(clase, 0.5, 0.7)], 0)).toMatchObject({ frase: fraseCamino(clase), urgente: true });
   }
   for (const clase of ["puerta", "ascensor", "salida"]) {
     const m = crearGuia().decidir([det(clase, 0.5, 0.7)], 0);
@@ -173,15 +254,27 @@ test("escalera, banca y obstáculos cerca al frente son urgentes; puerta, ascens
   }
 });
 
-test("un obstáculo al costado se dice como cualquier cosa nueva, sin urgencia", () => {
+test("varios cerca en el camino: primero el más cercano", () => {
+  const m = crearGuia().decidir([det("persona", 0.45, 0.6), det("bicicleta", 0.55, 0.9)], 0);
+  expect(m).toMatchObject({ frase: "Bicicleta en el camino.", urgente: true });
+  expect(m.tono?.intervaloMs).toBe(0);
+});
+
+test("un obstáculo al costado se dice como cualquier cosa nueva, sin urgencia ni pitido", () => {
   const m = crearGuia().decidir([det("persona", 0.1, 0.8)], 0);
-  expect(m).toEqual({ frase: "Persona a la izquierda, cerca.", urgente: false });
+  expect(m).toEqual({ frase: "Persona a la izquierda, cerca.", urgente: false, tono: null });
+});
+
+test("un obstáculo lejos al frente se describe como lo nuevo y no pita", () => {
+  const m = crearGuia().decidir([det("silla", 0.5, 0.1)], 0);
+  expect(m).toEqual({ frase: "Silla al frente, lejos.", urgente: false, tono: null });
 });
 
 test("nunca da órdenes ni dice 'No veo'", () => {
   const todas = todasLasFrasesPosibles();
   expect(todas.length).toBeGreaterThan(50);
   expect(todas).toContain("Pasaste la puerta.");
+  expect(todas).toContain("Silla en el camino.");
   for (const f of todas) {
     expect(f).not.toMatch(/\b(cruza|baja|sube|camina|avanza|gira|dobla|sigue)\b/i);
     expect(f).not.toMatch(/^No veo/);
@@ -222,17 +315,43 @@ test("si vuelve a ver la puerta mientras 'Pasaste' está pendiente, lo cancela",
   expect(frases(correr(crearGuia(), cuadros))).not.toContain("Pasaste la puerta.");
 });
 
-test("un obstáculo urgente no pierde el 'Pasaste' pendiente: se dice después, dentro de 3 s", () => {
+test("'en el camino' urgente va antes que 'Pasaste', que se dice después dentro de 3 s", () => {
   const silla = [det("silla", 0.5, 0.7)];
   const dichas = correr(crearGuia(), [puertaCercaFrente, nada, nada, nada, silla, silla, ...veces(8, nada)]);
-  expect(dichas).toContainEqual({ t: 1000, frase: "Silla al frente, cerca.", urgente: true });
+  expect(dichas).toContainEqual({ t: 1000, frase: "Silla en el camino.", urgente: true });
   expect(dichas).toContainEqual({ t: 2500, frase: "Pasaste la puerta.", urgente: false });
 });
 
+test("'Pasaste' va antes que un 'en el camino' que no es urgente", () => {
+  const silla = [det("silla", 0.5, 0.3)];
+  const dichas = correr(crearGuia(), [puertaCercaFrente, nada, nada, nada, ...veces(10, silla)]);
+  expect(dichas).toEqual([
+    { t: 0, frase: "Puerta al frente, cerca.", urgente: false },
+    { t: 1500, frase: "Pasaste la puerta.", urgente: false },
+    { t: 3000, frase: "Silla en el camino.", urgente: false },
+  ]);
+});
+
 test("'Pasaste' pendiente vence a los 3 s si no se pudo decir", () => {
-  const silla = [det("silla", 0.5, 0.7)];
-  const dichas = correr(crearGuia(), [puertaCercaFrente, nada, nada, nada, ...veces(18, silla), ...veces(8, nada)]);
-  expect(frases(dichas)).not.toContain("Pasaste la puerta.");
+  const silla = det("silla", 0.5, 0.7);
+  const persona = det("persona", 0.45, 0.8);
+  const mesa = det("mesa", 0.55, 0.9);
+  const dichas = correr(crearGuia(), [
+    puertaCercaFrente,
+    nada,
+    nada,
+    nada, // t = 1000: "Pasaste" queda pendiente
+    ...veces(5, [silla]), // t 1000–2000: "Silla en el camino." (urgente)
+    ...veces(5, [silla, persona]), // t 2250–3250: "Persona en el camino." (urgente)
+    ...veces(6, [silla, persona, mesa]), // t 3500–4750: "Mesa en el camino." (urgente); a los 4250 vence
+    ...veces(8, nada),
+  ]);
+  expect(frases(dichas)).toEqual([
+    "Puerta al frente, cerca.",
+    "Silla en el camino.",
+    "Persona en el camino.",
+    "Mesa en el camino.",
+  ]);
 });
 
 test("cruzando la puerta: 'Pasaste' cuando lleva 4 cuadros sin verla", () => {

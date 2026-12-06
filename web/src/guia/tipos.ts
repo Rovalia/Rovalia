@@ -31,8 +31,11 @@ export interface Detector {
 /** Pitido de proximidad: `pan` de −1 (izquierda) a 1 (derecha); `intervaloMs` entre pitidos, 0 = tono continuo. */
 export type Tono = { pan: number; intervaloMs: number };
 
-/** `urgente`: la frase es de un obstáculo cerca y al frente, y corta la que se esté diciendo. */
-export type Mensaje = { frase: string | null; urgente: boolean };
+/**
+ * `urgente`: la frase es de un obstáculo cerca en el camino y corta la que se esté diciendo.
+ * `tono`: el pitido de proximidad de este cuadro (null: silencio).
+ */
+export type Mensaje = { frase: string | null; urgente: boolean; tono: Tono | null };
 
 /** Confianza mínima para anunciar algo (la misma que `vision/vocabulario.py`). */
 export const CONF_MINIMA = 0.35;
