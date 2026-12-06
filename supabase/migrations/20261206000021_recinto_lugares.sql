@@ -96,7 +96,7 @@ begin
     select distinct on (z.id) z.id, z.codigo, z.tipo, z.nombre, z.mensaje, z.severidad,
            tr.desde_m + tr.largo_m / 2 as a_m, tr.seq,
            -- Puesto de referencia: si la zona es un puesto (o cubre puestos) junto al tramo, ese puesto, así
-           -- "En A52 está Artesanía Greda" se anuncia en A52. Si no, el más cercano a 1 m de entrar al tramo,
+           -- "En A5 está Peluquería Calma" se anuncia en A5. Si no, el más cercano a 1 m de entrar al tramo,
            -- en el sentido de la marcha; en empate (uno a cada lado del pasillo), el más cercano a la zona.
            (select p.codigo from recinto_puestos p
             where p.recinto_id = recinto
