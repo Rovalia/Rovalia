@@ -149,7 +149,7 @@ Errores (`200` con `{"error": ...}`):
 
 ## `capas(min_lat, min_lon, max_lat, max_lon) → jsonb`
 
-FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id`.
+FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id`, y para los accesos de Metro `estacion, ref, wheelchair, elevator` (`null` en los demás tipos).
 
 - `tipo ∈ parada | acceso_metro | banca | bano | parque | biblioteca | templo`.
 - Paradas: las de Metro vienen de Croma (`wheelchair_boarding` real); las de bus, de OSM (`highway=bus_stop`; casi todas `unknown`).
@@ -195,14 +195,16 @@ Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"
 
 | | |
 |---|---|
-| Nodos / tramos | 23.366 / 30.445 |
-| Tramos `accesible_silla` | desconocido 96,5 % · no 2,8 % · sí 0,6 % |
-| Motivos de `'no'` | sin_rebaje 586 · escalera 238 · wheelchair_no 35 |
-| Lugares | paradas 728 · bancas 681 · parques 362 · templos 86 · baños 57 · bibliotecas 19 |
+| Nodos / tramos | 23.377 / 30.456 |
+| Tramos `accesible_silla` | desconocido 74,8 % · probable 23,1 % · no 2,0 % · sí 0,1 % (antes de la regla de §7.4.1: desconocido 96,5 %) |
+| Por comuna | Providencia: desconocido 67,4 % · probable 27,9 % · no 4,5 % · sí 0,2 %. Las Condes: desconocido 79,2 % · probable 20,2 % · no 0,5 % |
+| Motivos de `'no'` | sin_rebaje 333 (ahora solo en cruces) · escalera 238 · wheelchair_no 35 |
+| Lugares | paradas 728 · bancas 681 · parques 362 · templos 86 · accesos de Metro 66 · baños 57 · bibliotecas 19 |
+| Metro | 76 andenes (L1, L3–L6 en el área); no accesible: Salvador hacia Los Domínicos. Accesos con ascensor: Tobalaba B, Salvador C |
 | Paradas accesibles | 34 de 728 (4,7 %): las 33 estaciones de Metro y una parada de bus |
 | Pendiente | 42,6 % de los tramos con dato (DEM en tramos ≥ 30 m, si no `incline`); p95 11,8 % |
 
-**Para el pitch:** el 96,5 % de las veredas y cruces de Providencia y Las Condes no tiene información de accesibilidad en OpenStreetMap.
+**Para el pitch:** el 96,5 % de los tramos de Providencia y Las Condes no tiene etiquetas de accesibilidad en OpenStreetMap. Contando las veredas dibujadas como `probable`, sigue sin información el 67,4 % en Providencia y el 79,2 % en Las Condes.
 
 ## Migraciones y carga
 

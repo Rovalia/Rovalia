@@ -12,11 +12,11 @@
 
 **Blocked by:** 01 (sin la regla nueva, el índice mide el problema viejo)
 
-**Status:** ready-for-agent
+**Status:** hecho en la rama `oscar`
 
-- [ ] Sobre una celda sintética donde todo es `desconocido`, la razón de largos es ~1 y el % desconocido es ~100%
-- [ ] Sobre una celda sintética con una escalera que aísla un destino, el % sin ruta `silla` refleja ese par
-- [ ] Con la misma semilla, dos corridas dan las mismas celdas
-- [ ] `desvio(bbox)` devuelve solo las celdas del recuadro y rechaza recuadros demasiado grandes con el mismo error que `capas`
-- [ ] El paso se puede correr solo, sin recargar el grafo, e informa cuántas rutas calculó y cuánto tardó
-- [ ] `supabase/README.md` documenta la tabla, la función y que la capa por defecto es el % desconocido
+- [x] Sobre una celda sintética donde todo es `desconocido`, la razón de largos es ~1 y el % desconocido es ~100%
+- [x] Sobre una celda sintética con una escalera que aísla un destino, el % sin ruta `silla` refleja ese par
+- [x] Con la misma semilla, dos corridas dan las mismas celdas
+- [x] `desvio(bbox)` devuelve solo las celdas del recuadro y rechaza recuadros demasiado grandes con el mismo error que `capas`
+- [x] El paso se puede correr solo, sin recargar el grafo, e informa cuántas rutas calculó y cuánto tardó
+- [x] `supabase/README.md` documenta la tabla, la función y que la capa por defecto es el % desconocido

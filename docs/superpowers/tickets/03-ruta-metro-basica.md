@@ -12,12 +12,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** hecho en la rama `oscar`
 
-- [ ] La tabla de andenes tiene Tobalaba → Salvador por la Línea 1 con una diferencia de `offset` de 340 s (dato verificado en Croma)
-- [ ] En un grafo de prueba con dos estaciones sintéticas lejanas entre sí, la combinación gana a la caminata sola cuando esta es larga, y pierde cuando es corta
-- [ ] El tramo en tren usa la diferencia de `offset` y suma la penalización por combinación cuando cambia de línea
-- [ ] La respuesta trae tres segmentos en el orden correcto, con el del Metro distinguible
-- [ ] Sin estaciones a distancia razonable, devuelve un error de negocio y no una excepción
-- [ ] `ruta` no cambia: sus tests siguen pasando
-- [ ] `supabase/README.md` documenta `ruta_metro`, su respuesta y sus errores
+- [x] La tabla de andenes tiene Tobalaba → Salvador por la Línea 1 con una diferencia de `offset` de 340 s (dato verificado en Croma)
+- [x] En un grafo de prueba con dos estaciones sintéticas lejanas entre sí, la combinación gana a la caminata sola cuando esta es larga, y pierde cuando es corta
+- [x] El tramo en tren usa la diferencia de `offset` y suma la penalización por combinación cuando cambia de línea
+- [x] La respuesta trae tres segmentos en el orden correcto, con el del Metro distinguible
+- [x] Sin estaciones a distancia razonable, devuelve un error de negocio y no una excepción
+- [x] `ruta` no cambia: sus tests siguen pasando
+- [x] `supabase/README.md` documenta `ruta_metro`, su respuesta y sus errores

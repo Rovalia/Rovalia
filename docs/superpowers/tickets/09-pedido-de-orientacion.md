@@ -7,7 +7,7 @@
 
 **Blocked by:** 08 (misma pantalla de la guía); y las Tasks 1–3 del plan de la red de ayuda (tablas, crear pedido, aceptar y escalamiento), que están fuera de este PRD
 
-**Status:** ready-for-agent
+**Status:** bloqueado: faltan las Tasks 1–3 del plan de la red de ayuda (no están en el repo)
 
 - [ ] Crear un pedido `orientacion` avisa a los voluntarios cercanos con la ubicación redondeada
 - [ ] El job de escalamiento nunca escala un pedido `orientacion`, aunque pase el tiempo límite

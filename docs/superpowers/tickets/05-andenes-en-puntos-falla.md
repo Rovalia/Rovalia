@@ -4,10 +4,10 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** hecho en la rama `oscar`
 
-- [ ] `puntos_falla` incluye los andenes no accesibles dentro del recuadro, con un tipo de capa propio
-- [ ] Cada punto trae la estación, la línea y el sentido
-- [ ] Un andén accesible no aparece
-- [ ] El límite de tamaño del recuadro sigue aplicando
-- [ ] `supabase/README.md` documenta la nueva capa
+- [x] `puntos_falla` incluye los andenes no accesibles dentro del recuadro, con un tipo de capa propio
+- [x] Cada punto trae la estación, la línea y el sentido
+- [x] Un andén accesible no aparece
+- [x] El límite de tamaño del recuadro sigue aplicando
+- [x] `supabase/README.md` documenta la nueva capa

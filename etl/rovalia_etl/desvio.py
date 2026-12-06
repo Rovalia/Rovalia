@@ -1,6 +1,6 @@
 """Índice de desvío (spec §7.5) para la vista de quien planifica.
 
-python -m rovalia_etl.desvio [--semilla N]
+python -m rovalia_etl.desvio [--semilla N] [--bbox MIN_LAT MIN_LON MAX_LAT MAX_LON]
 
 Corre después de la carga, sin recargar el grafo:
   1. grilla de celdas de ~300 m sobre el área;
@@ -146,6 +146,8 @@ def main(argv=None) -> int:
 
     ap = argparse.ArgumentParser(prog="rovalia_etl.desvio")
     ap.add_argument("--semilla", type=int, default=SEMILLA)
+    ap.add_argument("--bbox", type=float, nargs=4, default=None, metavar=("MIN_LAT", "MIN_LON", "MAX_LAT", "MAX_LON"),
+                    help="calcular solo este recuadro (por defecto, toda el área)")
     args = ap.parse_args(argv)
     load_dotenv(Path(__file__).parents[1] / ".env")
     url = os.environ.get("DATABASE_URL")
@@ -158,7 +160,7 @@ def main(argv=None) -> int:
         print(f"Aviso: sin polígonos de comunas ({str(e)[:120]})", file=sys.stderr)
         comunas = None
     with psycopg.connect(url, autocommit=False) as conn:
-        r = calcular_desvio(conn, semilla=args.semilla, comunas=comunas)
+        r = calcular_desvio(conn, bbox=tuple(args.bbox) if args.bbox else BBOX, semilla=args.semilla, comunas=comunas)
         conn.commit()
     print(f"Celdas {len(r['celdas'])} · pares {len(r['pares'])} · rutas calculadas {r['rutas']} "
           f"· {r['segundos']:.0f} s")

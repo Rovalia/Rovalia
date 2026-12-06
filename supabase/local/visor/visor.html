@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Rovalia · visor de prueba</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #111; --borde: #ccd; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { display: grid; grid-template-rows: auto 50vh 1fr; grid-template-columns: 100%; }
+    header { padding: .5rem .75rem; background: #111; color: #fff; display: flex; gap: .75rem; align-items: center; }
+    header h1 { font-size: 1rem; margin: 0; flex: 1; }
+    header a { color: #9cf; font-size: .9rem; }
+    #mapa { min-height: 0; }
+    #panel { overflow: auto; padding: .6rem .75rem 1rem; border-top: 1px solid var(--borde); background: #fafafc; }
+    @media (min-width: 900px) {
+      body { grid-template-rows: auto 1fr; grid-template-columns: 1fr 24rem; }
+      header { grid-column: 1 / -1; }
+      #panel { border-top: 0; border-left: 1px solid var(--borde); }
+    }
+    fieldset { border: 1px solid var(--borde); border-radius: .5rem; margin: 0 0 .6rem; padding: .4rem .6rem .6rem; }
+    legend { font-weight: 600; font-size: .9rem; }
+    .fila { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .35rem; }
+    button, select { font: inherit; padding: .45rem .7rem; border-radius: .4rem; border: 1px solid #889; background: #fff; min-height: 2.5rem; }
+    button.principal { background: #1d4ed8; color: #fff; border-color: #1d4ed8; font-weight: 600; }
+    button[aria-pressed="true"] { background: #dbeafe; border-color: #1d4ed8; }
+    label { display: inline-flex; gap: .3rem; align-items: center; min-height: 2rem; }
+    .punto { font-size: .85rem; color: #444; }
+    #estado { min-height: 1.3rem; font-size: .9rem; color: #444; margin: .3rem 0; }
+    #tarjeta { font-size: .92rem; line-height: 1.4; }
+    #tarjeta h2 { font-size: 1rem; margin: .4rem 0; }
+    #tarjeta dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; margin: .3rem 0; }
+    #tarjeta dt { color: #555; }
+    #tarjeta dd { margin: 0; }
+    .aviso { background: #fff7e6; border: 1px solid #f0c36d; border-radius: .4rem; padding: .4rem .5rem; font-size: .85rem; }
+    .error { background: #fdecec; border: 1px solid #e99; border-radius: .4rem; padding: .4rem .5rem; }
+    .leyenda { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .8rem; margin-top: .4rem; }
+    .leyenda span::before { content: ""; display: inline-block; width: 1.1rem; height: .35rem; margin-right: .25rem; vertical-align: middle; background: var(--c); }
+    .recomendada { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Rovalia · visor de prueba (base local)</h1>
+    <a href="/guia.html">Guía por cámara</a>
+  </header>
+  <div id="mapa" role="region" aria-label="Mapa. Toca para elegir origen y destino."></div>
+  <section id="panel" aria-label="Controles">
+    <fieldset>
+      <legend>Viaje</legend>
+      <div class="fila">
+        <button type="button" id="elegir-origen" aria-pressed="true">Origen</button>
+        <button type="button" id="elegir-destino" aria-pressed="false">Destino</button>
+        <button type="button" id="demo">Demo: Tobalaba → Hospital del Salvador</button>
+      </div>
+      <p class="punto" id="txt-puntos">Toca el mapa para poner el origen.</p>
+      <div class="fila">
+        <label>Perfil
+          <select id="perfil">
+            <option value="normal">Normal</option>
+            <option value="silla">Silla de ruedas</option>
+            <option value="ciego">Persona ciega</option>
+            <option value="neuro">Neurodivergente</option>
+            <option value="mayor">Persona mayor</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="con-metro" /> Combinar con Metro</label>
+      </div>
+      <div class="fila">
+        <button type="button" class="principal" id="calcular">Calcular ruta</button>
+        <label><input type="checkbox" id="ver-a-pie" checked /> Mostrar ruta solo a pie</label>
+      </div>
+      <div class="leyenda" aria-hidden="true">
+        <span style="--c:#1a9850">sí</span><span style="--c:#3288bd">probable</span>
+        <span style="--c:#9a9a9a">desconocido</span><span style="--c:#d73027">no</span>
+        <span style="--c:repeating-linear-gradient(90deg,#c8102e 0 4px,transparent 4px 7px)">Metro</span>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Capas (del área visible)</legend>
+      <div class="fila">
+        <label><input type="checkbox" id="capa-falla" /> Puntos de falla</label>
+        <label><input type="checkbox" id="capa-lugares" /> Accesos de Metro y safepoints</label>
+      </div>
+      <div class="fila">
+        <label><input type="checkbox" id="capa-desvio" /> Índice de desvío</label>
+        <select id="medida-desvio" aria-label="Medida del índice de desvío">
+          <option value="pct_desconocido">% sin información</option>
+          <option value="pct_sin_ruta">% sin ruta en silla</option>
+          <option value="razon_mediana">Razón silla / normal</option>
+        </select>
+      </div>
+    </fieldset>
+    <p id="estado" aria-live="polite"></p>
+    <div id="tarjeta" aria-live="polite"></div>
+  </section>
+
+<script>
+const DEMO = { o: [-33.41812, -70.60165], d: [-33.43402, -70.62487] };
+const COLOR_ACC = ["match", ["get", "accesible_silla"], "si", "#1a9850", "probable", "#3288bd", "no", "#d73027", "#9a9a9a"];
+const NOMBRE_ERROR = {
+  fuera_de_area: "El punto está fuera del área (Providencia y Las Condes).",
+  muy_lejos: "Origen y destino están a más de 10 km.",
+  sin_ruta: "No hay ruta para este perfil. No se muestra la ruta normal en su lugar.",
+  sin_estaciones: "No hay estaciones de Metro a 1 km del origen o del destino.",
+  sin_ruta_metro: "Ninguna combinación con Metro sirve para este viaje.",
+  bbox_muy_grande: "Acerca el mapa para ver esta capa.",
+};
+const vacio = () => ({ type: "FeatureCollection", features: [] });
+const $ = (id) => document.getElementById(id);
+const estado = (t) => { $("estado").textContent = t; };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const m = (x) => x == null ? "—" : `${Math.round(x).toLocaleString("es-CL")} m`;
+
+const mapa = new maplibregl.Map({
+  container: "mapa",
+  style: {
+    version: 8,
+    sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256,
+                      attribution: "© colaboradores de OpenStreetMap" } },
+    layers: [{ id: "osm", type: "raster", source: "osm" }],
+  },
+  center: [-70.612, -33.426], zoom: 14,
+});
+mapa.addControl(new maplibregl.NavigationControl(), "top-right");
+mapa.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), "top-right");
+
+let origen = null, destino = null, eligiendo = "origen";
+const marcaO = new maplibregl.Marker({ color: "#1d4ed8" });
+const marcaD = new maplibregl.Marker({ color: "#111" });
+
+function ponerPuntos() {
+  if (origen) marcaO.setLngLat([origen[1], origen[0]]).addTo(mapa);
+  if (destino) marcaD.setLngLat([destino[1], destino[0]]).addTo(mapa);
+  const f = (p) => p ? `${p[0].toFixed(5)}, ${p[1].toFixed(5)}` : "sin elegir";
+  $("txt-puntos").textContent = `Origen: ${f(origen)} · Destino: ${f(destino)}. Toca el mapa para poner el ${eligiendo}.`;
+}
+function elegir(cual) {
+  eligiendo = cual;
+  $("elegir-origen").setAttribute("aria-pressed", String(cual === "origen"));
+  $("elegir-destino").setAttribute("aria-pressed", String(cual === "destino"));
+  ponerPuntos();
+}
+$("elegir-origen").onclick = () => elegir("origen");
+$("elegir-destino").onclick = () => elegir("destino");
+$("demo").onclick = () => {
+  origen = DEMO.o; destino = DEMO.d; ponerPuntos();
+  mapa.fitBounds([[DEMO.o[1], DEMO.o[0]], [DEMO.d[1], DEMO.d[0]]], { padding: 60 });
+  calcular();
+};
+mapa.on("click", (e) => {
+  if (mapa.queryRenderedFeatures(e.point, { layers: ["lugares", "falla-nodos", "falla-andenes"].filter((l) => mapa.getLayer(l)) }).length) return;
+  const p = [e.lngLat.lat, e.lngLat.lng];
+  if (eligiendo === "origen") { origen = p; elegir("destino"); } else { destino = p; elegir("origen"); }
+  ponerPuntos();
+});
+
+async function api(fn, params) {
+  const r = await fetch(`/api/${fn}?` + new URLSearchParams(params));
+  return r.json();
+}
+function caja() {
+  const b = mapa.getBounds();
+  return { min_lat: b.getSouth(), min_lon: b.getWest(), max_lat: b.getNorth(), max_lon: b.getEast() };
+}
+
+mapa.on("load", () => {
+  for (const id of ["desvio", "falla", "a-pie-solo", "ruta", "lugares"]) mapa.addSource(id, { type: "geojson", data: vacio() });
+  mapa.addLayer({ id: "desvio", type: "fill", source: "desvio", paint: { "fill-opacity": 0.45, "fill-color": "#999" } });
+  mapa.addLayer({ id: "falla-tramos", type: "line", source: "falla", filter: ["==", ["get", "capa"], "tramo"],
+                  paint: { "line-color": COLOR_ACC, "line-width": 2, "line-opacity": 0.7 } });
+  mapa.addLayer({ id: "falla-nodos", type: "circle", source: "falla", filter: ["==", ["get", "capa"], "nodo"],
+                  paint: { "circle-radius": 4, "circle-color": "#f97316", "circle-stroke-color": "#fff", "circle-stroke-width": 1 } });
+  mapa.addLayer({ id: "falla-andenes", type: "circle", source: "falla", filter: ["==", ["get", "capa"], "anden"],
+                  paint: { "circle-radius": 9, "circle-color": "#7e22ce", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+  mapa.addLayer({ id: "a-pie-solo", type: "line", source: "a-pie-solo",
+                  paint: { "line-color": "#555", "line-width": 3, "line-dasharray": [1, 2], "line-opacity": 0.8 } });
+  mapa.addLayer({ id: "ruta-borde", type: "line", source: "ruta", filter: ["!=", ["get", "tipo"], "metro"],
+                  layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": 9 } });
+  mapa.addLayer({ id: "ruta", type: "line", source: "ruta", filter: ["!=", ["get", "tipo"], "metro"],
+                  layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": COLOR_ACC, "line-width": 6 } });
+  mapa.addLayer({ id: "ruta-metro", type: "line", source: "ruta", filter: ["==", ["get", "tipo"], "metro"],
+                  paint: { "line-color": "#c8102e", "line-width": 5, "line-dasharray": [2, 1.5] } });
+  mapa.addLayer({ id: "lugares", type: "circle", source: "lugares",
+                  paint: { "circle-radius": ["match", ["get", "tipo"], "acceso_metro", 7, 5],
+                           "circle-color": ["case", ["==", ["get", "tipo"], "acceso_metro"],
+                                            ["case", ["==", ["get", "elevator"], "yes"], "#16a34a",
+                                             ["==", ["get", "wheelchair"], "yes"], "#65a30d", "#c8102e"], "#0ea5e9"],
+                           "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+  for (const capa of ["lugares", "falla-andenes", "falla-nodos"]) {
+    mapa.on("click", capa, (e) => {
+      const p = e.features[0].properties;
+      const texto = capa === "falla-andenes" ? `Andén no accesible: ${p.nombre}, ${p.linea} hacia ${p.sentido}`
+        : capa === "falla-nodos" ? "Esquina sin rebaje (kerb=raised)"
+        : p.tipo === "acceso_metro" ? `Acceso ${p.ref ?? ""} ${p.nombre ?? ""} · silla: ${p.wheelchair ?? "sin dato"} · ascensor: ${p.elevator ?? "sin dato"}`
+        : `${p.tipo}: ${p.nombre ?? "sin nombre"}`;
+      new maplibregl.Popup().setLngLat(e.lngLat).setText(texto).addTo(mapa);
+    });
+  }
+  ponerPuntos();
+});
+
+async function capas() {
+  const c = caja();
+  if ($("capa-falla").checked) {
+    const r = await api("puntos_falla", c);
+    mapa.getSource("falla").setData(r.error ? vacio() : r);
+    if (r.error) estado(NOMBRE_ERROR[r.error] ?? r.error);
+  } else mapa.getSource("falla")?.setData(vacio());
+  if ($("capa-lugares").checked) {
+    const r = await api("capas", c);
+    if (r.error) { estado(NOMBRE_ERROR[r.error] ?? r.error); mapa.getSource("lugares").setData(vacio()); }
+    else {
+      r.features = r.features.filter((f) => f.properties.tipo === "acceso_metro" || f.properties.es_safepoint);
+      mapa.getSource("lugares").setData(r);
+    }
+  } else mapa.getSource("lugares")?.setData(vacio());
+  if ($("capa-desvio").checked) {
+    const r = await api("desvio", c);
+    if (r.error) { estado(NOMBRE_ERROR[r.error] ?? r.error); return; }
+    const medida = $("medida-desvio").value;
+    const rampa = medida === "razon_mediana"
+      ? ["interpolate", ["linear"], ["coalesce", ["get", medida], 1], 1, "#ffffcc", 1.3, "#fd8d3c", 2, "#bd0026"]
+      : ["interpolate", ["linear"], ["coalesce", ["get", medida], 0], 0, "#ffffcc", 50, "#fd8d3c", 100, "#bd0026"];
+    mapa.setPaintProperty("desvio", "fill-color", rampa);
+    mapa.getSource("desvio").setData(r);
+    if (!r.features.length) estado("No hay celdas del índice de desvío en esta zona (corre rovalia_etl.desvio).");
+  } else mapa.getSource("desvio")?.setData(vacio());
+}
+for (const id of ["capa-falla", "capa-lugares", "capa-desvio", "medida-desvio"]) $(id).onchange = capas;
+mapa.on("moveend", () => { if ($("capa-falla").checked || $("capa-lugares").checked || $("capa-desvio").checked) capas(); });
+mapa.on("click", "desvio", (e) => {
+  const p = e.features[0].properties;
+  new maplibregl.Popup().setLngLat(e.lngLat).setText(
+    `${p.comuna ?? "Celda"}: ${p.pct_desconocido == null ? "—" : Math.round(p.pct_desconocido)} % sin información · ` +
+    `${Math.round(p.pct_sin_ruta)} % sin ruta en silla · razón ${p.razon_mediana == null ? "—" : Number(p.razon_mediana).toFixed(2)} · ${p.n_pares} pares`).addTo(mapa);
+});
+
+function cruces(c) {
+  if (!c) return "—";
+  return `sonoro ${c.sonoro} · semáforo sin sonido ${c.semaforo_sin_sonido} · sin semáforo ${c.sin_semaforo} · sin información ${c.desconocido}`;
+}
+function tarjetaRuta(r, titulo) {
+  return `<h2>${titulo}</h2><dl>
+    <dt>Largo</dt><dd>${m(r.largo_m)}</dd>
+    <dt>Costo del perfil</dt><dd>${m(r.costo)}</dd>
+    <dt>Tramos probables</dt><dd>${r.tramos_probables ?? "—"}</dd>
+    <dt>Tramos sin información</dt><dd>${r.tramos_desconocidos ?? "—"}</dd>
+    <dt>Cruces</dt><dd>${cruces(r.cruces)}</dd>
+    <dt>Safepoints</dt><dd>${(r.safepoints ?? []).map((s) => esc(s.nombre ?? s.tipo)).join(", ") || "—"}</dd></dl>`;
+}
+const acc = (a) => a ? `${esc(a.ref ?? "")} ${esc(a.nombre ?? "")}${a.elevator === "yes" ? " (ascensor)" : ""}` : "centro de la estación (sin acceso etiquetado)";
+
+async function calcular() {
+  if (!origen || !destino) { estado("Elige origen y destino tocando el mapa, o usa la demo."); return; }
+  const perfil = $("perfil").value, metro = $("con-metro").checked;
+  const params = { o_lat: origen[0], o_lon: origen[1], d_lat: destino[0], d_lon: destino[1], perfil };
+  estado(metro ? "Calculando con Metro (tarda unos segundos)…" : "Calculando…");
+  $("tarjeta").innerHTML = "";
+  const t0 = performance.now();
+  const r = await api(metro ? "ruta_metro" : "ruta", params);
+  const s = ((performance.now() - t0) / 1000).toFixed(1);
+  mapa.getSource("ruta").setData(vacio());
+  mapa.getSource("a-pie-solo").setData(vacio());
+  if (r.error) {
+    estado(`Listo en ${s} s.`);
+    $("tarjeta").innerHTML = `<p class="error">${esc(NOMBRE_ERROR[r.error] ?? r.error)}</p>`;
+    return;
+  }
+  const aviso = `<p class="aviso">"Probable" y "sin información" no son accesibilidad confirmada.</p>`;
+  if (!metro) {
+    mapa.getSource("ruta").setData({ type: "FeatureCollection",
+      features: r.geojson.features.map((f) => ({ ...f, properties: { ...f.properties, tipo: "a_pie" } })) });
+    $("tarjeta").innerHTML = tarjetaRuta(r, `Ruta a pie · ${perfil}`) + aviso;
+  } else {
+    const [ida, tren, vuelta] = r.segmentos;
+    const feats = [
+      ...ida.ruta.geojson.features.map((f) => ({ ...f, properties: { ...f.properties, tipo: "a_pie" } })),
+      { type: "Feature", geometry: tren.geojson, properties: { tipo: "metro" } },
+      ...vuelta.ruta.geojson.features.map((f) => ({ ...f, properties: { ...f.properties, tipo: "a_pie" } })),
+    ];
+    mapa.getSource("ruta").setData({ type: "FeatureCollection", features: feats });
+    if ($("ver-a-pie").checked && r.solo_a_pie && !r.solo_a_pie.error) mapa.getSource("a-pie-solo").setData(r.solo_a_pie.geojson);
+    const sa = r.solo_a_pie;
+    $("tarjeta").innerHTML = `<h2>Con Metro · ${perfil}</h2>
+      <p class="recomendada">Recomendada: ${r.recomendada === "metro" ? "combinar con Metro" : "ir a pie"}</p><dl>
+      <dt>Sube en</dt><dd>${esc(tren.desde)} · acceso ${acc(tren.acceso_subida)} · andén ${esc(tren.anden_subida)}</dd>
+      <dt>Baja en</dt><dd>${esc(tren.hasta)} · acceso ${acc(tren.acceso_bajada)} · andén ${esc(tren.anden_bajada)}</dd>
+      <dt>Líneas</dt><dd>${tren.lineas.join(" → ")}${tren.combinacion ? ` (combina en ${esc(tren.combinacion)})` : ""}</dd>
+      <dt>Tiempo en tren</dt><dd>${Math.round(tren.tiempo_s / 60)} min (${tren.tiempo_s} s)</dd>
+      <dt>A pie en total</dt><dd>${m(r.largo_a_pie_m)}</dd>
+      <dt>Costo total</dt><dd>${m(r.costo)}</dd>
+      <dt>Solo a pie</dt><dd>${sa.error ? esc(NOMBRE_ERROR[sa.error] ?? sa.error) : `${m(sa.largo_m)} (costo ${m(sa.costo)})`}</dd>
+      <dt>Cruces a pie</dt><dd>${cruces(ida.ruta.cruces)} / ${cruces(vuelta.ruta.cruces)}</dd></dl>
+      ${r.sin_acceso_etiquetado.length ? `<p class="aviso">Sin acceso etiquetado en: ${r.sin_acceso_etiquetado.map(esc).join(", ")}. Se usa el centro de la estación.</p>` : ""}
+      ${aviso}`;
+  }
+  estado(`Listo en ${s} s.`);
+  const b = new maplibregl.LngLatBounds();
+  [origen, destino].forEach((p) => b.extend([p[1], p[0]]));
+  mapa.fitBounds(b, { padding: 60, maxZoom: 16 });
+}
+$("calcular").onclick = calcular;
+</script>
+</body>
+</html>

@@ -9,11 +9,13 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** hecho en la rama `oscar` (la verificación con datos reales se anota abajo)
 
-- [ ] Los accesos de Tobalaba y Salvador quedan cargados con su `wheelchair` y `elevator` (Tobalaba B y Salvador C con ascensor)
-- [ ] En un escenario de prueba, `silla` descarta la estación más cercana cuando su andén en el sentido del viaje no es accesible y usa la siguiente
-- [ ] En un escenario de prueba, `silla` termina en el acceso con ascensor aunque haya otro más cercano, y `normal` termina en el más cercano
-- [ ] Una estación sin accesos etiquetados se usa con su centro y la respuesta lo marca
-- [ ] La respuesta dice qué acceso y qué andén se usaron
-- [ ] `supabase/README.md` documenta el comportamiento por perfil
+- [x] Los accesos de Tobalaba y Salvador quedan cargados con su `wheelchair` y `elevator` (Tobalaba B y Salvador C con ascensor)
+- [x] En un escenario de prueba, `silla` descarta la estación más cercana cuando su andén en el sentido del viaje no es accesible y usa la siguiente
+- [x] En un escenario de prueba, `silla` termina en el acceso con ascensor aunque haya otro más cercano, y `normal` termina en el más cercano
+- [x] Una estación sin accesos etiquetados se usa con su centro y la respuesta lo marca
+- [x] La respuesta dice qué acceso y qué andén se usaron
+- [x] `supabase/README.md` documenta el comportamiento por perfil
+
+**Carga real (2026-12-05, base local):** 66 accesos. Tobalaba B y Salvador C con `wheelchair=yes` y `elevator=yes`. De Tobalaba al Hospital del Salvador, `silla` baja en Manuel Montt (acceso C) y los demás perfiles en Salvador (acceso E).

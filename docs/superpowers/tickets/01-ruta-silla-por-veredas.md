@@ -20,14 +20,16 @@ El front todavía no existe: este ticket termina en la función `ruta` y en su c
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** hecho en la rama `oscar` (la verificación con datos reales se anota abajo)
 
-- [ ] La regla de accesibilidad devuelve cada fila de la tabla de arriba (tests del cálculo de atributos, con tramos y nodos sintéticos)
-- [ ] Un rebaje `raised` en un nodo compartido por una vereda y un cruce marca `no` solo el cruce; la vereda queda `probable`
-- [ ] `eje_con_vereda_aparte` reconoce las variantes de `sidewalk` con valor `separate`
-- [ ] El esquema acepta `probable` en `accesible_silla` y tiene la columna `eje_con_vereda_aparte`, en una migración nueva del rango del grafo
-- [ ] En un grafo de prueba con un eje corto `desconocido` con vereda aparte y una vereda `probable` algo más larga, `ruta(..., 'silla')` toma la vereda y `ruta(..., 'normal')` el eje
-- [ ] En un grafo de prueba, un rebaje `raised` en la esquina no impide a `silla` seguir por la vereda
-- [ ] La respuesta de `ruta` trae los conteos de tramos `probable` y `desconocido` por separado, y mantiene `tramos_desconocidos` por compatibilidad
-- [ ] `supabase/README.md` documenta la nueva regla, el nuevo valor y los nuevos campos
-- [ ] Tras una carga real, el % de tramos `desconocido` en Providencia baja respecto del 96,5% actual (anotar el número en el contrato)
+- [x] La regla de accesibilidad devuelve cada fila de la tabla de arriba (tests del cálculo de atributos, con tramos y nodos sintéticos)
+- [x] Un rebaje `raised` en un nodo compartido por una vereda y un cruce marca `no` solo el cruce; la vereda queda `probable`
+- [x] `eje_con_vereda_aparte` reconoce las variantes de `sidewalk` con valor `separate`
+- [x] El esquema acepta `probable` en `accesible_silla` y tiene la columna `eje_con_vereda_aparte`, en una migración nueva del rango del grafo
+- [x] En un grafo de prueba con un eje corto `desconocido` con vereda aparte y una vereda `probable` algo más larga, `ruta(..., 'silla')` toma la vereda y `ruta(..., 'normal')` el eje
+- [x] En un grafo de prueba, un rebaje `raised` en la esquina no impide a `silla` seguir por la vereda
+- [x] La respuesta de `ruta` trae los conteos de tramos `probable` y `desconocido` por separado, y mantiene `tramos_desconocidos` por compatibilidad
+- [x] `supabase/README.md` documenta la nueva regla, el nuevo valor y los nuevos campos
+- [x] Tras una carga real, el % de tramos `desconocido` en Providencia baja respecto del 96,5% actual (anotar el número en el contrato)
+
+**Carga real (2026-12-05, base local):** desconocido 74,8 % del total (antes 96,5 %); Providencia 67,4 %, Las Condes 79,2 %.

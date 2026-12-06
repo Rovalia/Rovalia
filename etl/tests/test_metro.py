@@ -237,3 +237,11 @@ def test_puntos_falla_sigue_limitando_el_recuadro(db):
     import psycopg
     with pytest.raises(psycopg.errors.RaiseException, match="bbox_muy_grande"):
         db.execute("select puntos_falla(-33.5,-70.7,-33.3,-70.5)")
+
+
+def test_capas_trae_los_datos_de_los_accesos(db):
+    acceso(db, -905, "TA", 100, "C", wheelchair="yes", elevator="yes")
+    fc = db.execute("select capas(%s,%s,%s,%s)", CAJA).fetchone()[0]
+    p = [f["properties"] for f in fc["features"] if f["properties"]["id"] == -905][0]
+    assert p["tipo"] == "acceso_metro"
+    assert (p["estacion"], p["ref"], p["wheelchair"], p["elevator"]) == ("TA", "C", "yes", "yes")

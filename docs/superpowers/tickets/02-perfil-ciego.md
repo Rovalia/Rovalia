@@ -12,12 +12,12 @@ Costo `ciego` (punto de partida): cruces `sonoro` ×1, `semaforo_sin_sonido` ×2
 
 **Blocked by:** 01 (misma regla de atributos, mismo esquema y misma función de costo)
 
-**Status:** ready-for-agent
+**Status:** hecho en la rama `oscar`
 
-- [ ] El cálculo de atributos devuelve cada valor de `cruce_ciego` a partir de nodos sintéticos, y nulo para tramos que no cruzan
-- [ ] `escalera_sin_pasamanos` es verdadero solo para escaleras con `handrail=no` o sin dato de pasamanos
-- [ ] `ruta` acepta `ciego` como perfil válido; un perfil desconocido sigue dando `perfil_invalido`
-- [ ] En un grafo de prueba con un cruce `sin_semaforo` corto y uno `sonoro` más largo, `ciego` toma el sonoro y `normal` el corto
-- [ ] En un grafo de prueba, `ciego` evita una escalera sin pasamanos si hay alternativa
-- [ ] La respuesta de `ruta` trae el conteo de cruces por tipo de `cruce_ciego`
-- [ ] `supabase/README.md` documenta el perfil y los campos nuevos
+- [x] El cálculo de atributos devuelve cada valor de `cruce_ciego` a partir de nodos sintéticos, y nulo para tramos que no cruzan
+- [x] `escalera_sin_pasamanos` es verdadero solo para escaleras con `handrail=no` o sin dato de pasamanos
+- [x] `ruta` acepta `ciego` como perfil válido; un perfil desconocido sigue dando `perfil_invalido`
+- [x] En un grafo de prueba con un cruce `sin_semaforo` corto y uno `sonoro` más largo, `ciego` toma el sonoro y `normal` el corto
+- [x] En un grafo de prueba, `ciego` evita una escalera sin pasamanos si hay alternativa
+- [x] La respuesta de `ruta` trae el conteo de cruces por tipo de `cruce_ciego`
+- [x] `supabase/README.md` documenta el perfil y los campos nuevos
