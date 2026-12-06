@@ -6,7 +6,7 @@ import { crearEscucha, fraseDeErrorEscucha } from "../guia/escucha";
 import { crearRelojLecturas, intervaloMs, sensorGolpes } from "../guia/golpecitos";
 import { destinoDe, type Destino } from "./destinos";
 import { crearDetectorPasos } from "./pasos";
-import { crearRecorrido, paraVoz } from "./recorrido";
+import { conA, crearRecorrido, paraVoz } from "./recorrido";
 import { lecturaBrujula, normalizar, promedioCircular } from "./rumbo";
 import { FRASES_ERROR, pedirRuta } from "./ruta";
 
@@ -64,6 +64,7 @@ function alOrientar(e: Event) {
   if (g === null) return;
   const t = performance.now();
   lecturas.push({ t, g });
+  if (empezado && referencia === null) referencia = g; // las lecturas llegaron tarde: la primera sirve de referencia
   while (t - lecturas[0].t > VENTANA_BRUJULA_MS) lecturas.shift();
 }
 const brujula = () => promedioCircular(lecturas.map((l) => l.g));
@@ -98,9 +99,12 @@ function mostrarEstado() {
 
 // Pedidos.
 const escucha = crearEscucha();
+/** Cada vez que se abre la escucha sube: un pedido de ruta viejo no pisa al nuevo. */
+let pedidoActual = 0;
 async function hablar() {
   if (escuchando) return escucha.cancelar();
   escuchando = true;
+  pedidoActual += 1;
   speechSynthesis.cancel();
   pitido();
   frase.textContent = "Te escucho…";
@@ -111,25 +115,39 @@ async function hablar() {
     if (f) decir(f);
     return;
   }
-  await pedir(r.textos);
+  await pedir(r.textos, pedidoActual);
 }
 
-async function pedir(textos: string[]) {
+async function pedir(textos: string[], pedido: number) {
   const destino = textos.map(destinoDe).find((d): d is Destino => d !== null);
   if (!destino) return decir(NO_CONOZCO);
-  const origen = recorrido?.codigoActual() ?? DESDE;
-  const r = await pedirRuta(origen, destino.codigo, PERFIL);
-  if ("error" in r) return decir(FRASES_ERROR[r.error]);
-  recorrido = crearRecorrido({ ruta: r.ruta, origen, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
-  decir(recorrido.inicio(rumboActual()), true);
-  mostrarEstado();
+  try {
+    const origen = recorrido?.codigoActual() ?? DESDE;
+    decir(`Buscando el camino ${conA(destino.nombre)}…`);
+    const r = await pedirRuta(origen, destino.codigo, PERFIL);
+    if (pedido !== pedidoActual) return;
+    if ("error" in r) return decir(FRASES_ERROR[r.error]);
+    recorrido = crearRecorrido({ ruta: r.ruta, origen, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
+    decir(recorrido.inicio(rumboActual()), true);
+    mostrarEstado();
+  } catch {
+    decir(FRASES_ERROR.otro);
+  }
 }
 
 // Empezar: el único toque obligatorio. iOS pide los permisos y habilita voz y audio dentro de un toque.
 const golpes = sensorGolpes();
 let empezado = false;
+// Pantalla encendida: el autobloqueo de iOS suspende Safari en plena ruta.
+let pantalla: WakeLockSentinel | null = null;
+const mantenerPantalla = () =>
+  void navigator.wakeLock?.request("screen").then((s) => (pantalla = s), () => {});
+document.addEventListener("visibilitychange", () => {
+  if (empezado && document.visibilityState === "visible") mantenerPantalla();
+});
 function empezar() {
   empezado = true;
+  mantenerPantalla();
   const movimiento = golpes.pedirPermiso();
   const DO = (globalThis as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
   const orientacion = DO?.requestPermission ? DO.requestPermission().catch(() => "denied") : Promise.resolve("granted");
@@ -147,7 +165,7 @@ function empezar() {
     decir(conMovimiento ? bienvenida() : SIN_SENSOR, true);
     // "Mirando al fondo" = la brújula cuando ya llegaron lecturas.
     setTimeout(() => {
-      referencia = brujula();
+      referencia = brujula() ?? referencia;
       mostrarEstado();
     }, 700);
   });

@@ -32,7 +32,7 @@ export async function pedirRuta(origen: string, destino: string, perfil: string,
     return { error: "red" };
   }
   if (!respuesta.ok) return { error: "otro" };
-  let cuerpo: { error?: string; puntos?: unknown } | null;
+  let cuerpo: { error?: string; puntos?: unknown; avisos?: unknown } | null;
   try {
     cuerpo = (await respuesta.json()) as typeof cuerpo;
   } catch {
@@ -41,5 +41,6 @@ export async function pedirRuta(origen: string, destino: string, perfil: string,
   if (!cuerpo || typeof cuerpo !== "object") return { error: "otro" };
   if (cuerpo.error === "sin_ruta" || cuerpo.error === "punto_desconocido") return { error: cuerpo.error };
   if (cuerpo.error || !Array.isArray(cuerpo.puntos)) return { error: "otro" };
-  return { ruta: cuerpo as RutaSalon };
+  // Postgres puede devolver avisos nulo.
+  return { ruta: { ...(cuerpo as RutaSalon), avisos: Array.isArray(cuerpo.avisos) ? cuerpo.avisos : [] } };
 }

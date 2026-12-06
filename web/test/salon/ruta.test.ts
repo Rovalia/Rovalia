@@ -33,3 +33,10 @@ test("errores del backend, HTTP y de red", async () => {
   });
   expect(await pedirRuta("R1", "A47", "normal", caida)).toEqual({ error: "red" });
 });
+
+test("avisos nulo (Postgres) se normaliza a []", async () => {
+  const puntos = [{ x: 0, y: 0, baliza: "R1" }, { x: 3, y: 0, baliza: null }];
+  expect(await pedirRuta("R1", "A47", "normal", responde({ largo_m: 3, puntos, avisos: null }))).toEqual({
+    ruta: { largo_m: 3, puntos, avisos: [] },
+  });
+});
