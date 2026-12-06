@@ -161,10 +161,11 @@ Error: excepción `bbox_muy_grande` si el recuadro mide más de 0,1° en alto o 
 
 ## `puntos_falla(min_lat, min_lon, max_lat, max_lon) → jsonb`
 
-Para la vista de quien planifica. FeatureCollection con dos capas, distinguidas por `properties.capa`:
+Para la vista de quien planifica. FeatureCollection con tres capas, distinguidas por `properties.capa`:
 
 - `capa = 'tramo'` (LineString): tramos con `accesible_silla ∈ ('no','desconocido')` (los `'probable'` no aparecen). `properties`: `id, accesible_silla, motivo_no_accesible` (`escalera | sin_rebaje | wheelchair_no | null`).
 - `capa = 'nodo'` (Point): cruces con `kerb = 'raised'`. `properties`: `id, motivo = 'sin_rebaje'`.
+- `capa = 'anden'` (Point): andenes de Metro **no accesibles** según Croma (`metro_andenes.accesible = false`), p. ej. Salvador hacia Los Domínicos. `properties`: `stop_id, estacion, nombre, linea, sentido`. Un andén accesible, o sin dato, no aparece.
 
 Ejemplo real: el mismo recuadro → 2420 features en 0,54 s. Mismo error `bbox_muy_grande`.
 

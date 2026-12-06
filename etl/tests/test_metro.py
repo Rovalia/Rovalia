@@ -215,3 +215,25 @@ def test_acceso_de_relaciona_el_acceso_con_su_estacion():
     r = acceso_de(lugares)
     assert r.to_dict("records") == [{"origen_id": 2, "destino_tipo": "lugar", "destino_id": 1,
                                      "tipo": "acceso_de", "atributos": {}}]
+
+
+# --- Ticket 05: andenes no accesibles en puntos_falla ------------------------------
+CAJA = (LAT0 - 0.005, LON0 - 0.005, LAT0 + 0.005, LON0 + 0.005)
+
+
+def test_puntos_falla_muestra_andenes_no_accesibles(db):
+    anden(db, "TS_L1_V1", "TS", "L1", "Los Dominicos", 5, 300, 100, accesible=False)
+    anden(db, "TS_L1_V2", "TS", "L1", "Pajaritos", 9, 600, 100, accesible=True)
+    anden(db, "LEJOS_V1", "LJ", "L1", "Los Dominicos", 6, 400, 2000, accesible=False)   # fuera del recuadro
+    fc = db.execute("select puntos_falla(%s,%s,%s,%s)", CAJA).fetchone()[0]
+    andenes = [f for f in fc["features"] if f["properties"]["capa"] == "anden"]
+    assert [f["properties"] for f in andenes] == [{
+        "capa": "anden", "stop_id": "TS_L1_V1", "estacion": "TS", "nombre": "Estación TS",
+        "linea": "L1", "sentido": "Los Dominicos"}]
+    assert andenes[0]["geometry"]["type"] == "Point"
+
+
+def test_puntos_falla_sigue_limitando_el_recuadro(db):
+    import psycopg
+    with pytest.raises(psycopg.errors.RaiseException, match="bbox_muy_grande"):
+        db.execute("select puntos_falla(-33.5,-70.7,-33.3,-70.5)")
