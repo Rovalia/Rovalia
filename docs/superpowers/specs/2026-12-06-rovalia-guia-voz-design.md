@@ -1,0 +1,214 @@
+# Guía por voz: pedidos hablados
+
+Fecha: 2026-12-06. Es la parte 3 del pedido "la guía también recibe input por voz". Se apoya en la guía con trayecto (`2026-12-06-rovalia-guia-trayecto-design.md`) y en la guía por cámara (`2026-12-06-rovalia-guia-camara-describe-todo-design.md`). La parte 4, el funcionamiento sin conexión de la voz y de los puntos de interés, tiene su propio spec.
+
+## 1. Por qué
+
+La persona guiada puede necesitar ayuda especial en el camino, por ejemplo "llévame al punto de silencio más cercano". Hoy la guía solo se maneja con botones. Con el celular pegado al pecho, mostrando el video, buscar un botón es difícil.
+
+Decisiones del equipo (2026-12-06):
+
+- **Qué pedidos entiende:**
+  - ir al lugar de pausa más cercano (el "punto de silencio");
+  - ir al baño, al ascensor de Metro, a la banca o a la parada más cercana;
+  - "cuánto falta";
+  - "repite";
+  - "pausa" y "sigue".
+- **Cómo empieza a escuchar:** con un **toque doble** en la pantalla, porque la persona lleva el celular pegado al pecho.
+- **Reconocimiento:** el del navegador (Web Speech API) en esta parte. En muchos Android necesita conexión. La parte 4 suma un modelo local (Vosk, español) para la misma lista cerrada de pedidos.
+  - Se descartó un modelo local ya: son +40 MB, hay que partirlo para Pages y los pedidos de "llévame a…" igual necesitan red hasta la parte 4.
+  - Se descartó la palabra de activación ("Rovalia, …"): en Android el reconocimiento continuo se corta, gasta batería y el micrófono oye la propia voz de la guía.
+
+## 2. Escuchar
+
+### 2.1 La pantalla
+
+- **La pantalla de la guía** pasa a ser casi entera un botón grande, **"Hablar con la guía"**. Su nombre accesible es fijo: la frase visible que está dentro va con `aria-hidden`, para que el lector no lo lea cada vez que cambia.
+- **Abajo, más chicos,** quedan "Empezar / Pausar …" y "Encender / Apagar cámara". El botón de cámara aparece solo con un trayecto.
+- **Con el lector de pantalla** se llega a esos botones deslizando.
+
+### 2.2 El toque doble (`web/src/guia/dobleToque.ts`, puro)
+
+- **Sin lector de pantalla:**
+  - dos toques (`pointerup`) a menos de **350 ms** (`DOBLE_TOQUE_MS`) y a menos de **40 px** (`DOBLE_TOQUE_PX`) cuentan como toque doble;
+  - un toque simple no hace nada, así un roce contra la ropa no lo activa;
+  - un tercer toque no arma otro toque doble con el segundo: después de un toque doble se empieza de cero.
+- **Con TalkBack o VoiceOver:**
+  - el toque doble del lector activa el elemento enfocado, que es el botón grande;
+  - el `click` que llega **sin un `pointerdown` en los 500 ms anteriores** (lo manda el lector o el teclado) cuenta al tiro como pedido de escuchar.
+  - **Riesgo a probar en el celular:** no está garantizado que TalkBack entregue su toque doble como un click sin dedo. Si no es así, se ajusta tras la prueba.
+- **Dónde funciona:** en cualquier estado de la guía (sin trayecto, con trayecto, en pausa).
+
+### 2.3 Mientras escucha
+
+1. La guía calla (`voz.callar()`). El pitido se pausa y vuelve al terminar. Las frases de la cámara y de la navegación esperan, como si la voz estuviera ocupada.
+2. El celular vibra (`navigator.vibrate(60)`, si existe) y suena un tono corto, distinto del pitido de proximidad.
+3. Escucha hasta **6 s** (`ESCUCHA_MAX_MS`), con un solo resultado, en `es-CL`.
+4. Otro toque doble mientras escucha **cancela**, sin decir nada.
+5. Al terminar, con un texto o con un error, se dice la respuesta, que es **urgente**: corta lo que haya.
+
+### 2.4 El reconocedor (`web/src/guia/escucha.ts`)
+
+- **API:** usa `SpeechRecognition` o `webkitSpeechRecognition`, con `lang = "es-CL"`, `interimResults = false`, `maxAlternatives = 3` y `continuous = false`.
+- **En el dispositivo:** si el navegador ofrece reconocimiento local (`processLocally` / `SpeechRecognition.available`), lo pide. Si no, usa el normal.
+- **Qué devuelve:** `{ textos: string[] }`, con las alternativas, o un error:
+
+| Error | Frase |
+|---|---|
+| `no-speech`, o los 6 s sin texto | "No escuché nada." |
+| `not-allowed`, `service-not-allowed` | "Necesito permiso para usar el micrófono." |
+| `network`, o `navigator.onLine === false` antes de empezar | "Sin conexión no puedo entender pedidos por voz." |
+| Sin la API | "Este navegador no entiende pedidos por voz." |
+| `aborted` (cancelado por la persona) | (nada) |
+| Otro | "No pude escucharte. Vuelve a intentar." |
+
+## 3. Qué entiende (`web/src/guia/pedidos.ts`, puro)
+
+`entenderPedido(textos: string[]): Pedido` prueba las alternativas en orden y se queda con la primera que entiende.
+
+```ts
+type LugarPedido = "pausa" | "bano" | "ascensor" | "banca" | "parada";
+type Pedido =
+  | { tipo: "ir"; lugar: LugarPedido }
+  | { tipo: "cuanto_falta" | "repite" | "pausa" | "sigue" }
+  | { tipo: "no_entendi" };
+```
+
+**Normalización:** minúsculas, sin tildes, sin signos ni "por favor". Las palabras se buscan enteras.
+
+**Orden de las reglas.** Los lugares se revisan antes que "pausa", para que "lugar de pausa" no se tome como "pausa".
+
+1. **Lugar de pausa:** "punto de silencio", "lugar de pausa", "lugar tranquilo", "lugar de calma", "sala de calma", "silencio", "safepoint".
+2. **Baño:** "baño", "bano", "baños".
+3. **Ascensor:** "ascensor", "elevador".
+4. **Banca:** "banca", "asiento", "sentarme".
+5. **Parada:** "parada", "paradero", "micro", "bus".
+
+Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde hay", o solo "un baño").
+
+6. **Cuánto falta:** "cuanto falta", "cuanto queda", "cuantos metros", "falta mucho".
+7. **Repite:** "repite", "repetir", "que dijiste", "otra vez".
+8. **Pausa:** el texto es solo "pausa", "pausar", "detente", "para" o "alto", con o sin "la guia".
+9. **Sigue:** el texto es solo "sigue", "seguir", "continua", "continuar" o "reanuda", con o sin "la guia".
+10. **Si no:** `no_entendi`.
+
+## 4. Qué hace con cada pedido (`web/src/guia/atender.ts`, puro)
+
+`atenderPedido(pedido, estado)` devuelve `{ decir: string | null; accion: Accion }`, con `Accion = "pausar" | "seguir" | { buscar: LugarPedido } | null`. El estado es `{ activo, restanteM: number | null, destino: string | null, ultimaFrase: string | null, enLinea }`.
+
+| Pedido | Estado | Decir | Acción |
+|---|---|---|---|
+| cuanto_falta | con trayecto | "Faltan 320 metros hasta Biblioteca." (distancia redondeada como en la navegación) | — |
+| cuanto_falta | sin trayecto | "No hay un trayecto en curso." | — |
+| repite | hay última frase | esa frase | — |
+| repite | no hay | "Todavía no dije nada." | — |
+| pausa | activa | "Guía en pausa." (se dice después de pausar, que calla la voz) | pausar |
+| pausa | en pausa | "La guía ya está en pausa." | — |
+| sigue | en pausa | (nada: empezar dice su inicio) | seguir |
+| sigue | activa | "La guía ya está funcionando." | — |
+| ir | sin conexión | "Sin conexión no puedo buscar lugares todavía." | — |
+| ir | con conexión | "Buscando un lugar de pausa." / "Buscando un baño." … | buscar |
+| no_entendi | — | "No entendí. Puedes pedir un lugar de pausa, un baño, cuánto falta, repetir, pausa o sigue." | — |
+
+**Detalles:**
+- "Puedes pedir" describe lo posible; no es una orden.
+- **"Repite"** usa la última frase que la guía dijo de cualquier fuente: cámara, navegación o avisos. El reparto la recuerda.
+
+## 5. Buscar el destino (`web/src/guia/destinos.ts`)
+
+- **Desde dónde:**
+  - la última lectura buena del GPS de la guía, si tiene menos de 30 s;
+  - si no, `getCurrentPosition` con `enableHighAccuracy` y un tiempo máximo de 10 s;
+  - si falla: "No sé dónde estás. Revisa que la ubicación esté activa.".
+- **Lugar de pausa:** RPC `safepoint_cercano(lat, lon)`. El backend elige el más conveniente entre los 10 más cercanos y calcula la ruta con el perfil `neuro`.
+- **Otros lugares:**
+  - `capas` en una caja de ~1 km por lado alrededor de la persona;
+  - `lugarMasCercano(features, tipo, desde)` (puro) elige la más cercana en línea recta del tipo `bano`, `ascensor`, `banca` o `parada`;
+  - para `parada` valen todas las paradas (`tipo = "parada"`);
+  - después, RPC `ruta` desde la persona hasta ese lugar.
+- **Perfil de la ruta:**
+  - el del trayecto actual;
+  - si no hay, el último perfil usado en Cerca (`localStorage`, clave `rovalia.ultimo-perfil`, la guarda "Guiarme");
+  - si no hay ninguno, `normal`.
+  - El lugar de pausa siempre usa `neuro` (lo decide el backend).
+- **Nombre del destino:** el `nombre` del lugar o, si no tiene, el nombre de su tipo ("Lugar de pausa", "Baño público", "Ascensor de Metro", "Banca", "Parada").
+- **Al encontrarlo:**
+  - guarda el trayecto (`guardarTrayecto`) y lo pone en la guía (§6);
+  - dice "Te llevo a Biblioteca de Providencia, a 350 metros.";
+  - la distancia es el largo de la ruta, redondeado como en la navegación;
+  - la frase de inicio de la navegación no se repite.
+- **Errores:**
+  - **Sin lugar de ese tipo:** "No encontré un baño cerca." (o el tipo que se pidió). Aplica también a `sin_safepoint` del backend.
+  - **Ruta vacía** (`rutaConRecorrido` falso): "Ya estás en Biblioteca de Providencia.".
+  - **Sin red o pasados 10 s:** "No pude buscar el lugar. Revisa la conexión.".
+- **Mientras busca:** una segunda búsqueda se ignora y dice "Ya estoy buscando.".
+- **Carga del backend:** `../cerca/backend` se carga recién al buscar (`import()`), como el recálculo.
+
+## 6. Un trayecto que llega por voz
+
+- `pantallaGuia` ya tiene en el DOM el resumen y el botón de cámara, ocultos sin trayecto.
+- `ponerTrayecto(t)`:
+  - muestra el resumen y el botón de cámara;
+  - crea la navegación con `{ nueva: true }`, para no repetir el inicio;
+  - si la guía estaba en pausa, la empieza (el toque doble es un gesto válido para audio y ubicación);
+  - si estaba solo con cámara, la cámara sigue encendida.
+- **Un trayecto en curso** se reemplaza.
+- **El título** pasa a "Guía del trayecto".
+
+## 7. Cambios en lo existente
+
+- **`navegacion.ts`:** `restanteM()` (largo − avance; 0 después de llegar).
+- **`reparto.ts`:**
+  - `ultimaFrase()`;
+  - `escuchando(si: boolean)`: mientras escucha, `libre()` es falso y las frases no urgentes de la cámara se descartan.
+- **`guia.ts`:** el botón grande, el toque doble, `escuchar()`, `atenderPedido`, `buscarDestino` y `ponerTrayecto`.
+- **`audio.ts`:** un tono corto de "escuchando". `ReproductorTono` suma `avisoEscucha()`: 1320 Hz, 120 ms.
+- **`cerca.js`:** "Guiarme" guarda `rovalia.ultimo-perfil`.
+
+## 8. Lo que no cambia
+
+- Las RPC de Supabase no cambian.
+- La navegación y la cámara no cambian, salvo lo de §7.
+
+## 9. Límites conocidos
+
+- **Red:** sin conexión, en muchos Android no se entienden los pedidos. La parte 4 lo resuelve con Vosk.
+- **Ruido:** con ruido de calle fuerte, el reconocimiento falla más. La lista cerrada y las 3 alternativas ayudan.
+- **TalkBack:** el comportamiento del toque doble (§2.2) hay que verificarlo en el celular.
+- **Distancia del lugar:** el lugar "más cercano" se elige en línea recta. La ruta real puede ser más larga que la de otro lugar un poco más lejos.
+
+## 10. Pruebas
+
+- **`pedidos.ts`:**
+  - unas 30 frases reales, con y sin tildes, mayúsculas ni "por favor";
+  - "lugar de pausa" es `ir/pausa`;
+  - "pausa" es `pausa`;
+  - "pausa la guía" es `pausa`;
+  - "quiero sentarme" es `ir/banca`;
+  - con alternativas, gana la primera entendida;
+  - lo desconocido da `no_entendi`.
+- **`dobleToque.ts`:**
+  - dos toques rápidos y cercanos sí cuentan;
+  - lentos (> 350 ms) o lejos (> 40 px), no;
+  - un tercer toque no arma otro doble;
+  - un click sin `pointerdown` reciente cuenta;
+  - un click con `pointerdown` reciente, no.
+- **`escucha.ts`:** con un reconocedor falso:
+  - un texto llega como `textos`;
+  - `no-speech`, `not-allowed`, `network` y `aborted` se traducen;
+  - sin API da `no_soportado`;
+  - a los 6 s se detiene.
+- **`atender.ts`:** cada fila de la tabla de §4.
+- **`destinos.ts`:**
+  - `lugarMasCercano` elige el más cercano del tipo pedido e ignora los otros tipos, y da null si no hay;
+  - el nombre por defecto según el tipo;
+  - con fakes del backend: lugar de pausa, otro tipo, sin lugar, ruta vacía, error de red.
+- **`reparto`:** `ultimaFrase` y `escuchando`.
+- **`navegacion`:** `restanteM`.
+- **Ninguna frase nueva da órdenes.** `todasLasFrasesVoz()` pasa por la misma prueba de la parte 2.
+- **En el celular:**
+  - el toque doble, con y sin TalkBack;
+  - "llévame al punto de silencio más cercano" con red;
+  - "cuánto falta" y "repite" durante un trayecto;
+  - "pausa" y "sigue";
+  - sin red, el aviso de que la voz necesita conexión.
