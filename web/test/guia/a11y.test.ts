@@ -51,7 +51,7 @@ test("la pantalla no tiene violaciones de axe", async () => {
   expect(r.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
 
-test("el botón grande se llama 'Empezar guía'; no hay enlace a red.html mientras no exista", () => {
+test("el botón principal (abajo) se llama 'Empezar guía'; no hay enlace a red.html mientras no exista", () => {
   pantalla = pantallaGuia(raiz, depsFalsas());
   expect(boton("Empezar guía")).toBeTruthy();
   expect(raiz.querySelector('a[href="red.html"]')).toBeNull();
@@ -193,7 +193,8 @@ test("empezar prepara el tono dentro del gesto del usuario", () => {
   const deps = depsFalsas();
   pantalla = pantallaGuia(raiz, deps);
   boton("Empezar guía").click();
-  expect(deps.tono.preparar).toHaveBeenCalledTimes(1);
+  // Sin esperar nada: dentro del gesto. (Empezar y encender la cámara lo preparan cada uno; repetirlo no hace daño.)
+  expect(deps.tono.preparar).toHaveBeenCalled();
 });
 
 test("una silla en el camino: lo dice una vez y el pitido suena", async () => {
