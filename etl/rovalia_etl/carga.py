@@ -46,7 +46,11 @@ def cargar(conn: psycopg.Connection, nodos, tramos, lugares, relaciones, esquema
     esq = sql.Identifier(esquema)
     try:
         with conn.cursor() as cur:
-            cur.execute(sql.SQL("truncate {}.relaciones, {}.tramos, {}.lugares, {}.nodos").format(esq, esq, esq, esq))
+            # delete y no truncate: truncate toma ACCESS EXCLUSIVE y la API quedaría esperando el lock
+            # (y cortando por statement_timeout) durante toda la recarga. Con delete, los lectores
+            # siguen viendo la carga anterior hasta el commit.
+            for t in ("relaciones", "tramos", "lugares", "nodos"):
+                cur.execute(sql.SQL("delete from {}.{}").format(esq, sql.Identifier(t)))
             for t in ORDEN_CARGA:
                 cols = COLUMNAS[t]
                 q = sql.SQL("copy {}.{} ({}) from stdin").format(

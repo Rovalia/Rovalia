@@ -49,3 +49,25 @@ def test_relacion_a_nodo_inexistente(mini_red):
     nodos, tramos = sanos(mini_red)
     rel = pd.DataFrame([{"origen_id": 1, "destino_tipo": "nodo", "destino_id": 999, "tipo": "cerca_de", "atributos": {}}])
     assert any("relaciones" in p for p in validar(nodos, tramos, VACIO.assign(id=[]), rel, bbox=BBOX_TEST))
+
+
+def test_recortar_a_bbox_quita_nodos_fuera_y_sus_tramos(mini_red):
+    from rovalia_etl.validar import recortar_a_bbox
+    nodos, tramos = mini_red
+    # BBOX que deja fuera solo a la isla (nodos 7 y 8, a ~500 m al noreste)
+    caja = (BBOX_TEST[0], BBOX_TEST[1], -34.497, -69.997)
+    n, t = recortar_a_bbox(nodos, tramos, caja, margen=0)
+    assert sorted(n["id"]) == [1, 2, 3, 4, 5, 6]
+    assert 7 not in set(t["id"]) and len(t) == 6
+
+
+def test_recortar_lugares_fuera_del_area():
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from rovalia_etl.validar import recortar_lugares
+    from conftest import a_lonlat
+    l = gpd.GeoDataFrame({"tipo": ["parque", "banca"]},
+                         geometry=[Point(a_lonlat(0, 0)), Point(a_lonlat(5000, 0))], crs="EPSG:4326").rename_geometry("geom")
+    caja = (BBOX_TEST[0], BBOX_TEST[1], -34.497, -69.997)
+    r = recortar_lugares(l, caja, margen=0)
+    assert list(r["tipo"]) == ["parque"]

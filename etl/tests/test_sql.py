@@ -175,3 +175,34 @@ def test_authenticated_puede_llamar(db, grafo_dos_caminos):
     db.execute("set local role authenticated")
     assert "error" not in rpc(db, "safepoint_cercano", *A)
     assert rpc(db, "capas", *CAJA)["type"] == "FeatureCollection"
+
+
+# --- Auditoría (Task 8): límites y permisos ----------------------------------
+def test_ruta_muy_lejos(db):
+    lejos = (LAT0, LON0 + 12_000 * M_LON)   # 12 km al este
+    db.execute("insert into nodos(id,geom) values (-501,%s),(-502,%s)", (_pt((LAT0, LON0)), _pt(lejos)))
+    assert ruta_entre(db, (LAT0, LON0), lejos, "normal") == {"error": "muy_lejos"}
+
+
+@pytest.mark.parametrize("rol", ["anon", "authenticated"])
+@pytest.mark.parametrize("priv", ["TRUNCATE", "REFERENCES", "TRIGGER", "INSERT", "UPDATE", "DELETE"])
+def test_roles_api_solo_leen(db, rol, priv):
+    for t in ("nodos", "tramos", "lugares", "relaciones"):
+        assert db.execute("select has_table_privilege(%s, %s, %s)", (rol, f"public.{t}", priv)).fetchone()[0] is False
+
+
+# --- Menores de la revisión final ---------------------------------------------
+def test_nodo_cercano_mide_en_metros(db):
+    # A -34.5° un grado de longitud mide menos que uno de latitud. N_norte está más cerca en grados
+    # (0,00140° ≈ 155 m) que N_este (0,00150° ≈ 138 m), pero en metros es al revés.
+    P = (LAT0, LON0)
+    n_norte = (LAT0 + 0.00140, LON0)
+    n_este = (LAT0, LON0 + 0.00150)
+    db.execute("insert into nodos(id,geom) values (-601,%s),(-602,%s)", (_pt(n_norte), _pt(n_este)))
+    assert rpc(db, "nodo_cercano", *P) == -602
+
+
+def test_fuera_de_area_gana_a_muy_lejos(db):
+    # Un extremo fuera del área y el otro a > 10 km: al usuario le sirve más "fuera del área".
+    db.execute("insert into nodos(id,geom) values (-701,%s)", (_pt((LAT0, LON0)),))
+    assert ruta_entre(db, (LAT0, LON0), (LAT0, LON0 + 20_000 * M_LON), "normal") == {"error": "fuera_de_area"}

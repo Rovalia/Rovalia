@@ -65,3 +65,19 @@ def test_paradas_snapshot_valido():
     p = json.loads((DATA_DIR / "paradas_red_movilidad.json").read_text("utf-8"))
     assert len(p) > 25 and any("Tobalaba" in x["name"] for x in p)
     assert len({x["stop_id"] for x in p}) == len(p)
+
+
+def test_reintenta_en_varios_servidores_overpass(tmp_path, monkeypatch):
+    usados = []
+
+    def falla_hasta_el_tercero(*a, **k):
+        usados.append(ox.settings.overpass_url)
+        if len(usados) < 3:
+            raise ConnectionError("caído")
+        return gpd.GeoDataFrame({"amenity": ["bench"]}, geometry=[Point(-70.0, -34.5)], crs="EPSG:4326")
+
+    original = ox.settings.overpass_url
+    monkeypatch.setattr(ox, "features_from_place", falla_hasta_el_tercero)
+    assert len(features_osm(["X"], {"amenity": "bench"}, "bancas", tmp_path)) == 1
+    assert len(set(usados)) == 3 and usados[0] == original
+    assert ox.settings.overpass_url == original

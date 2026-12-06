@@ -8,9 +8,9 @@ Un solo lugar para ver qué plan cubre qué, en qué orden van, de qué depende 
 
 | Plan | Qué construye | Spec | Núcleo | Quién | Estado (2026-12-05) |
 |---|---|---|---|---|---|
-| [Grafo](2026-12-05-rovalia-grafo.md) | Ingesta OSM/DEM/Croma, carga en Supabase, RPC `ruta`, `capas`, `puntos_falla`, `safepoint_cercano` | §7.2–7.4 | Sí | sesión `rovalia-43` | Tasks 1–7 hechas; Task 8 (carga real + `supabase/README.md`) en curso |
+| [Grafo](2026-12-05-rovalia-grafo.md) | Ingesta OSM/DEM/Croma, carga en Supabase, RPC `ruta`, `capas`, `puntos_falla`, `safepoint_cercano` | §7.2–7.4 | Sí | sesión `rovalia-43` | **Terminado**: datos reales cargados; contrato con respuestas reales en `supabase/README.md`. 96,5 % de los tramos con accesibilidad `desconocido` (dato para el pitch) |
 | [Mapa (MVP), Tasks 6–8](2026-12-05-rovalia-mvp.md) | API en Pages Functions, mapa web por perfil, vista planificador, despliegue en Cloudflare | §7.5–7.6 | Sí (rutas `silla`/`normal`) | **sin asignar** | Sin empezar. Sus Tasks 1–5 están reemplazadas por el plan del grafo |
-| [Guía por cámara](2026-12-05-rovalia-guia-camara.md) | Servidor YOLOE-26 en el notebook, página `guia.html` con voz y tono, respaldo ONNX en el celular | §13 | Sí | **sin asignar** | Sin empezar |
+| [Guía por cámara](2026-12-05-rovalia-guia-camara.md) | Servidor YOLOE-26 en el notebook, página `guia.html` con voz y tono, respaldo ONNX en el celular | §13 | Sí | agente dedicado, rama `guia-camara` | En curso (Tasks 1–5; las pruebas con personas quedan para el equipo) |
 | [Red de ayuda](2026-12-05-rovalia-red-ayuda.md) | Pedidos y SOS, avisos en vivo, escalamiento, central SOSAFE simulada | §8 | No | **sin asignar** | Sin empezar |
 
 ## Dependencias
@@ -46,7 +46,7 @@ Si se acaba el tiempo, vale la prioridad de la spec §9: (1) carga OSM + ruta `s
 | Secretos | `etl/.env` (`DATABASE_URL`), `web/.dev.vars` (claves del Worker), `web/.env.local` (`VITE_SUPABASE_*`, públicas). Ninguno se versiona |
 | Tests SQL | Grafo: `etl/tests/`. Red: `supabase/tests/` con su propio venv |
 | Python | `etl/` (grafo) y `vision/` (guía), cada uno con su `.venv` |
-| Contrato del grafo | `supabase/README.md` (lo escribe el grafo en su Task 8). Cambios ya acordados: `ruta` agrega `costo`; `puntos_falla` trae `properties.capa = 'tramo' \| 'nodo'`; recuadros de más de 0,1° dan `bbox_muy_grande` (400 vía PostgREST); de Croma solo se cargan las 33 estaciones de Metro, y las paradas de bus vienen de OSM |
+| Contrato del grafo | `supabase/README.md` (lo escribe el grafo en su Task 8). Cambios ya acordados: `ruta` agrega `costo` y el error `muy_lejos` (> 10 km en línea recta); `puntos_falla` trae `properties.capa = 'tramo' \| 'nodo'`; recuadros de más de 0,1° dan `bbox_muy_grande` (400 vía PostgREST); de Croma solo se cargan las 33 estaciones de Metro, y las paradas de bus vienen de OSM |
 | Git | Todos en `Romain`; `git pull --rebase` antes de cada push; commits con `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` |
 
 ## Pendiente de decidir

@@ -59,3 +59,31 @@ def validar(nodos, tramos, lugares, relaciones: pd.DataFrame, bbox=BBOX) -> list
         if n:
             p.append(f"relaciones: {n} destino_id que no están en nodos")
     return p
+
+
+def recortar_a_bbox(nodos: gpd.GeoDataFrame, tramos: gpd.GeoDataFrame, bbox=BBOX,
+                    margen: float = MARGEN_BBOX) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
+    """Quita los nodos fuera del área (p. ej. senderos de cerro de Las Condes) y los tramos que los tocan."""
+    min_lat, min_lon, max_lat, max_lon = bbox
+    x, y = nodos.geometry.x, nodos.geometry.y
+    dentro = (x >= min_lon - margen) & (x <= max_lon + margen) & (y >= min_lat - margen) & (y <= max_lat + margen)
+    ids = set(nodos.loc[dentro, "id"])
+    t = tramos[tramos["source"].isin(ids) & tramos["target"].isin(ids)]
+    t = t[~_fuera_mask(t, bbox, margen)]  # un tramo puede salir del área y volver
+    return nodos[dentro].copy(), t.copy()
+
+
+def _fuera_mask(gdf, bbox, margen):
+    min_lat, min_lon, max_lat, max_lon = bbox
+    b = gdf.geometry.bounds
+    return (b.minx < min_lon - margen) | (b.maxx > max_lon + margen) | (b.miny < min_lat - margen) | (b.maxy > max_lat + margen)
+
+
+def recortar_lugares(lugares: gpd.GeoDataFrame, bbox=BBOX, margen: float = MARGEN_BBOX) -> gpd.GeoDataFrame:
+    """Quita los lugares fuera del área (p. ej. un parque de cerro): si no, validar bloquearía la carga."""
+    if len(lugares) == 0:
+        return lugares
+    min_lat, min_lon, max_lat, max_lon = bbox
+    x, y = lugares.geometry.x, lugares.geometry.y
+    dentro = (x >= min_lon - margen) & (x <= max_lon + margen) & (y >= min_lat - margen) & (y <= max_lat + margen)
+    return lugares[dentro].copy()
