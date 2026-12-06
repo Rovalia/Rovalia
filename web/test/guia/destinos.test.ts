@@ -3,7 +3,8 @@ import { expect, test, vi } from "vitest";
 import type { LugarEnMapa } from "../../src/cerca/backend";
 import { ErrorRovalia, type Coordenada, type RutaRovalia } from "../../src/cerca/textos";
 import {
-  buscarDestino, cajaAlrededor, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_SIN_POSICION, fraseTrayectoListo, lugarMasCercano,
+  buscarDestino, cajaAlrededor, FRASE_FUERA_DE_AREA, FRASE_MUY_LEJOS, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_SIN_POSICION,
+  fraseSinRuta, fraseTrayectoListo, lugarMasCercano,
   NOMBRE_TIPO, posicionDelNavegador, todasLasFrasesDestinos, type BackendDestinos, type FuenteDestinos,
 } from "../../src/guia/destinos";
 import { desplazar, distanciaM } from "../../src/guia/trayecto";
@@ -133,6 +134,43 @@ test("pasado el tiempo máximo: no pude buscar, y la consulta se cancela", async
   expect(senal?.aborted).toBe(true);
 });
 
+test("sin_ruta del backend: no encontré una ruta hasta el lugar elegido", async () => {
+  const b = backendFalso({ ruta: vi.fn(async () => { throw new ErrorRovalia("sin_ruta"); }) });
+  expect(await buscarDestino("bano", "silla", fuente(b))).toEqual({ frase: "No encontré una ruta hasta Baño del parque.", trayecto: null });
+  expect(fraseSinRuta("Baño del parque")).toBe("No encontré una ruta hasta Baño del parque.");
+});
+
+test("sin_ruta hasta el lugar de pausa: con el nombre por defecto", async () => {
+  const b = backendFalso({ safepointCercano: vi.fn(async () => { throw new ErrorRovalia("sin_ruta"); }) });
+  expect(await buscarDestino("pausa", "normal", fuente(b))).toEqual({ frase: "No encontré una ruta hasta Lugar de pausa.", trayecto: null });
+});
+
+test("fuera_de_area: Rovalia todavía no cubre esta zona", async () => {
+  const b = backendFalso({ capas: vi.fn(async () => { throw new ErrorRovalia("fuera_de_area"); }) });
+  expect(FRASE_FUERA_DE_AREA).toBe("Rovalia todavía no cubre esta zona.");
+  expect(await buscarDestino("bano", "normal", fuente(b))).toEqual({ frase: FRASE_FUERA_DE_AREA, trayecto: null });
+  const sp = backendFalso({ safepointCercano: vi.fn(async () => { throw new ErrorRovalia("fuera_de_area"); }) });
+  expect((await buscarDestino("pausa", "normal", fuente(sp))).frase).toBe(FRASE_FUERA_DE_AREA);
+});
+
+test("muy_lejos: el lugar queda muy lejos para ir a pie", async () => {
+  const b = backendFalso({ ruta: vi.fn(async () => { throw new ErrorRovalia("muy_lejos"); }) });
+  expect(FRASE_MUY_LEJOS).toBe("El lugar queda muy lejos para ir a pie.");
+  expect(await buscarDestino("bano", "normal", fuente(b))).toEqual({ frase: FRASE_MUY_LEJOS, trayecto: null });
+});
+
+test("otros códigos del backend: no pude buscar", async () => {
+  const b = backendFalso({ ruta: vi.fn(async () => { throw new ErrorRovalia("perfil_invalido"); }) });
+  expect((await buscarDestino("bano", "normal", fuente(b))).frase).toBe(FRASE_SIN_CONEXION_BUSQUEDA);
+});
+
+test("si la posición no llega a tiempo: no sé dónde estás, y no carga el backend", async () => {
+  const backend = vi.fn(async () => backendFalso());
+  const f = fuente(backendFalso(), { posicion: () => new Promise<never>(() => {}), backend });
+  expect(await buscarDestino("bano", "normal", f, 20)).toEqual({ frase: FRASE_SIN_POSICION, trayecto: null });
+  expect(backend).not.toHaveBeenCalled();
+});
+
 test("sin posición: no sé dónde estás, y no carga el backend", async () => {
   const backend = vi.fn(async () => backendFalso());
   const r = await buscarDestino("bano", "normal", fuente(backendFalso(), { posicion: async () => { throw new Error("x"); }, backend }));
@@ -155,6 +193,7 @@ test("posicionDelNavegador: GPS preciso, 10 s, acepta una lectura de hasta 30 s"
 test("trayecto listo con la guía en pausa: lo dice sin 'te llevo', con los metros redondeados", () => {
   expect(fraseTrayectoListo("Baño del parque", 347)).toBe("Trayecto listo hasta Baño del parque, a 350 metros. La guía está en pausa.");
   expect(todasLasFrasesDestinos()).toContain(fraseTrayectoListo("Biblioteca de Providencia", 350));
+  expect(todasLasFrasesDestinos()).toEqual(expect.arrayContaining([FRASE_FUERA_DE_AREA, FRASE_MUY_LEJOS, fraseSinRuta("Biblioteca de Providencia")]));
 });
 
 test("ninguna frase de la búsqueda da órdenes", () => {

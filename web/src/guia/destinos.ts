@@ -13,7 +13,7 @@ import { distanciaM } from "./trayecto";
 
 /** Una lectura del GPS de la guía más nueva que esto sirve de punto de partida. */
 export const RECIENTE_MS = 30_000;
-/** Tiempo máximo para la posición y, aparte, para las consultas al backend. */
+/** Tiempo máximo de toda la búsqueda: la posición y las consultas al backend. */
 export const BUSQUEDA_MAX_MS = 10_000;
 export const LADO_CAJA_M = 1000;
 
@@ -27,6 +27,9 @@ export const NOMBRE_TIPO: Record<LugarPedido, string> = {
 export const FRASE_SIN_POSICION = "No sé dónde estás. Revisa que la ubicación esté activa.";
 export const FRASE_SIN_CONEXION_BUSQUEDA = "No pude buscar el lugar. Revisa la conexión.";
 export const FRASE_YA_BUSCANDO = "Ya estoy buscando.";
+export const FRASE_FUERA_DE_AREA = "Rovalia todavía no cubre esta zona.";
+export const FRASE_MUY_LEJOS = "El lugar queda muy lejos para ir a pie.";
+export const fraseSinRuta = (nombre: string) => `No encontré una ruta hasta ${nombre}.`;
 export const fraseNoEncontre = (lugar: LugarPedido) => `No encontré ${LUGAR_CON_ARTICULO[lugar]} cerca.`;
 export const fraseTeLlevo = (nombre: string, m: number) => `Te llevo a ${nombre}, a ${redondearMetros(m)} metros.`;
 export const fraseYaEstas = (nombre: string) => `Ya estás en ${nombre}.`;
@@ -96,19 +99,21 @@ export async function buscarDestino(
   limiteMs = BUSQUEDA_MAX_MS,
 ): Promise<ResultadoDestino> {
   const nada = (frase: string): ResultadoDestino => ({ frase, trayecto: null });
-  let desde: Coordenada;
-  try {
-    desde = await fuente.posicion();
-  } catch {
-    return nada(FRASE_SIN_POSICION);
-  }
+  // Un solo reloj para toda la búsqueda, también la posición.
   const control = new AbortController();
   const reloj = setTimeout(() => control.abort(), limiteMs);
   const { signal } = control;
+  /** El lugar elegido; antes de elegirlo (o si lo elige el backend), el nombre de su tipo. */
+  let nombre = NOMBRE_TIPO[lugar];
   try {
+    let desde: Coordenada;
+    try {
+      desde = await conLimite(fuente.posicion(), signal);
+    } catch {
+      return nada(FRASE_SIN_POSICION);
+    }
     const b = await conLimite(fuente.backend(), signal);
     let destino: Coordenada;
-    let nombre: string;
     let ruta: RutaRovalia;
     if (lugar === "pausa") {
       // El backend elige entre los 10 más cercanos y calcula la ruta con el perfil neuro.
@@ -130,8 +135,18 @@ export async function buscarDestino(
     await fuente.guardar(t).catch(() => {}); // sin guardarlo igual se guía; solo no queda para después
     return { frase: fraseTeLlevo(nombre, largoDelTrayecto(t)), trayecto: t };
   } catch (e) {
-    if ((e as { codigo?: string } | null)?.codigo === "sin_safepoint") return nada(fraseNoEncontre(lugar));
-    return nada(FRASE_SIN_CONEXION_BUSQUEDA);
+    switch ((e as { codigo?: string } | null)?.codigo) {
+      case "sin_safepoint":
+        return nada(fraseNoEncontre(lugar));
+      case "sin_ruta":
+        return nada(fraseSinRuta(nombre));
+      case "fuera_de_area":
+        return nada(FRASE_FUERA_DE_AREA);
+      case "muy_lejos":
+        return nada(FRASE_MUY_LEJOS);
+      default: // sin_conexion, el tiempo máximo y lo demás
+        return nada(FRASE_SIN_CONEXION_BUSQUEDA);
+    }
   } finally {
     clearTimeout(reloj);
   }
@@ -141,7 +156,8 @@ export async function buscarDestino(
 export function todasLasFrasesDestinos(): string[] {
   const lugares = Object.keys(NOMBRE_TIPO) as LugarPedido[];
   return [
-    FRASE_SIN_POSICION, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_YA_BUSCANDO,
+    FRASE_SIN_POSICION, FRASE_SIN_CONEXION_BUSQUEDA, FRASE_YA_BUSCANDO, FRASE_FUERA_DE_AREA, FRASE_MUY_LEJOS,
+    fraseSinRuta("Biblioteca de Providencia"),
     fraseTeLlevo("Biblioteca de Providencia", 350), fraseYaEstas("Biblioteca de Providencia"),
     fraseTrayectoListo("Biblioteca de Providencia", 350),
     ...lugares.map(fraseNoEncontre),

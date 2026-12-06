@@ -125,7 +125,8 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 - **Desde dónde:**
   - la última lectura buena del GPS de la guía, si tiene menos de 30 s;
   - si no, `getCurrentPosition` con `enableHighAccuracy` y un tiempo máximo de 10 s;
-  - si falla: "No sé dónde estás. Revisa que la ubicación esté activa.".
+  - si falla o no llega a tiempo: "No sé dónde estás. Revisa que la ubicación esté activa.".
+- **Tiempo máximo:** un solo reloj de 10 s (`BUSQUEDA_MAX_MS`) para toda la búsqueda. Empieza antes de pedir la posición, que también queda bajo ese límite, y sigue con las consultas al backend.
 - **Lugar de pausa:** RPC `safepoint_cercano(lat, lon)`. El backend elige el más conveniente entre los 10 más cercanos y calcula la ruta con el perfil `neuro`.
 - **Otros lugares:**
   - `capas` en una caja de ~1 km por lado alrededor de la persona;
@@ -146,7 +147,10 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 - **Errores:**
   - **Sin lugar de ese tipo:** "No encontré un baño cerca." (o el tipo que se pidió). Aplica también a `sin_safepoint` del backend.
   - **Ruta vacía** (`rutaConRecorrido` falso): "Ya estás en Biblioteca de Providencia.".
-  - **Sin red o pasados 10 s:** "No pude buscar el lugar. Revisa la conexión.".
+  - **`sin_ruta` del backend:** "No encontré una ruta hasta Baño del parque." (el nombre del lugar elegido; para el lugar de pausa, que lo elige el backend, "Lugar de pausa").
+  - **`fuera_de_area`:** "Rovalia todavía no cubre esta zona.".
+  - **`muy_lejos`:** "El lugar queda muy lejos para ir a pie.".
+  - **Sin red (`sin_conexion`), pasados los 10 s en las consultas o cualquier otro error:** "No pude buscar el lugar. Revisa la conexión.".
 - **Mientras busca:** una segunda búsqueda se ignora y dice "Ya estoy buscando.".
 - **Si la guía se pausa mientras busca** (o se pausa y se reanuda), el trayecto se pone pero queda en pausa ("Empezar trayecto" lo sigue). En vez de "Te llevo a …" dice "Trayecto listo hasta Biblioteca de Providencia, a 350 metros. La guía está en pausa." (`fraseTrayectoListo`, con el mismo largo redondeado).
 - **Carga del backend:** `../cerca/backend` se carga recién al buscar (`import()`), como el recálculo.
@@ -214,7 +218,8 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 - **`destinos.ts`:**
   - `lugarMasCercano` elige el más cercano del tipo pedido e ignora los otros tipos, y da null si no hay;
   - el nombre por defecto según el tipo;
-  - con fakes del backend: lugar de pausa, otro tipo, sin lugar, ruta vacía, error de red.
+  - con fakes del backend: lugar de pausa, otro tipo, sin lugar, ruta vacía, error de red, `sin_ruta`, `fuera_de_area`, `muy_lejos`;
+  - una posición que no llega a tiempo da "No sé dónde estás…".
 - **`reparto`:** `ultimaFrase` y `escuchando`.
 - **`navegacion`:** `restanteM`.
 - **Ninguna frase nueva da órdenes.** `todasLasFrasesVoz()` pasa por la misma prueba de la parte 2.
