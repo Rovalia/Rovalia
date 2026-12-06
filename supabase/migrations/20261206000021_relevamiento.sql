@@ -69,13 +69,13 @@ begin
 end;
 $$;
 
--- Solo estas claves y valores. Un objeto vacío no sirve.
+-- Solo estas claves y valores. Un objeto vacío no sirve. Nunca null: `if not null` no entra al raise.
 create or replace function privado.relevamiento_cambios_validos(c jsonb)
 returns bool
 language sql
 immutable
 as $$
-  select jsonb_typeof(c) = 'object'
+  select coalesce(jsonb_typeof(c) = 'object'
     and c <> '{}'::jsonb
     and not exists (
       select 1 from jsonb_object_keys(c) k
@@ -88,7 +88,7 @@ as $$
     and coalesce(jsonb_typeof(c->'banca') = 'boolean', not c ? 'banca')
     and coalesce(jsonb_typeof(c->'podotactil') = 'boolean', not c ? 'podotactil')
     -- Un motivo solo acompaña a "no accesible".
-    and (not c ? 'motivo' or c->>'accesible_silla' = 'no')
+    and (not c ? 'motivo' or coalesce(c->>'accesible_silla' = 'no', false)), false)
 $$;
 
 create or replace function privado.tramo_valores(t public.tramos)
@@ -461,6 +461,11 @@ begin
       where x.tipo = 'tramo' and tid in (select privado.tramos_coincidentes(x.geom))
       order by x.creado_en, x.id limit 1;
       perform privado.tramo_restaurar(tid, base);
+      -- La marca que pasa a ser la primera hereda esos valores: su `antes` incluía a la que se borra.
+      update relevamiento x set antes = base
+      where x.id = (select y.id from relevamiento y
+                    where y.tipo = 'tramo' and y.id <> m.id and tid in (select privado.tramos_coincidentes(y.geom))
+                    order by y.creado_en, y.id limit 1);
       for r in select * from relevamiento x
                where x.tipo = 'tramo' and x.id <> m.id
                  and tid in (select privado.tramos_coincidentes(x.geom))

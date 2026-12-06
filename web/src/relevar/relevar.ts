@@ -10,6 +10,8 @@ import {
 
 const CAMPUS: Punto = [-70.5008, -33.3918];
 const CAJA_CAMPUS: api.Caja = { minLat: -33.3960, minLon: -70.5070, maxLat: -33.3880, maxLon: -70.4950 };
+// Recinto de la UDD en OSM (Campus Rector Ernesto Silva Bafalluy): para contar el avance.
+const RECINTO: api.Caja = { minLat: -33.3934, minLon: -70.5035, maxLat: -33.3905, maxLon: -70.4984 };
 const RADIO_CERCANO = 25;
 const REFRESCO_MS = 15_000;
 
@@ -177,7 +179,7 @@ async function refrescar() {
 function mostrarCobertura() {
   const enCampus = tramos.filter(t => {
     const [lon, lat] = t.geometry.coordinates[0];
-    return lat >= CAJA_CAMPUS.minLat && lat <= CAJA_CAMPUS.maxLat && lon >= CAJA_CAMPUS.minLon && lon <= CAJA_CAMPUS.maxLon;
+    return lat >= RECINTO.minLat && lat <= RECINTO.maxLat && lon >= RECINTO.minLon && lon <= RECINTO.maxLon;
   });
   const hechos = enCampus.filter(t => t.properties.relevado_en).length;
   $("cobertura").textContent = enCampus.length ? `${hechos} de ${enCampus.length} tramos relevados` : "";
