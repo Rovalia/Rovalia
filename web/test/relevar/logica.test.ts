@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  agregarAlTrazo, Cola, distanciaATramo, esErrorDeRed, metros, resumenCambios, tramoMasCercano, validarCambios,
+  agregarAlTrazo, clasificarPendiente, Cola, distanciaATramo, esErrorDeRed, gradosAPct, inclinacionGrados, Inclinometro,
+  metros, resumenCambios, tramoMasCercano, validarCambios,
   type Cambios, type Operacion, type Tramo,
 } from "../../src/relevar/logica";
 
@@ -102,5 +103,43 @@ describe("cola sin conexión", () => {
     expect(esErrorDeRed({ codigo: "sin_conexion" })).toBe(true);
     expect(esErrorDeRed({ codigo: "otro" })).toBe(true);
     expect(esErrorDeRed({ codigo: "cambios_invalidos" })).toBe(false);
+  });
+});
+
+describe("inclinación del terreno", () => {
+  it("teléfono plano: 0 %", () => {
+    expect(inclinacionGrados(0, 0, 9.81)).toBeCloseTo(0);
+  });
+  it("suelo con 5° de inclinación: ~8,7 %", () => {
+    const r = 5 * Math.PI / 180;
+    expect(gradosAPct(inclinacionGrados(0, 9.81 * Math.sin(r), 9.81 * Math.cos(r)))).toBeCloseTo(8.75, 1);
+  });
+  it("da lo mismo hacia dónde apunte el teléfono, y la pantalla hacia abajo también sirve", () => {
+    const r = 3 * Math.PI / 180;
+    const g = 9.81 * Math.sin(r), z = 9.81 * Math.cos(r);
+    expect(inclinacionGrados(g, 0, z)).toBeCloseTo(3);
+    expect(inclinacionGrados(g * 0.6, g * 0.8, -z)).toBeCloseTo(3);
+  });
+  it("clasifica", () => {
+    expect(clasificarPendiente(1.5).pendiente).toBe("plana");
+    expect(clasificarPendiente(6).pendiente).toBe("suave");
+    expect(clasificarPendiente(10).sugerirNoAccesible).toBe(false);
+    expect(clasificarPendiente(14).sugerirNoAccesible).toBe(true);
+  });
+  it("solo da estable con el teléfono quieto durante la ventana", () => {
+    const inc = new Inclinometro(1000, 0.5);
+    const r = 4 * Math.PI / 180;
+    for (let t = 0; t < 500; t += 50) inc.agregar(t, 0, 9.81 * Math.sin(r), 9.81 * Math.cos(r));
+    expect(inc.estado()?.estable).toBe(false);          // todavía no cubre la ventana
+    for (let t = 500; t <= 1000; t += 50) inc.agregar(t, 0, 9.81 * Math.sin(r), 9.81 * Math.cos(r));
+    expect(inc.estado()).toMatchObject({ estable: true, pct: 7 });
+    inc.agregar(1050, 0, 9.81 * Math.sin(r * 3), 9.81 * Math.cos(r * 3));   // lo movieron
+    expect(inc.estado()?.estable).toBe(false);
+  });
+  it("pendiente medida: válida sola, no junto a plana/suave/fuerte", () => {
+    expect(validarCambios({ pendiente_pct: 7.3 })).toBe(true);
+    expect(validarCambios({ pendiente_pct: 7.3, pendiente: "suave" })).toBe(false);
+    expect(validarCambios({ pendiente_pct: 75 })).toBe(false);
+    expect(resumenCambios({ pendiente_pct: 7.3 })).toBe("Pendiente 7,3 % (medida)");
   });
 });

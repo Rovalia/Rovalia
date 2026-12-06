@@ -26,6 +26,8 @@ export type Cambios = {
   accesible_silla?: "si" | "no";
   motivo?: Motivo;
   pendiente?: "plana" | "suave" | "fuerte";
+  /** Medida con el teléfono apoyado en el suelo (no se envía junto con `pendiente`). */
+  pendiente_pct?: number;
   ruido?: "bajo" | "medio" | "alto";
   gente?: "poca" | "media" | "mucha";
   banca?: boolean;
@@ -34,7 +36,8 @@ export type Cambios = {
 
 export const PUNTOS = {
   rampa: "Rampa", ascensor: "Ascensor", escalera: "Escalera", entrada_accesible: "Entrada accesible",
-  bano_accesible: "Baño accesible", podotactil: "Guía podotáctil", acceso: "Acceso al campus", otro: "Otro",
+  bano_accesible: "Baño accesible", podotactil: "Guía podotáctil", acceso: "Acceso al campus", banca: "Banca",
+  pilar: "Pilar", otro: "Otro",
 } as const;
 export type TipoPunto = keyof typeof PUNTOS;
 
@@ -86,6 +89,8 @@ export function tramoMasCercano(p: Punto, tramos: Tramo[], radio: number): Tramo
 export function validarCambios(c: Cambios): boolean {
   if (Object.keys(c).length === 0) return false;
   if (c.motivo && c.accesible_silla !== "no") return false;
+  if (c.pendiente && c.pendiente_pct !== undefined) return false;
+  if (c.pendiente_pct !== undefined && !(c.pendiente_pct >= 0 && c.pendiente_pct <= 60)) return false;
   return true;
 }
 
@@ -100,6 +105,7 @@ export function resumenCambios(c: Cambios): string {
   if (c.accesible_silla === "si") partes.push("Accesible en silla");
   if (c.accesible_silla === "no") partes.push(c.motivo ? `No accesible (${MOTIVOS[c.motivo]})` : "No accesible");
   if (c.pendiente) partes.push(PALABRAS.pendiente[c.pendiente]);
+  if (c.pendiente_pct !== undefined) partes.push(`Pendiente ${formatoPct(c.pendiente_pct)} (medida)`);
   if (c.ruido) partes.push(PALABRAS.ruido[c.ruido]);
   if (c.gente) partes.push(PALABRAS.gente[c.gente]);
   if (c.banca !== undefined) partes.push(c.banca ? "Banca cerca" : "Sin banca");
@@ -168,5 +174,48 @@ export class Cola {
       this.guardar(ops);
     }
     return { enviadas, descartadas };
+  }
+}
+
+// ---------- Inclinación del terreno (acelerómetro) ----------
+// El teléfono se apoya en el suelo, con la pantalla hacia arriba. La gravedad medida da el ángulo del
+// suelo respecto de la horizontal (en cualquier dirección: incluye la pendiente transversal).
+
+export const formatoPct = (pct: number) => `${pct.toLocaleString("es-CL", { maximumFractionDigits: 1 })} %`;
+
+/** Ángulo (grados) entre la normal de la pantalla y la vertical, desde la gravedad (m/s², cualquier escala). */
+export function inclinacionGrados(gx: number, gy: number, gz: number): number {
+  return Math.atan2(Math.hypot(gx, gy), Math.abs(gz)) * 180 / Math.PI;
+}
+
+export const gradosAPct = (grados: number) => Math.tan(grados * Math.PI / 180) * 100;
+
+export function clasificarPendiente(pct: number): { texto: string; pendiente: "plana" | "suave" | "fuerte"; sugerirNoAccesible: boolean } {
+  if (pct <= 2) return { texto: "Plano", pendiente: "plana", sugerirNoAccesible: false };
+  if (pct <= 8) return { texto: "Suave: se sube en silla", pendiente: "suave", sugerirNoAccesible: false };
+  if (pct <= 12) return { texto: "Fuerte: en silla, solo tramos cortos", pendiente: "fuerte", sugerirNoAccesible: false };
+  return { texto: "Muy fuerte: difícil en silla", pendiente: "fuerte", sugerirNoAccesible: true };
+}
+
+/** Promedia lecturas y dice si el teléfono está quieto (variación < `tolerancia` grados en la ventana). */
+export class Inclinometro {
+  private lecturas: { t: number; g: number }[] = [];
+  constructor(private readonly ventanaMs = 1500, private readonly tolerancia = 0.6) {}
+
+  agregar(t: number, gx: number, gy: number, gz: number) {
+    this.lecturas = [...this.lecturas.filter(l => l.t > t - this.ventanaMs), { t, g: inclinacionGrados(gx, gy, gz) }];
+  }
+
+  estado(): { grados: number; pct: number; estable: boolean } | null {
+    if (!this.lecturas.length) return null;
+    const gs = this.lecturas.map(l => l.g);
+    const grados = gs.reduce((a, b) => a + b, 0) / gs.length;
+    const cubre = this.lecturas[this.lecturas.length - 1].t - this.lecturas[0].t >= this.ventanaMs * 0.8;
+    const estable = cubre && Math.max(...gs) - Math.min(...gs) < this.tolerancia;
+    return { grados, pct: Math.round(gradosAPct(grados) * 10) / 10, estable };
+  }
+
+  reiniciar() {
+    this.lecturas = [];
   }
 }

@@ -46,14 +46,20 @@ describe("acciones", () => {
   it("podotáctil: punto y tramo con guía", () => {
     expect(accionesDe("podotactil", 0.2).map(a => a.tipo)).toEqual(["punto", "tramo"]);
   });
-  it("banca: solo el tramo", () => {
-    expect(accionesDe("banca", 0.5)).toEqual([{ tipo: "tramo", cambios: { banca: true } }]);
+  it("banca: punto y tramo con banca", () => {
+    expect(accionesDe("banca", 0.5)).toEqual([
+      { tipo: "punto", punto: "banca", nota: "cámara 50 %" },
+      { tipo: "tramo", cambios: { banca: true } },
+    ]);
+  });
+  it("pilar: punto", () => {
+    expect(accionesDe("pilar", 0.4)).toEqual([{ tipo: "punto", punto: "pilar", nota: "cámara 40 %" }]);
   });
   it("obstáculo: punto «otro» con nota", () => {
     expect(accionesDe("poste", 0.5)).toEqual([{ tipo: "punto", punto: "otro", nota: "Obstáculo: poste (cámara 50 %)" }]);
   });
   it("toda clase con acción tiene etiqueta", () => {
-    for (const c of ["escalera", "rampa", "podotactil", "ascensor", "simbolo_accesible", "banca", "peldano", "poste"]) {
+    for (const c of ["escalera", "rampa", "podotactil", "ascensor", "simbolo_accesible", "banca", "pilar", "peldano", "poste"]) {
       expect(ETIQUETAS[c]).toBeTruthy();
       expect(accionesDe(c, 0.5).length).toBeGreaterThan(0);
     }

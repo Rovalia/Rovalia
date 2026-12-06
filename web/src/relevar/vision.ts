@@ -5,7 +5,7 @@ import { MOTIVOS, PUNTOS, type Cambios, type TipoPunto } from "./logica";
 /** Clases del modelo (vision/exportar_relevar.py) en palabras. */
 export const ETIQUETAS: Record<string, string> = {
   escalera: "Escalera", rampa: "Rampa", podotactil: "Guía podotáctil", ascensor: "Ascensor", puerta: "Puerta",
-  simbolo_accesible: "Señal de accesibilidad", banca: "Banca", peldano: "Peldaño o solera", poste: "Poste",
+  simbolo_accesible: "Señal de accesibilidad", banca: "Banca", pilar: "Pilar", peldano: "Peldaño o solera", poste: "Poste",
   basurero: "Basurero", macetero: "Macetero", bicicleta: "Bicicleta",
 };
 
@@ -14,6 +14,8 @@ export const ETIQUETAS: Record<string, string> = {
 const UMBRALES: Record<string, number> = {
   escalera: 0.4, rampa: 0.5, podotactil: 0.35, ascensor: 0.3, puerta: 0.2, simbolo_accesible: 0.25,
   banca: 0.3, peldano: 0.3,
+  // Pilar: 0,33–0,43 en fotos de pilares; también dio 0,51 en una de escaleras (la persona confirma).
+  pilar: 0.3,
 };
 export const umbral = (clase: string) => UMBRALES[clase] ?? 0.35;
 
@@ -40,7 +42,9 @@ export function accionesDe(clase: string, conf: number): Accion[] {
     case "simbolo_accesible":
       return [{ tipo: "punto", punto: "entrada_accesible", nota: `Señal de accesibilidad (${nota})` }];
     case "banca":
-      return [{ tipo: "tramo", cambios: { banca: true } }];
+      return [{ tipo: "punto", punto: "banca", nota }, { tipo: "tramo", cambios: { banca: true } }];
+    case "pilar":
+      return [{ tipo: "punto", punto: "pilar", nota }];
     default:
       return OBSTACULOS.has(clase) ? [{ tipo: "punto", punto: "otro", nota: `Obstáculo: ${clase} (${nota})` }] : [];
   }

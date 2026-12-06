@@ -7,7 +7,8 @@ import { abrirCamara, cerrarCamara } from "../guia/camara";
 import { DetectorRelevamiento } from "./detector";
 import { accionesDe, describirAccion, Estabilizador, ETIQUETAS } from "./vision";
 import {
-  agregarAlTrazo, Cola, esErrorDeRed, metros, MOTIVOS, PUNTOS, resumenCambios, tramoMasCercano, validarCambios,
+  agregarAlTrazo, clasificarPendiente, Cola, esErrorDeRed, formatoPct, Inclinometro, metros, MOTIVOS, PUNTOS,
+  resumenCambios, tramoMasCercano, validarCambios,
   type Cambios, type Operacion, type PropiedadesTramo, type Punto, type TipoPunto, type Tramo,
 } from "./logica";
 
@@ -257,6 +258,7 @@ function abrirHoja(modo: string, contenido: HTMLElement) {
 }
 
 function cerrarHoja() {
+  if (midiendo) dejarDeMedir();
   $("hoja").hidden = true;
   $("hoja").dataset.modo = "";
   seleccion = null;
@@ -338,6 +340,7 @@ function abrirTramo(t: Tramo) {
     silla, motivo,
     grupo("Guía podotáctil", [[true, "Tiene"], [false, "No tiene"]], poner("podotactil")),
     grupo("Pendiente", [["plana", "Plano"], ["suave", "Suave"], ["fuerte", "Fuerte"]], poner("pendiente")),
+    botonMedir(t),
     grupo("Ruido", [["bajo", "Tranquilo"], ["medio", "Medio"], ["alto", "Ruidoso"]], poner("ruido")),
     grupo("Gente", [["poca", "Poca"], ["media", "Media"], ["mucha", "Mucha"]], poner("gente")),
     grupo("Banca a menos de 75 m", [[true, "Sí"], [false, "No"]], poner("banca")),
@@ -477,6 +480,105 @@ function abrirUltimas() {
   ));
 }
 
+// ---------- Medir la inclinación del terreno ----------
+// Con el acelerómetro: el teléfono se apoya en el suelo y se guarda el % en el tramo.
+
+const inclinometro = new Inclinometro();
+let midiendo = false;
+
+function alMoverse(ev: DeviceMotionEvent) {
+  const g = ev.accelerationIncludingGravity;
+  if (g?.x == null || g.y == null || g.z == null) return;
+  inclinometro.agregar(performance.now(), g.x, g.y, g.z);
+}
+
+async function permisoMovimiento(): Promise<boolean> {
+  const D = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<"granted" | "denied"> };
+  if (typeof D?.requestPermission !== "function") return true;   // Android: no se pide
+  try {
+    return (await D.requestPermission()) === "granted";          // iPhone: hay que pedirlo con un toque
+  } catch {
+    return false;
+  }
+}
+
+function botonMedir(t: Tramo) {
+  const b = el("button", { type: "button", className: "medir", textContent: "Medir la pendiente con el teléfono" });
+  b.addEventListener("click", () => void abrirPendiente(t));
+  return b;
+}
+
+function dejarDeMedir() {
+  midiendo = false;
+  window.removeEventListener("devicemotion", alMoverse);
+}
+
+async function abrirPendiente(destino?: Tramo) {
+  if (typeof DeviceMotionEvent === "undefined") return avisar("Este teléfono no da la inclinación.", "error");
+  if (!(await permisoMovimiento())) return avisar("Sin permiso para leer la inclinación del teléfono.", "error");
+  inclinometro.reiniciar();
+  window.addEventListener("devicemotion", alMoverse);
+  midiendo = true;
+
+  const lectura = el("p", { className: "lectura", textContent: "—" });
+  const detalle = el("p", { className: "actual", textContent: "Apoya el teléfono en el suelo, con la pantalla hacia arriba, y no lo toques." });
+  const noAccesible = el("input", { type: "checkbox", id: "pend-no-accesible" });
+  const filaNoAccesible = el("label", { className: "casilla", htmlFor: "pend-no-accesible" }, noAccesible, " Marcar no accesible en silla (pendiente)");
+  filaNoAccesible.hidden = true;
+  let fija: { pct: number } | null = null;
+  const guardarBtn = el("button", { type: "button", className: "principal", textContent: "Guardar en el tramo", disabled: true });
+  const volver = el("button", { type: "button", textContent: "Medir otra vez" });
+  volver.addEventListener("click", () => { fija = null; inclinometro.reiniciar(); guardarBtn.disabled = true; });
+  const cancelar = el("button", { type: "button", textContent: "Cancelar" });
+  cancelar.addEventListener("click", () => { dejarDeMedir(); cerrarHoja(); });
+  guardarBtn.addEventListener("click", async () => {
+    if (!fija) return;
+    const t = destino ?? (yo ? tramoMasCercano(yo.p, tramos, RADIO_CERCANO) : null);
+    if (!t) return avisar(yo ? `No hay tramos a menos de ${RADIO_CERCANO} m.` : "Todavía no hay ubicación.", "error");
+    const cambios: Cambios = { pendiente_pct: fija.pct };
+    if (noAccesible.checked) { cambios.accesible_silla = "no"; cambios.motivo = "pendiente"; }
+    try {
+      const r = await guardar({ tipo: "tramo", tramo_id: t.properties.id, cambios });
+      if (r?.tramo) Object.assign(t.properties, r.tramo);
+      avisar(`${r ? "Guardado" : "En cola"}: ${resumenCambios(cambios)}`);
+      dejarDeMedir();
+      cerrarHoja();
+    } catch (e) {
+      avisar((e as Error).message, "error");
+    }
+  });
+
+  if (destino) { seleccion = destino; pintarTramos(); }
+  abrirHoja("pendiente", el("div", {},
+    titulo(destino ? "Medir la pendiente de este tramo" : "Medir la pendiente donde estoy"),
+    detalle, lectura, filaNoAccesible,
+    el("div", { className: "acciones-hoja" }, cancelar, volver, guardarBtn),
+  ));
+
+  const tick = () => {
+    if (!midiendo || $("hoja").dataset.modo !== "pendiente") return dejarDeMedir();
+    const e = inclinometro.estado();
+    if (!fija && e) {
+      lectura.textContent = formatoPct(e.pct);
+      if (e.estable) {
+        fija = { pct: e.pct };
+        const c = clasificarPendiente(e.pct);
+        detalle.textContent = `Medido: ${c.texto}. Si el camino cambia de inclinación, mide en otro punto y guarda la mayor.`;
+        filaNoAccesible.hidden = e.pct <= 8;
+        noAccesible.checked = c.sugerirNoAccesible;
+        guardarBtn.disabled = false;
+        navigator.vibrate?.(80);
+      } else {
+        detalle.textContent = "Midiendo… deja el teléfono quieto en el suelo.";
+      }
+    } else if (!e) {
+      detalle.textContent = "Esperando el sensor… (en algunos teléfonos hay que mover el teléfono una vez)";
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 // ---------- Reconocer con la cámara ----------
 // El modelo corre en el teléfono (las imágenes no salen de él). Solo sugiere: la persona confirma.
 
@@ -569,7 +671,8 @@ async function aceptarSugerencia(clase: string, conf: number) {
       if (!r) enCola = true;
       if (r?.tramo && tramo) Object.assign(tramo.properties, r.tramo);
     }
-    avisar(enCola ? `${ETIQUETAS[clase]}: en cola.` : `${ETIQUETAS[clase]} guardado.`);
+    avisar((enCola ? `${ETIQUETAS[clase]}: en cola.` : `${ETIQUETAS[clase]} guardado.`)
+      + (clase === "rampa" ? " Mide su inclinación con «Pendiente»." : ""));
     pintarTramos();
     void refrescar();
   } catch (e) {
@@ -639,6 +742,7 @@ function iniciar() {
   $("btn-cercano").addEventListener("click", tramoCercano);
   $("btn-punto").addEventListener("click", abrirPunto);
   $("btn-camara").addEventListener("click", () => void abrirCamaraRelevamiento());
+  $("btn-pendiente").addEventListener("click", () => void abrirPendiente());
   $("btn-cerrar-camara").addEventListener("click", cerrarCamaraRelevamiento);
   $("btn-camino").addEventListener("click", () => (trazo ? null : grabarCamino()));
   $("btn-ultimas").addEventListener("click", abrirUltimas);
