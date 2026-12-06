@@ -48,11 +48,10 @@ test("la pantalla no tiene violaciones de axe", async () => {
   expect(r.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
 
-test("el botón grande se llama 'Empezar guía' y hay enlace para pedir ayuda", () => {
+test("el botón grande se llama 'Empezar guía'; no hay enlace a red.html mientras no exista", () => {
   pantalla = pantallaGuia(raiz, depsFalsas());
   expect(boton("Empezar guía")).toBeTruthy();
-  const ayuda = [...raiz.querySelectorAll("a")].find((a) => a.textContent === "Pedir ayuda a un voluntario");
-  expect(ayuda?.getAttribute("href")).toBe("red.html");
+  expect(raiz.querySelector('a[href="red.html"]')).toBeNull();
   expect(region()).toBeTruthy();
 });
 

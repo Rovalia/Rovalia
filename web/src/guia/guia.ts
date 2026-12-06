@@ -55,6 +55,8 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   const { detector, voz, tono, camara } = deps;
 
+  // TODO(red de ayuda): agregar el enlace "Pedir ayuda a un voluntario" a red.html (spec §8) cuando
+  // exista esa página; ver docs/superpowers/plans/2026-12-05-rovalia-red-ayuda.md.
   raiz.innerHTML = `
     <main class="guia">
       <h1>Guía por cámara</h1>
@@ -64,7 +66,6 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       <button type="button" class="principal">Empezar guía</button>
       <p class="frase"></p>
       <p class="estado" aria-live="assertive" aria-atomic="true"></p>
-      <a class="ayuda" href="red.html">Pedir ayuda a un voluntario</a>
       <video class="camara" aria-hidden="true" muted playsinline></video>
     </main>`;
 
