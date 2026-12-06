@@ -37,6 +37,25 @@ afterEach(() => vi.unstubAllGlobals());
 
 const dichas = () => sintesis.speak.mock.calls.map((c) => (c[0] as UtteranceFalsa).text);
 
+test("prefiere voces instaladas: sin internet, una voz de la red se queda muda", () => {
+  const voces = [
+    { name: "Google es-CL", lang: "es-CL", localService: false },
+    { name: "Mónica", lang: "es-ES", localService: true },
+    { name: "Samantha", lang: "en-US", localService: true },
+  ];
+  expect(elegirVoz(voces)?.name).toBe("Mónica");
+  expect(elegirVoz([...voces, { name: "Chile", lang: "es-CL", localService: true }])?.name).toBe("Chile");
+  // Sin español instalado: mejor el español de la red que otro idioma.
+  expect(elegirVoz([voces[0], voces[2]])?.name).toBe("Google es-CL");
+  // Sin español: la primera instalada.
+  expect(
+    elegirVoz([
+      { name: "Red", lang: "en-US", localService: false },
+      { name: "Daniel", lang: "en-GB", localService: true },
+    ])?.name,
+  ).toBe("Daniel");
+});
+
 test("elige es-CL, luego es, luego la primera", () => {
   expect(elegirVoz(sintesis.getVoices())?.name).toBe("Chile");
   expect(elegirVoz([{ name: "A", lang: "en-US" }, { name: "B", lang: "es-ES" }])?.name).toBe("B");

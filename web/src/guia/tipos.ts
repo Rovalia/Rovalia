@@ -1,6 +1,7 @@
 /** Contrato entre las dos mitades: coordenadas normalizadas a 0..1 respecto de la imagen original. */
 export type Deteccion = { clase: string; conf: number; caja: [number, number, number, number] };
 
+/** Lugares que la guía reconoce (ya no se eligen: la guía describe todo lo que ve). */
 export type Objetivo = "puerta" | "escalera" | "ascensor" | "banca" | "salida";
 
 export const OBJETIVOS: readonly Objetivo[] = ["puerta", "escalera", "ascensor", "banca", "salida"];
@@ -27,16 +28,14 @@ export interface Detector {
   readonly aviso?: string;
 }
 
-export type Tono = { pan: number; intervaloMs: number };
-
-/** `urgente`: la frase es de un obstáculo y corta la que se esté diciendo. */
-export type Mensaje = { frase: string | null; tono: Tono | null; urgente?: boolean };
+/** `urgente`: la frase es de un obstáculo cerca y al frente, y corta la que se esté diciendo. */
+export type Mensaje = { frase: string | null; urgente: boolean };
 
 /** Confianza mínima para anunciar algo (la misma que `vision/vocabulario.py`). */
 export const CONF_MINIMA = 0.35;
 /**
  * Umbral propio, más bajo, para clases difíciles: la puerta de madera lejana da ~0,15–0,3.
- * Con confianza bajo `CONF_MINIMA`, la guía confirma la puerta en 2 de 3 cuadros antes de anunciarla.
+ * Con confianza bajo `CONF_MINIMA`, la guía confirma la clave en 2 de 3 cuadros antes de anunciarla.
  */
 export const CONF_POR_CLASE: Readonly<Record<string, number>> = { puerta: 0.15 };
 
