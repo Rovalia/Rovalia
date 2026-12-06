@@ -17,6 +17,8 @@ export default defineConfig({
       input: {
         index: resolve(import.meta.dirname, "index.html"),
         guia: resolve(import.meta.dirname, "guia.html"),
+        // Herramienta de captura del acelerómetro (golpecitos en la parte de atrás), para diseñar su detección.
+        "captura-golpes": resolve(import.meta.dirname, "captura-golpes.html"),
       },
     },
   },
