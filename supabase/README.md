@@ -246,7 +246,20 @@ Como `ruta`, pero puede combinar caminata con Metro y micros. Sin el límite de 
 - `esquema_grants` se aplicó aparte; su SQL está al final de `20261205000001_esquema.sql`.
 - Carga curada: `etl/data/lugares_curados.json` (formato en `etl/rovalia_etl/curados.py`). Para marcar un dato como verificado, cambia `estado` a `"verificado"` con `verificado_en` (`YYYY-MM-DD`) y recarga.
 - Recargar los datos: `cd etl && .venv/Scripts/python -m rovalia_etl.main`, o con `--sin-red` para usar solo `etl/cache/`. La escritura va en una sola transacción: si falla, queda la carga anterior.
-- Tests: `cd etl && .venv/Scripts/python -m pytest`. Corren contra la base real: los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`.
+- Tests: `cd etl && .venv/Scripts/python -m pytest`. Los grafos sintéticos están lejos del área (alrededor de -34.50, -70.00) dentro de transacciones que se revierten, y la carga se prueba en el esquema `rovalia_test`. Aun así escriben y bloquean tablas mientras corren, así que **los tests con base solo corren si `DATABASE_URL` apunta a `localhost`/`127.0.0.1`**; si apunta a otra base (por ejemplo la de producción en `etl/.env`) se omiten con un aviso y corren solo los tests sin base (segundos).
+  - Contra producción, a sabiendas (unos 6 min, como antes): `ROVALIA_TESTS_EN_PRODUCCION=1 .venv/Scripts/python -m pytest`.
+  - Contra un stack local (necesita Docker y la CLI de Supabase), desde la raíz del repo:
+
+    ```bash
+    supabase init                     # solo la primera vez: crea supabase/config.toml (no está versionado)
+    supabase start                    # Postgres local en 127.0.0.1:54322
+    export LOCAL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+    for f in supabase/migrations/*.sql; do psql "$LOCAL" -v ON_ERROR_STOP=1 -f "$f" || break; done
+    psql "$LOCAL" -f supabase/seeds/salon_auditorio.sql     # opcional: test_salon_db.py lo genera solo
+    cd etl && DATABASE_URL=$LOCAL .venv/Scripts/python -m pytest
+    ```
+
+    Las migraciones se aplican con `psql` y en orden de nombre (no con `supabase db reset`: hay dos archivos con el prefijo `20261206000017` y la CLI usa el prefijo como versión). No hace falta la carga del ETL: los tests arman sus propios datos en ZONA_TEST o en `rovalia_test`. Todavía no se probó de punta a punta con un stack local; si una migración falla, revisa que el stack traiga las extensiones que usa (`postgis`, `pgrouting`, `pg_cron`, `pg_net`).
 
 ## Calificaciones
 

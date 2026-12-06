@@ -1,11 +1,15 @@
-ultralytics
-clip @ https://github.com/ultralytics/CLIP/archive/refs/heads/main.zip
-fastapi
-uvicorn[standard]
-pillow
-numpy
-pytest
-httpx
-onnx
-onnxslim
-onnxruntime
+# Dependencias directas fijadas con == (versiones probadas en vision/.venv).
+# Para actualizar: subir la versión aquí, reinstalar y correr los tests.
+ultralytics==8.4.228
+# CLIP de ultralytics no está en PyPI: se fija a un commit concreto (no a la
+# rama main, que puede cambiar) y se verifica el sha256 del zip.
+clip @ https://github.com/ultralytics/CLIP/archive/7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40.zip#sha256=ea6799c740f2725175edee0881de9f354086e801dd33d4f43b17d18c8238fb54
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+pillow==13.0.0
+numpy==2.5.5
+pytest==9.2.0
+httpx==0.29.0
+onnx==1.23.2
+onnxslim==0.1.99
+onnxruntime==1.32.0

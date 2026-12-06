@@ -1,10 +1,12 @@
-osmnx>=2.0
-geopandas
-networkx
-rasterio
-pyarrow
-psycopg[binary]>=3.2
-python-dotenv
-pytest
-shapely>=2
-requests
+# Dependencias directas fijadas con == (versiones probadas en etl/.venv).
+# Para actualizar: subir la versión aquí, reinstalar y correr los tests.
+osmnx==2.2.0
+geopandas==1.2.1
+networkx==3.7
+rasterio==1.5.2
+pyarrow==26.0.1
+psycopg[binary]==3.3.9
+python-dotenv==1.2.4
+pytest==9.2.0
+shapely==2.2.0
+requests==2.34.2
