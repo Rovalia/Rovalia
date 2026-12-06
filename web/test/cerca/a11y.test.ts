@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 
 const html = readFileSync(resolve(import.meta.dirname, "../../index.html"), "utf8");
 
-test("Cerca, con todas las secciones a la vista, no tiene violaciones de axe", async () => {
+test("Aúna, con todas las secciones a la vista, no tiene violaciones de axe", async () => {
   const doc = new DOMParser().parseFromString(html, "text/html");
   document.documentElement.lang = doc.documentElement.lang;
   document.title = doc.title;
@@ -23,7 +23,7 @@ test("Cerca, con todas las secciones a la vista, no tiene violaciones de axe", a
   expect(r.violations.map(v => `${v.id}: ${v.help} (${v.nodes.map(n => n.target.join(" ")).join(", ")})`)).toEqual([]);
 });
 
-test("Cerca abre sin registro: no pide correo ni deja la app detrás de un formulario", () => {
+test("Aúna abre sin registro: no pide correo ni deja la app detrás de un formulario", () => {
   const doc = new DOMParser().parseFromString(html, "text/html");
   expect(doc.querySelector("input[type=email]")).toBeNull();
   expect(doc.getElementById("registration-form")).toBeNull();

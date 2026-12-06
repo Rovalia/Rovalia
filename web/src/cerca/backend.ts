@@ -1,4 +1,4 @@
-// Conexión de Cerca con el backend de Rovalia (Supabase). Todo pasa por las RPC y tablas con RLS:
+// Conexión de Aúna con el backend de Rovalia (Supabase). Todo pasa por las RPC y tablas con RLS:
 // la clave publicable es pública por diseño (Supabase la pensó para ir en el navegador).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {

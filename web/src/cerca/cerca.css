@@ -356,22 +356,10 @@ header {
   gap: 13px;
 }
 
-.brand-pin {
-  width: 27px;
-  height: 27px;
-  border: 2px solid currentColor;
-  border-radius: 50% 50% 50% 7px;
-  transform: rotate(-45deg);
-  display: grid;
-  place-items: center;
-}
-
-.brand-pin:after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
+.brand-mark {
+  height: 44px;
+  width: auto;
+  flex: none;
 }
 
 .intro {
@@ -634,8 +622,8 @@ body.readable {
   .brand {
     gap: 7px;
   }
-  .brand-pin {
-    display: none;
+  .brand-mark {
+    height: 34px;
   }
   .appbar button {
     flex: 1 1 44%;
@@ -761,7 +749,7 @@ body.readable .hero-copy h1, body.readable .hero-copy .eyebrow {
   }
 }
 
-/* Pantallas de Cerca */
+/* Pantallas de Aúna */
 body[data-proposal="2"] {
   --tone: #235660;
   --wash: #d7e9e5;

@@ -18,7 +18,7 @@ export type Camara = {
 };
 
 /**
- * Recorrido de Cerca: la misma guía lleva hasta el destino. `incrustada`: abierta desde Cerca, que recibe
+ * Recorrido de Aúna: la misma guía lleva hasta el destino. `incrustada`: abierta desde Aúna, que recibe
  * los mensajes (avisar un peligro, ver el mapa, terminar).
  */
 export type ViajeGuia = { acompanante: Acompanante; incrustada: boolean; enviar(m: MensajeViaje): void };
@@ -26,7 +26,7 @@ export type ViajeGuia = { acompanante: Acompanante; incrustada: boolean; enviar(
 export type DepsGuia = { detector: Detector; voz: Voz; tono: ReproductorTono; camara: Camara; viaje?: ViajeGuia };
 
 export const TEXTO_INICIO =
-  "Rovalia describe lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
+  "Aúna describe lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
   "Lleva el celular al pecho con la cámara hacia adelante.";
 
 /** Tiempo mínimo entre el inicio de dos capturas (~4 imágenes por segundo). */
@@ -51,7 +51,7 @@ export function mensajeDeErrorDeCamara(e: unknown): string {
 }
 
 export const TEXTO_INICIO_VIAJE =
-  "Rovalia describe el camino y lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
+  "Aúna describe el camino y lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
   "Lleva el celular al pecho con la cámara hacia adelante.";
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -79,7 +79,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
         <button type="button" class="repetir">Repetir indicación</button>
         ${viaje!.incrustada ? `<button type="button" class="avisar" aria-expanded="false" aria-controls="tipos-peligro">Avisar un peligro</button>
         <button type="button" class="mapa">Ver el mapa</button>
-        <button type="button" class="terminar">Terminar recorrido</button>` : `<a class="boton" href="./">Volver a Cerca</a>`}
+        <button type="button" class="terminar">Terminar recorrido</button>` : `<a class="boton" href="./">Volver a Aúna</a>`}
       </div>
       <div class="tipos-peligro" id="tipos-peligro" role="group" aria-label="Qué peligro hay" hidden>
         ${TIPOS_PELIGRO_GUIA.map(([clave, nombre]) => `<button type="button" data-peligro="${clave}">${nombre}</button>`).join("")}
@@ -293,7 +293,7 @@ export function iniciar(raiz: HTMLElement): void {
     void prepararSinConexion(`${import.meta.env.BASE_URL}sw.js`, (texto) => pantalla?.informar(texto));
   }
 
-  // Recorrido de Cerca: el trayecto que dejó en sessionStorage antes de abrir la guía.
+  // Recorrido de Aúna: el trayecto que dejó en sessionStorage antes de abrir la guía.
   let guardado: string | null = null;
   try {
     guardado = sessionStorage.getItem(CLAVE_VIAJE);

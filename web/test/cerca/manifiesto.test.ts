@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 const web = resolve(import.meta.dirname, "../..");
 const manifiesto = JSON.parse(readFileSync(resolve(web, "public/manifest.webmanifest"), "utf8"));
 
-test("Cerca se puede instalar como webapp: manifiesto con nombre, inicio, modo app e íconos", () => {
+test("Aúna se puede instalar como webapp: manifiesto con nombre, inicio, modo app e íconos", () => {
   expect(manifiesto.name).toBeTruthy();
   expect(manifiesto.short_name.length).toBeLessThanOrEqual(12);
   expect(manifiesto.start_url).toBe("./index.html");

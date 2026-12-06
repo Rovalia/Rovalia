@@ -1,4 +1,4 @@
-// "Identificar objetos" de Cerca: el mismo modelo del celular que usa la guía por cámara
+// "Identificar objetos" de Aúna: el mismo modelo del celular que usa la guía por cámara
 // (web/public/modelos/guia.onnx), con la posición de cada objeto (izquierda, centro, derecha).
 import { DetectorLocal } from "../guia/detectorLocal";
 import { describirDetecciones } from "./textos";

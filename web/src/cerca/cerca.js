@@ -1,4 +1,4 @@
-// Cerca (de miru-crami), conectado al backend de Rovalia. Dos paneles:
+// Aúna (de miru-crami), conectado al backend de Rovalia. Dos paneles:
 // · Ir a un lugar: buscar un lugar habilitado (capas) o una dirección (Nominatim) → ficha del destino →
 //   guía con el trazado (ruta), avisos de peligro (peligros) y pausa cercana (safepoint_cercano) → encuesta del trayecto.
 // · Mi perfil: ficha de apoyo y contactos de emergencia (fichas), carnet y seguimiento con tutor (simulado).
@@ -138,7 +138,7 @@ function showView(view, focus = true) {
   }
 }
 
-/** Cerca abre directo en el mapa: el perfil es opcional y se completa cuando la persona quiera. */
+/** Aúna abre directo en el mapa: el perfil es opcional y se completa cuando la persona quiera. */
 function openApp(destinationView = "mapa") {
   for (const element of document.querySelectorAll("[data-demo]")) element.hidden = !demoMode;
   byId("vista").hidden = false;
@@ -338,7 +338,7 @@ function updateStorageControls() {
   byId("remember-profile").checked = hasSavedProfile;
   byId("delete-profile-panel").hidden = !hasSavedProfile;
   byId("profile-storage-state").textContent = hasSavedProfile
-    ? "Tu ficha está guardada en Cerca."
+    ? "Tu ficha está guardada en Aúna."
     : "El perfil se conserva solo mientras esta página esté abierta.";
 }
 
@@ -424,7 +424,7 @@ function updateSupportCard() {
     // Con dirección pública, el QR abre carnet.html con la ficha; si no (localhost, app Android), lleva el texto.
     const link = urlCarnet(text, location.href, import.meta.env.VITE_URL_PUBLICA);
     QrCreator.render({
-      text: link || "Cerca · Carnet de apoyo\n" + text,
+      text: link || "Aúna · Carnet de apoyo\n" + text,
       radius: 0,
       ecLevel: "M",
       fill: "#000000",
@@ -481,7 +481,7 @@ function downloadSupportCard() {
   context.fillRect(0, 0, canvas.width, 104);
   context.fillStyle = "#fffdf4";
   context.font = "bold 38px Georgia, serif";
-  context.fillText("Cerca · Carnet de apoyo", margin, 66);
+  context.fillText("Aúna · Carnet de apoyo", margin, 66);
 
   context.font = textFont;
   context.fillStyle = "#222d28";
@@ -699,7 +699,7 @@ function choosePoint(position) {
 }
 
 function showDestination() {
-  const kinds = { lugar: "Lugar de Rovalia", direccion: "Dirección", punto: "Punto en el mapa", pausa: "Lugar de pausa" };
+  const kinds = { lugar: "Lugar de Aúna", direccion: "Dirección", punto: "Punto en el mapa", pausa: "Lugar de pausa" };
   byId("destination-kind").textContent = destination ? "Destino · " + kinds[destination.kind] : "Destino";
   byId("place-title").textContent = destination?.name || "Elige un destino";
   byId("place-description").textContent = destination?.detail || "Busca un lugar o una dirección, o toca el mapa.";
@@ -785,7 +785,7 @@ async function startTrip(statusId, query) {
   const request = new AbortController();
   tripRequest = request;
   for (const id of ["trip-start", "nearest-pause", "help-pause"]) byId(id).disabled = true;
-  byId(statusId).textContent = "Consultando a Rovalia.";
+  byId(statusId).textContent = "Consultando a Aúna.";
   const timeout = setTimeout(() => request.abort(), 20000);
   try {
     const result = await query(request.signal);
@@ -903,7 +903,7 @@ function updateGuideHazards() {
   sendHazardsToGuide();
 }
 
-// La posición en Cerca sirve para el mapa, la distancia a los peligros y marcar avisos; las indicaciones
+// La posición en Aúna sirve para el mapa, la distancia a los peligros y marcar avisos; las indicaciones
 // habladas las da la guía por cámara (src/guia/viaje.ts), que sigue su propia posición y la brújula.
 function startWatch() {
   if (!navigator.geolocation) return;
@@ -1090,7 +1090,7 @@ function openHazardForm() {
   byId("hazard-status").textContent = "";
   byId("hazard-where").textContent = lastPosition
     ? "Se marca donde estás ahora. Si el peligro está en otro punto, tócalo en el mapa."
-    : "Toca el mapa en el lugar del peligro. Si no lo marcas, Cerca intentará usar tu ubicación.";
+    : "Toca el mapa en el lugar del peligro. Si no lo marcas, Aúna intentará usar tu ubicación.";
   updateMapMode();
   byId("hazard-form").querySelector(".hazard-types button").focus();
 }
@@ -1215,7 +1215,7 @@ function bindSurvey() {
       byId("survey-next").hidden = false;
       const info = lastSurveyTrip.destinationInfo;
       byId("survey-rate-place").hidden = !(info?.kind === "lugar" && !unrated.has(info.feature.properties.tipo));
-      byId("survey-trip").textContent = "Gracias. Tu valoración quedó guardada y ayuda a mejorar los trayectos de Rovalia.";
+      byId("survey-trip").textContent = "Gracias. Tu valoración quedó guardada y ayuda a mejorar los trayectos de Aúna.";
       byId("survey-status").textContent = "";
       byId("survey-next").querySelector("button:not([hidden])").focus();
     } catch (error) {
@@ -1425,7 +1425,7 @@ function renderSafepoints(list, safepoints) {
   }
   if (!safepoints.length) {
     const item = document.createElement("li");
-    item.textContent = "Rovalia no encontró lugares de pausa junto a este trayecto.";
+    item.textContent = "Aúna no encontró lugares de pausa junto a este trayecto.";
     list.append(item);
   }
 }
@@ -1587,7 +1587,7 @@ function updateRoutePreview() {
   const hasPreview = unavailable && currentView === "guia" && trip && drawRoutePreview(byId("route-preview-canvas"), trip);
   if (hasPreview) {
     byId("route-preview-canvas").setAttribute("aria-label", "Ruta desde " + trip.originName + " hasta " + trip.destinationName);
-    byId("route-preview-caption").textContent = "Trayecto de Rovalia sin mapa base. A: " + trip.originName
+    byId("route-preview-caption").textContent = "Trayecto de Aúna sin mapa base. A: " + trip.originName
       + " · B: " + trip.destinationName + " · Puntos verdes: lugares de pausa.";
   }
   let hasPlaces = false;
@@ -1908,7 +1908,7 @@ function bindProfile() {
       byId("open-card").focus();
     }
     byId("status").textContent = {
-      online: remember ? "Perfil guardado en Cerca. Solo tú puedes leerlo." : "Perfil guardado durante esta sesión. Se borró la copia guardada.",
+      online: remember ? "Perfil guardado en Aúna. Solo tú puedes leerlo." : "Perfil guardado durante esta sesión. Se borró la copia guardada.",
       local: "No se pudo guardar en línea: el perfil quedó guardado en este navegador.",
       session: "Perfil guardado durante esta sesión.",
       false: "Perfil actualizado para esta sesión. No se pudo guardar una copia."

@@ -1,4 +1,4 @@
-// El trayecto dentro de la guía por cámara. Cerca deja el trayecto en sessionStorage ("cerca.viaje") y abre
+// El trayecto dentro de la guía por cámara. Aúna deja el trayecto en sessionStorage ("cerca.viaje") y abre
 // guia.html; la guía, con el mismo toque, enciende la cámara (obstáculos) y este acompañante (GPS y brújula),
 // que dice por dónde sigue el camino, los giros, los peligros avisados y la llegada. Una sola voz para todo:
 // el obstáculo del camino va primero; la indicación espera a que la voz quede libre, salvo que sea urgente.
@@ -23,7 +23,7 @@ export const TIPOS_PELIGRO_GUIA: readonly [string, string][] = [
   ["otro", "Otro peligro"],
 ];
 
-/** Mensajes entre la guía (marco) y Cerca (ventana que la abrió). */
+/** Mensajes entre la guía (marco) y Aúna (ventana que la abrió). */
 export type MensajeViaje =
   | { tipo: "cerca-peligros"; peligros: PeligroEnRuta[] }
   | { tipo: "cerca-peligro-enviado"; ok: boolean; mensaje: string }
@@ -35,7 +35,7 @@ export type MensajeViaje =
 const esPunto = (p: unknown): p is Punto =>
   Array.isArray(p) && p.length === 2 && p.every((n) => Number.isFinite(n)) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 
-/** Lee y valida el trayecto que dejó Cerca. null si no hay o no sirve. */
+/** Lee y valida el trayecto que dejó Aúna. null si no hay o no sirve. */
 export function leerViaje(guardado: string | null): DatosViaje | null {
   if (!guardado) return null;
   try {
@@ -109,7 +109,7 @@ export interface Acompanante {
   tomarFrase(camaraHablo: boolean, vozOcupada: boolean, ahora: number): Pendiente | null;
   /** La indicación vigente, para "Repetir indicación". */
   vigente(): string;
-  /** Cambia los peligros avisados (Cerca los manda cuando alguien avisa uno nuevo). */
+  /** Cambia los peligros avisados (Aúna los manda cuando alguien avisa uno nuevo). */
   peligros(lista: PeligroEnRuta[]): void;
 }
 

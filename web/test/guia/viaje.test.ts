@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { leerViaje, rumboDeCamara, suavizar } from "../../src/guia/viaje";
 
-test("leerViaje valida lo que dejó Cerca y descarta lo que no sirve", () => {
+test("leerViaje valida lo que dejó Aúna y descarta lo que no sirve", () => {
   const v = leerViaje(JSON.stringify({
     destino: "Biblioteca", puntoDestino: [-70.6, -33.42], largo_m: 210,
     tramos: [[[-70.6, -33.42], [-70.601, -33.421]], [[500, 1], [-70.6, -33.42]], [[-70.6, -33.42]]],

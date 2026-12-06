@@ -172,7 +172,7 @@ export function metros(m: number): string {
 
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-/** Una etapa del trayecto en Metro o micro (desde Cerca, `ruta_transporte`). */
+/** Una etapa del trayecto en Metro o micro (desde Aúna, `ruta_transporte`). */
 export type EtapaViaje = {
   modo: "metro" | "bus";
   linea: string;
