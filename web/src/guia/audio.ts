@@ -6,6 +6,8 @@ export type Voz = {
   decir(frase: string, urgente?: boolean): void;
   /** Corta lo que se esté diciendo. */
   callar(): void;
+  /** Si está diciendo algo (o tiene algo por decir). */
+  readonly hablando: boolean;
   /** Nombre de la voz elegida. */
   readonly voz: string;
   /** Idioma de la voz elegida (p. ej. "es-CL"). */
@@ -59,6 +61,9 @@ export function crearVoz(): Voz {
     },
     callar() {
       sintesis?.cancel();
+    },
+    get hablando() {
+      return Boolean(sintesis && (sintesis.speaking || sintesis.pending));
     },
     get voz() {
       return elegida?.name ?? "la voz del sistema";

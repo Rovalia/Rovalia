@@ -12,7 +12,7 @@ const sillaEnElCamino: Deteccion = { clase: "silla", conf: 0.8, caja: [0.45, 0.3
 function depsFalsas(cambios: Partial<DepsGuia> = {}): DepsGuia {
   return {
     detector: { detectar: vi.fn(async () => [ascensorDerecha]) },
-    voz: { decir: vi.fn(), callar: vi.fn(), voz: "Paulina", lang: "es-CL" },
+    voz: { decir: vi.fn(), callar: vi.fn(), voz: "Paulina", lang: "es-CL", hablando: false },
     tono: { actualizar: vi.fn(), detener: vi.fn(), preparar: vi.fn() },
     camara: {
       abrir: vi.fn(async () => {}),
@@ -162,7 +162,7 @@ test("pausar calla la voz, apaga la cámara y vuelve a 'Empezar guía'", async (
 
 test("voz que no es en español: lo avisa", async () => {
   const deps = depsFalsas({
-    voz: { decir: vi.fn(), callar: vi.fn(), voz: "Samantha", lang: "en-US" },
+    voz: { decir: vi.fn(), callar: vi.fn(), voz: "Samantha", lang: "en-US", hablando: false },
     detector: { detectar: () => new Promise<Deteccion[]>(() => {}) },
   });
   pantalla = pantallaGuia(raiz, deps);
@@ -215,18 +215,51 @@ const trayectoDePrueba = {
   tramos: [[[-70.61, -33.425], [-70.609, -33.424]] as [number, number][]], largoM: 140,
 };
 
-test("con trayecto: resumen y 'Empezar trayecto'; la cámara no se abre", async () => {
+test("con trayecto: resumen, 'Empezar trayecto' y la cámara se enciende aparte", async () => {
   const deps = depsFalsas({ trayecto: trayectoDePrueba, posicion: { vigilar: vi.fn(() => () => {}) } });
   pantalla = pantallaGuia(raiz, deps);
   expect(raiz.querySelector(".resumen")?.textContent).toBe("Hacia Biblioteca · 140 m");
-  const principal = raiz.querySelector("button")!;
+  const [principal, botonCamara] = raiz.querySelectorAll("button");
   expect(principal.textContent).toBe("Empezar trayecto");
+  expect(botonCamara.textContent).toBe("Encender cámara");
+  expect((botonCamara as HTMLButtonElement).disabled).toBe(true);
   principal.click();
   await Promise.resolve();
   expect(principal.textContent).toBe("Pausar trayecto");
   expect(deps.camara.abrir).not.toHaveBeenCalled();
+  expect((botonCamara as HTMLButtonElement).disabled).toBe(false);
   const r = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
   expect(r.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});
+
+test("con trayecto: encender la cámara no reinicia el GPS; apagarla detiene el pitido", async () => {
+  const vigilar = vi.fn(() => () => {});
+  const deps = depsFalsas({ trayecto: trayectoDePrueba, posicion: { vigilar } });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar trayecto").click();
+  await vi.waitFor(() => expect(boton("Encender cámara").disabled).toBe(false));
+  boton("Encender cámara").click();
+  await vi.waitFor(() => expect(deps.camara.abrir).toHaveBeenCalledTimes(1));
+  expect(boton("Apagar cámara")).toBeTruthy();
+  boton("Apagar cámara").click();
+  expect(deps.tono.detener).toHaveBeenCalled();
+  expect(deps.camara.cerrar).toHaveBeenCalled();
+  expect(boton("Encender cámara")).toBeTruthy();
+  expect(vigilar).toHaveBeenCalledTimes(1);
+  expect(boton("Pausar trayecto")).toBeTruthy();
+});
+
+test("con trayecto: un error de cámara apaga solo la cámara; el trayecto sigue", async () => {
+  const deps = depsFalsas({ trayecto: trayectoDePrueba, posicion: { vigilar: vi.fn(() => () => {}) } });
+  deps.camara.abrir = vi.fn(async () => { throw Object.assign(new Error("x"), { name: "NotAllowedError" }); });
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Empezar trayecto").click();
+  await vi.waitFor(() => expect(boton("Encender cámara").disabled).toBe(false));
+  boton("Encender cámara").click();
+  await vi.waitFor(() => expect(region().textContent).toContain("Necesito permiso para usar la cámara"));
+  expect(boton("Encender cámara")).toBeTruthy();
+  expect(boton("Pausar trayecto")).toBeTruthy();
+  expect(deps.tono.detener).toHaveBeenCalled();
 });
 
 test("con trayecto, sin permiso de ubicación: lo dice", async () => {

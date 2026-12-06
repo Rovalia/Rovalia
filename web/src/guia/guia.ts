@@ -1,5 +1,5 @@
-// Pantalla de la guía. Con cámara: capturar → detectar → decidir → voz y pitido. Con un trayecto (?trayecto=):
-// GPS → navegación → voz. Spec del trayecto: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md
+// Pantalla de la guía y sus dos ciclos: la cámara (capturar → detectar → decidir → voz y pitido) y, con un
+// trayecto, el GPS (lectura → navegación → voz). Spec del trayecto: docs/superpowers/specs/2026-12-06-rovalia-guia-trayecto-design.md
 import { leerTrayecto, type TrayectoGuardado } from "../trayecto/almacen";
 import { crearTono, crearVoz, type ReproductorTono, type Voz } from "./audio";
 import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
@@ -8,7 +8,8 @@ import { DetectorRemoto, urlServidor } from "./detectorRemoto";
 import { DetectorHibrido } from "./hibrido";
 import { crearNavegacion, type Lectura } from "./navegacion";
 import { crearGuia } from "./orientacion";
-import { fuentePosicionNavegador, sinPermiso, type FuentePosicion } from "./posicion";
+import { fuentePosicionNavegador, pedirPermisoBrujula, sinPermiso, type FuentePosicion } from "./posicion";
+import { crearReparto, type Reparto } from "./reparto";
 import { prepararSinConexion } from "./sinConexion";
 import type { Cuadro, Detector } from "./tipos";
 
@@ -25,7 +26,7 @@ export type DepsGuia = {
   voz: Voz;
   tono: ReproductorTono;
   camara: Camara;
-  /** Con trayecto, la guía sigue la ruta por GPS (la cámara se suma en otro ticket). */
+  /** Con trayecto, la guía sigue la ruta por GPS y la cámara es opcional. */
   trayecto?: TrayectoGuardado | null;
   posicion?: FuentePosicion;
   /** Se pidió un trayecto (?trayecto=) que no está en este celular. */
@@ -37,15 +38,14 @@ export const TEXTO_INICIO =
   "Lleva el celular al pecho con la cámara hacia adelante.";
 export const TEXTO_INICIO_TRAYECTO =
   "Rovalia te acompaña por la ruta con el GPS. No reemplaza tu bastón ni tu perro guía. " +
-  "Puedes llevar el celular guardado.";
+  "Puedes llevar el celular guardado. Enciende la cámara para que te avise de los obstáculos.";
 export const AVISO_SIN_UBICACION = "Necesito tu ubicación para seguir el trayecto.";
 export const AVISO_SIN_TRAYECTO = "No encontré el trayecto. Prepáralo en Trayectos.";
 
-/** Cada cuánto la navegación revisa la señal y el ritmo, aunque no llegue una lectura. */
-const PASO_NAV_MS = 250;
-
 /** Tiempo mínimo entre el inicio de dos capturas (~4 imágenes por segundo). */
 const CADENCIA_MS = 250;
+/** Cada cuánto la navegación revisa la señal y el ritmo, aunque no llegue una lectura. */
+const PASO_NAV_MS = 250;
 
 export const AVISO_FALLA = "La guía no está funcionando. Pide ayuda o revisa la conexión.";
 const FALLOS_PARA_AVISAR = 3;
@@ -69,36 +69,45 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   const { detector, voz, tono, camara } = deps;
-  const trayecto = deps.trayecto ?? null;
+  let trayecto = deps.trayecto ?? null;
+  const conTrayecto = trayecto !== null;
 
   // TODO(red de ayuda): agregar el enlace "Pedir ayuda a un voluntario" a red.html (spec §8) cuando
   // exista esa página; ver docs/superpowers/plans/2026-12-05-rovalia-red-ayuda.md.
   raiz.innerHTML = `
     <main class="guia">
-      <h1>${trayecto ? "Guía del trayecto" : "Guía por cámara"}</h1>
-      ${trayecto ? '<p class="resumen"></p>' : ""}
-      <p class="aviso">${trayecto ? TEXTO_INICIO_TRAYECTO : TEXTO_INICIO}</p>
+      <h1>${conTrayecto ? "Guía del trayecto" : "Guía por cámara"}</h1>
+      ${conTrayecto ? '<p class="resumen"></p>' : ""}
+      <p class="aviso">${conTrayecto ? TEXTO_INICIO_TRAYECTO : TEXTO_INICIO}</p>
       <button type="button" class="principal"></button>
+      ${conTrayecto ? '<button type="button" class="boton-camara"></button>' : ""}
       <p class="frase"></p>
       <p class="estado" aria-live="assertive" aria-atomic="true"></p>
       <video class="camara" aria-hidden="true" muted playsinline></video>
     </main>`;
 
   const principal = raiz.querySelector(".principal") as HTMLButtonElement;
+  const botonCamara = raiz.querySelector(".boton-camara") as HTMLButtonElement | null;
   const resumen = raiz.querySelector(".resumen") as HTMLElement | null;
   const estado = raiz.querySelector(".estado") as HTMLElement;
   const fraseVisible = raiz.querySelector(".frase") as HTMLElement;
   const video = raiz.querySelector("video") as HTMLVideoElement;
 
-  let guia: ReturnType<typeof crearGuia> | null = null;
-  /** Cambia en cada inicio o pausa: un ciclo viejo se detiene al ver que no es el suyo. */
+  /** Cambia en cada inicio o pausa de la guía: lo que quedó en vuelo de antes se detiene al verlo. */
   let turno = 0;
   let activo = false;
   let soltarPantalla: (() => void) | null = null;
+
+  // Cámara.
+  let guia: ReturnType<typeof crearGuia> | null = null;
+  let turnoCamara = 0;
+  let camaraActiva = false;
   let fallosSeguidos = 0;
   let ultimoAvisoFalla = -Infinity;
+
   // Trayecto.
   let nav: ReturnType<typeof crearNavegacion> | null = null;
+  let reparto: Reparto | null = null;
   let detenerPosicion: (() => void) | null = null;
   let reloj: ReturnType<typeof setInterval> | null = null;
 
@@ -118,67 +127,45 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     mostrarEstado(frase);
   }
 
-  function ponerBoton() {
-    principal.textContent = trayecto
+  function ponerResumen() {
+    if (resumen && trayecto) resumen.textContent = `Hacia ${trayecto.destinoNombre} · ${Math.round(trayecto.largoM)} m`;
+  }
+
+  function ponerBotones() {
+    principal.textContent = conTrayecto
       ? activo ? "Pausar trayecto" : "Empezar trayecto"
       : activo ? "Pausar guía" : "Empezar guía";
-  }
-
-  /** Un paso de la navegación: con una lectura nueva, o sin ella (cada PASO_NAV_MS). */
-  function pasoNav(lectura: Lectura | null) {
-    if (!activo || !nav) return;
-    const m = nav.decidir(lectura, performance.now());
-    if (m.frase) {
-      voz.decir(m.frase, false);
-      mostrar(m.frase);
+    if (botonCamara) {
+      botonCamara.disabled = !activo;
+      botonCamara.textContent = camaraActiva ? "Apagar cámara" : "Encender cámara";
     }
   }
 
-  async function empezarTrayecto(miTurno: number) {
-    nav = crearNavegacion(trayecto!);
-    // La frase de inicio llega con la primera lectura: una introducción hablada la dejaría sin decirse (no urgente, voz ocupada).
-    mostrar(TEXTO_INICIO_TRAYECTO);
-    mostrarEstado(
-      voz.lang.toLowerCase().startsWith("es") ? "" : `No encontré una voz en español; usaré ${voz.voz}.`,
-    );
-    if (deps.posicion) {
-      detenerPosicion = deps.posicion.vigilar(
-        (l) => pasoNav(l),
-        (e) => {
-          if (sinPermiso(e) && turno === miTurno) anunciar(AVISO_SIN_UBICACION);
-        },
-        () => false,
-      );
+  /** Frases de la cámara: con trayecto comparten la voz con la navegación. */
+  function decirCamara(frase: string, urgente: boolean) {
+    if (reparto) {
+      const dicha = reparto.camara(frase, urgente, performance.now());
+      if (dicha) mostrar(dicha);
     } else {
-      anunciar(AVISO_SIN_UBICACION);
+      voz.decir(frase, urgente);
+      mostrar(frase);
     }
-    reloj = setInterval(() => pasoNav(null), PASO_NAV_MS);
-    // Wake Lock mientras el trayecto está activo.
-    const soltar = await camara.mantenerPantalla();
-    if (turno !== miTurno) {
-      soltar();
-      return;
-    }
-    soltarPantalla = soltar;
   }
 
   async function ciclo(miTurno: number) {
-    while (activo && turno === miTurno) {
+    while (camaraActiva && turnoCamara === miTurno) {
       const inicio = performance.now();
       try {
         const cuadro = await camara.capturar(video);
         const dets = await detector.detectar(cuadro);
-        if (!activo || turno !== miTurno || !guia) break;
+        if (!camaraActiva || turnoCamara !== miTurno || !guia) break;
         const m = guia.decidir(dets, performance.now());
         tono.actualizar(m.tono);
-        if (m.frase) {
-          voz.decir(m.frase, m.urgente);
-          mostrar(m.frase);
-        }
+        if (m.frase) decirCamara(m.frase, m.urgente);
         fallosSeguidos = 0;
       } catch {
         // Un cuadro que falla (p. ej. el modelo local no cargó) no detiene la guía, pero no se calla.
-        if (!activo || turno !== miTurno) break;
+        if (!camaraActiva || turnoCamara !== miTurno) break;
         guia?.silenciarTono();
         tono.actualizar(null); // sin detección no se sabe qué hay en el camino
         fallosSeguidos++;
@@ -192,78 +179,140 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     }
   }
 
-  async function empezar() {
-    if (trayecto) {
-      activo = true;
-      ponerBoton();
-      await empezarTrayecto(++turno);
+  /** Mantiene la pantalla encendida mientras la guía de este turno siga activa. */
+  async function retenerPantalla(miTurno: number) {
+    if (soltarPantalla) return;
+    const soltar = await camara.mantenerPantalla();
+    if (turno !== miTurno || soltarPantalla) {
+      soltar();
       return;
     }
+    soltarPantalla = soltar;
+  }
+
+  async function encenderCamara(miTurno: number) {
     tono.preparar(); // dentro del gesto del usuario: algunos navegadores solo dejan sonar desde ahí
+    if (conTrayecto) void pedirPermisoBrujula(); // iOS: también dentro del gesto
     guia = crearGuia(); // estado limpio: al reanudar no arrastra un "Pasaste" viejo
+    camaraActiva = true;
+    const miCamara = ++turnoCamara;
+    ponerBotones();
+    try {
+      await camara.abrir(video);
+    } catch (e) {
+      if (turno !== miTurno || turnoCamara !== miCamara) return;
+      if (conTrayecto) apagarCamara();
+      else pausar(); // sin trayecto, sin cámara no hay guía
+      anunciar(mensajeDeErrorDeCamara(e));
+      return;
+    }
+    if (turno !== miTurno || turnoCamara !== miCamara) return;
+    await retenerPantalla(miTurno);
+    if (turno !== miTurno || turnoCamara !== miCamara) return;
+    void ciclo(miCamara);
+  }
+
+  function apagarCamara() {
+    camaraActiva = false;
+    turnoCamara++;
+    tono.detener();
+    camara.cerrar(video);
+    ponerBotones();
+  }
+
+  /** Un paso de la navegación: con una lectura nueva, o sin ella (cada PASO_NAV_MS). */
+  function pasoNav(lectura: Lectura | null) {
+    if (!activo || !nav || !reparto) return;
+    const ahora = performance.now();
+    const m = nav.decidir(lectura, ahora);
+    if (m.frase) reparto.navegacion(m.frase);
+    const dicha = reparto.avanzar(ahora);
+    if (dicha) mostrar(dicha);
+  }
+
+  async function empezar() {
     activo = true;
     const miTurno = ++turno;
-    ponerBoton();
+    tono.preparar(); // dentro del gesto del usuario
     // Una sola frase: con la voz ocupada, una segunda frase no urgente se descartaría.
     const avisoVoz = voz.lang.toLowerCase().startsWith("es")
       ? ""
       : ` No encontré una voz en español; usaré ${voz.voz}.`;
+    ponerBotones();
+
+    if (trayecto) {
+      reparto = crearReparto(voz);
+      nav = crearNavegacion(trayecto);
+      voz.decir(TEXTO_INICIO_TRAYECTO + avisoVoz, false);
+      mostrar(TEXTO_INICIO_TRAYECTO);
+      mostrarEstado(avisoVoz.trim());
+      if (deps.posicion) {
+        detenerPosicion = deps.posicion.vigilar(
+          (l) => pasoNav(l),
+          (e) => {
+            if (sinPermiso(e) && turno === miTurno) anunciar(AVISO_SIN_UBICACION);
+          },
+          () => camaraActiva,
+        );
+      } else {
+        anunciar(AVISO_SIN_UBICACION);
+      }
+      reloj = setInterval(() => pasoNav(null), PASO_NAV_MS);
+      await retenerPantalla(miTurno);
+      return;
+    }
+
     const sinTrayecto = deps.trayectoNoEncontrado ? ` ${AVISO_SIN_TRAYECTO}` : "";
     voz.decir(TEXTO_INICIO + sinTrayecto + avisoVoz, false);
     mostrar(TEXTO_INICIO);
     mostrarEstado((sinTrayecto + avisoVoz).trim());
-    try {
-      await camara.abrir(video);
-    } catch (e) {
-      if (turno === miTurno) {
-        pausar();
-        anunciar(mensajeDeErrorDeCamara(e));
-      }
-      return;
-    }
-    if (turno !== miTurno) return;
-    soltarPantalla = await camara.mantenerPantalla();
-    if (turno !== miTurno) {
-      soltarPantalla();
-      soltarPantalla = null;
-      return;
-    }
-    void ciclo(miTurno);
+    await encenderCamara(miTurno);
   }
 
   function pausar() {
     activo = false;
     turno++;
-    voz.callar();
-    tono.detener();
-    camara.cerrar(video);
+    apagarCamara();
     detenerPosicion?.();
     detenerPosicion = null;
     if (reloj) clearInterval(reloj);
     reloj = null;
     nav = null;
+    reparto = null;
+    voz.callar();
     soltarPantalla?.();
     soltarPantalla = null;
-    ponerBoton();
+    ponerBotones();
   }
 
   principal.addEventListener("click", () => {
     if (activo) {
       pausar();
-      mostrarEstado(trayecto ? "Trayecto en pausa." : "Guía en pausa.");
+      mostrarEstado(conTrayecto ? "Trayecto en pausa." : "Guía en pausa.");
     } else {
       void empezar();
     }
   });
 
-  if (resumen && trayecto) resumen.textContent = `Hacia ${trayecto.destinoNombre} · ${Math.round(trayecto.largoM)} m`;
-  ponerBoton();
+  botonCamara?.addEventListener("click", () => {
+    if (!activo) return;
+    if (camaraActiva) {
+      apagarCamara();
+      mostrarEstado("Cámara apagada.");
+    } else {
+      void encenderCamara(turno);
+    }
+  });
+
+  ponerResumen();
+  ponerBotones();
   return { anunciar, informar: mostrarEstado, pausar, empezar };
 }
 
 /**
  * Arranque de la página real. `?trayecto=<id>`: la guía sigue ese trayecto guardado por Cerca.
- * El modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo), voz, pitido y cámara. */
+ * El modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo).
+ */
 export function iniciar(raiz: HTMLElement): void {
   void iniciarConTrayecto(raiz);
 }
