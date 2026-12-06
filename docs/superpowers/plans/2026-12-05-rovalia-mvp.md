@@ -88,6 +88,8 @@ Decisión del plan (respecto a la spec §7.6/§7.7): el "Worker" se implementa c
 
 ---
 
+> **Tasks 1–5 reemplazadas** por `docs/superpowers/plans/2026-12-05-rovalia-grafo.md` (grafo: ingesta, escritura y consultas). Se conservan abajo como referencia; las Tasks 6–8 consumen las RPC con los mismos nombres y formatos.
+
 ### Task 1: Esquema en Supabase
 
 **Files:**
