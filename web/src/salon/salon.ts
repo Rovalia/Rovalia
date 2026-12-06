@@ -9,7 +9,7 @@
 import { crearTono, elegirVoz } from "../guia/audio";
 import { abrirCamara, capturar, cerrarCamara } from "../guia/camara";
 import { DetectorLocal } from "../guia/detectorLocal";
-import { crearEscucha, fraseDeErrorEscucha, type ResultadoEscucha } from "../guia/escucha";
+import { crearEscucha, entornoNavegador, fraseDeErrorEscucha, INICIO_MAX_MS, type ClaseReconocedor, type ResultadoEscucha } from "../guia/escucha";
 import { crearRelojLecturas, intervaloMs, sensorGolpes } from "../guia/golpecitos";
 import { crearGuia, FRASE_TAPA } from "../guia/orientacion";
 import type { Mensaje } from "../guia/tipos";
@@ -26,7 +26,7 @@ import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } fr
 
 const parametros = new URLSearchParams(location.search);
 /** Qué versión corre en el celular (se ve en la línea del presentador): se cambia a mano en cada despliegue con cambios. */
-const VERSION = "v13";
+const VERSION = "v14";
 const PERFIL = parametros.get("perfil") ?? "normal";
 const LARGO_PASO = Number(parametros.get("paso")) || 0.65;
 const CON_BRUJULA = parametros.get("brujula") !== "no";
@@ -72,6 +72,10 @@ const TRAS_CALLAR_MS = 300;
 /** Una escucha que termina sin nada antes de esto no alcanzó a oír: se abre de nuevo, hasta `REINTENTOS_ESCUCHA` veces. */
 const ESCUCHA_CORTA_MS = 4000;
 const REINTENTOS_ESCUCHA = 2;
+/** Sin audio del micrófono pasado esto desde que se abrió, esa escucha se da por muerta. */
+const SIN_AUDIO_MS = 4000;
+/** Con la escucha abierta hace esto o más, otros dos golpecitos (o el botón) la abren de nuevo. */
+const REABRIR_MS = 3000;
 const SE_DESPEJO = "Se despejó un pasillo.";
 /** Si iOS no avisa el fin de la respuesta a un pedido, la cámara vuelve a hablar pasado esto. */
 const RESPALDO_RESPUESTA_MS = 10_000;
@@ -564,7 +568,45 @@ function sesionPara(tipo: "auto" | "playback") {
 }
 
 // Pedidos.
-const escucha = crearEscucha();
+/** El micrófono de la escucha en curso ya entrega audio (el reconocedor avisó `audiostart`). */
+let conAudio = false;
+/** Alguna escucha de esta sesión ya tuvo audio: el permiso del micrófono está dado (la primera vez puede tardar en darse). */
+let huboAudio = false;
+/** Cuándo se abrió la escucha en curso (performance.now), y si la persona pidió abrirla de nuevo. */
+let escuchaDesde = 0;
+let reabrir = false;
+/**
+ * El reconocedor del navegador, vigilado: en el iPhone a veces se abre y el micrófono nunca entrega audio (la pantalla
+ * quedaba en «Te escucho…» 15 s sin oír). Aquí se sabe cuándo llega el audio, y sin audio se espera `SIN_AUDIO_MS`, no
+ * los 15 s de la guía; `hablar` lo abre de nuevo.
+ */
+function entornoEscucha() {
+  const nav = entornoNavegador();
+  const Nativo = nav.Reconocedor;
+  const Vigilado =
+    Nativo &&
+    (Object.assign(
+      function () {
+        const r = new Nativo();
+        (r as unknown as Partial<EventTarget>).addEventListener?.("audiostart", () => {
+          conAudio = huboAudio = true;
+          registrar("escucha: llega audio");
+          if (escuchando()) frase.textContent = "Te escucho…";
+        });
+        return r;
+      },
+      { available: Nativo.available?.bind(Nativo) },
+    ) as unknown as ClaseReconocedor);
+  return {
+    ...nav,
+    Reconocedor: Vigilado,
+    programar: (fn: () => void, ms: number) => {
+      const id = setTimeout(fn, ms === INICIO_MAX_MS && huboAudio ? SIN_AUDIO_MS : ms);
+      return () => clearTimeout(id);
+    },
+  };
+}
+const escucha = crearEscucha(entornoEscucha());
 /** Cada vez que se abre la escucha sube: un pedido de ruta viejo no pisa al nuevo. */
 let pedidoActual = 0;
 let respaldoRespuesta: ReturnType<typeof setTimeout> | null = null;
@@ -597,7 +639,16 @@ function responder(texto: string, pedido: number) {
 
 /** Dos golpecitos o el botón: se abre la escucha ya, cortando la voz, el pitido y una búsqueda en curso. */
 async function hablar() {
-  if (escuchando()) return; // ya escucha: otro golpecito no corta lo que la persona está diciendo
+  if (escuchando()) {
+    // Ya escucha: otro golpecito enseguida no corta lo que la persona está diciendo; pasado un rato, es que no la oyó
+    // y pide de nuevo: se abre otra vez.
+    if (performance.now() - escuchaDesde >= REABRIR_MS) {
+      registrar("escucha: se pide de nuevo");
+      reabrir = true;
+      escucha.cancelar();
+    }
+    return;
+  }
   quitarRespaldo();
   fase = "escuchando";
   registrar("escucha: abre");
@@ -607,14 +658,15 @@ async function hablar() {
   hablante.callar();
   tono.actualizar(null);
   tono.avisoEscucha();
-  frase.textContent = "Te escucho…";
+  frase.textContent = "Abriendo el micrófono…"; // «Te escucho…» cuando llega el audio
   // Recién cortada la voz, el iPhone todavía tiene el audio en reproducción: el micrófono abierto en ese instante
   // a veces no oye nada.
   await new Promise((ok) => setTimeout(ok, TRAS_CALLAR_MS));
   let r: ResultadoEscucha = { error: "otro" };
   for (let intento = 0; intento <= REINTENTOS_ESCUCHA && pedido === pedidoActual; intento++) {
     let tope: ReturnType<typeof setTimeout> | undefined;
-    const desde = performance.now();
+    const desde = (escuchaDesde = performance.now());
+    conAudio = reabrir = false;
     r = await Promise.race([
       escucha.escuchar(),
       new Promise<ResultadoEscucha>((ok) => {
@@ -627,9 +679,20 @@ async function hablar() {
     clearTimeout(tope);
     const duro = performance.now() - desde;
     registrar(`escucha: ${"error" in r ? r.error : r.textos[0]} (${(duro / 1000).toFixed(1)} s)`);
-    // El reconocedor se cerró casi enseguida sin oír nada (le pasa al iPhone): se abre otra vez, sin pedir otro golpecito.
-    if (!("error" in r) || (r.error !== "nada" && r.error !== "otro") || duro >= ESCUCHA_CORTA_MS) break;
+    if (!("error" in r)) break;
+    if (r.error === "cancelada" && reabrir) {
+      intento -= 1; // la persona pidió de nuevo: no gasta un reintento
+      frase.textContent = "Abriendo el micrófono…";
+      continue;
+    }
+    // El micrófono nunca entregó audio, o el reconocedor se cerró casi enseguida sin oír nada (le pasa al iPhone): se
+    // abre otra vez, sin pedir otro golpecito.
+    // ("cancelada" sin que nadie la pidiera: el reconocedor avisó que lo abortaron antes que el reloj que lo abortó).
+    if (r.error === "permiso" || r.error === "sin_red" || r.error === "no_soportado" || (conAudio && duro >= ESCUCHA_CORTA_MS)) break;
+    frase.textContent = "Abriendo el micrófono…";
   }
+  // Nadie canceló: que la persona sepa que no se la oyó (cancelada no dice nada).
+  if ("error" in r && r.error === "cancelada" && pedido === pedidoActual) r = { error: "nada" };
   sesionPara("playback");
   reanudarVideo(); // iOS pausa el video de la cámara mientras usa el micrófono
   if (pedido !== pedidoActual) return;
