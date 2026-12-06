@@ -1,0 +1,172 @@
+// Lógica del relevamiento en terreno que no depende del mapa ni de la red (se prueba sola).
+
+export type Punto = [lon: number, lat: number];
+
+export type PropiedadesTramo = {
+  id: number;
+  accesible_silla: "si" | "no" | "desconocido";
+  motivo_no_accesible?: string | null;
+  pendiente_pct?: number | null;
+  ruido?: number | null;
+  ruido_fuente?: string | null;
+  aglomeracion?: number | null;
+  banca_cerca?: boolean | null;
+  guia_podotactil?: boolean | null;
+  relevado_en?: string | null;
+  largo_m?: number;
+  nuevo?: boolean;
+};
+export type Tramo = { type: "Feature"; geometry: { type: "LineString"; coordinates: Punto[] }; properties: PropiedadesTramo };
+
+export const MOTIVOS = { escalera: "escalera", peldano: "peldaño", superficie: "superficie (pasto, grava)",
+  angosto: "angosto", pendiente: "pendiente", otro: "otro" } as const;
+export type Motivo = keyof typeof MOTIVOS;
+
+export type Cambios = {
+  accesible_silla?: "si" | "no";
+  motivo?: Motivo;
+  pendiente?: "plana" | "suave" | "fuerte";
+  ruido?: "bajo" | "medio" | "alto";
+  gente?: "poca" | "media" | "mucha";
+  banca?: boolean;
+  podotactil?: boolean;
+};
+
+export const PUNTOS = {
+  rampa: "Rampa", ascensor: "Ascensor", escalera: "Escalera", entrada_accesible: "Entrada accesible",
+  bano_accesible: "Baño accesible", podotactil: "Guía podotáctil", acceso: "Acceso al campus", otro: "Otro",
+} as const;
+export type TipoPunto = keyof typeof PUNTOS;
+
+export type Operacion =
+  | { tipo: "tramo"; tramo_id: number; cambios: Cambios }
+  | { tipo: "punto"; lat: number; lon: number; punto: TipoPunto; nota: string }
+  | { tipo: "trazo"; coords: Punto[] };
+
+// ---------- Distancias (proyección local: el campus mide menos de 1 km) ----------
+
+const M_POR_GRADO = 111_195;
+
+/** Metros entre dos puntos (equirectangular; error < 0,1 % a esta escala). */
+export function metros(a: Punto, b: Punto): number {
+  const k = Math.cos(((a[1] + b[1]) / 2) * Math.PI / 180);
+  return Math.hypot((b[0] - a[0]) * k, b[1] - a[1]) * M_POR_GRADO;
+}
+
+function aSegmento(p: Punto, a: Punto, b: Punto): number {
+  const k = Math.cos(p[1] * Math.PI / 180);
+  const ax = (a[0] - p[0]) * k, ay = a[1] - p[1];
+  const bx = (b[0] - p[0]) * k, by = b[1] - p[1];
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2));
+  return Math.hypot(ax + t * dx, ay + t * dy) * M_POR_GRADO;
+}
+
+export function distanciaATramo(p: Punto, t: Tramo): number {
+  const c = t.geometry.coordinates;
+  let min = Infinity;
+  for (let i = 1; i < c.length; i++) min = Math.min(min, aSegmento(p, c[i - 1], c[i]));
+  return c.length === 1 ? metros(p, c[0]) : min;
+}
+
+export function tramoMasCercano(p: Punto, tramos: Tramo[], radio: number): Tramo | null {
+  let mejor: Tramo | null = null;
+  let d = radio;
+  for (const t of tramos) {
+    const x = distanciaATramo(p, t);
+    if (x <= d) { d = x; mejor = t; }
+  }
+  return mejor;
+}
+
+// ---------- Cambios ----------
+
+/** Lo mismo que privado.relevamiento_cambios_validos en el backend. */
+export function validarCambios(c: Cambios): boolean {
+  if (Object.keys(c).length === 0) return false;
+  if (c.motivo && c.accesible_silla !== "no") return false;
+  return true;
+}
+
+const PALABRAS = {
+  pendiente: { plana: "Plano", suave: "Pendiente suave", fuerte: "Pendiente fuerte" },
+  ruido: { bajo: "Tranquilo", medio: "Ruido medio", alto: "Ruidoso" },
+  gente: { poca: "Poca gente", media: "Gente media", mucha: "Mucha gente" },
+} as const;
+
+export function resumenCambios(c: Cambios): string {
+  const partes: string[] = [];
+  if (c.accesible_silla === "si") partes.push("Accesible en silla");
+  if (c.accesible_silla === "no") partes.push(c.motivo ? `No accesible (${MOTIVOS[c.motivo]})` : "No accesible");
+  if (c.pendiente) partes.push(PALABRAS.pendiente[c.pendiente]);
+  if (c.ruido) partes.push(PALABRAS.ruido[c.ruido]);
+  if (c.gente) partes.push(PALABRAS.gente[c.gente]);
+  if (c.banca !== undefined) partes.push(c.banca ? "Banca cerca" : "Sin banca");
+  if (c.podotactil !== undefined) partes.push(c.podotactil ? "Con guía podotáctil" : "Sin guía podotáctil");
+  return partes.join(" · ");
+}
+
+// ---------- Trazo ----------
+
+/** Precisión mínima (m) para que un punto del GPS entre al trazo, y avance mínimo (m) entre puntos. */
+export const PRECISION_TRAZO = 20;
+export const PASO_TRAZO = 3;
+
+export function agregarAlTrazo(trazo: Punto[], p: Punto, precision: number): Punto[] {
+  if (precision > PRECISION_TRAZO) return trazo;
+  const ultimo = trazo[trazo.length - 1];
+  if (ultimo && metros(ultimo, p) < PASO_TRAZO) return trazo;
+  return [...trazo, p];
+}
+
+// ---------- Cola sin conexión ----------
+
+type Almacen = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+const CLAVE_COLA = "relevar.cola";
+
+/** Errores tras los que conviene reintentar (la marca sigue en la cola). */
+export function esErrorDeRed(e: unknown): boolean {
+  const codigo = (e as { codigo?: string } | null)?.codigo;
+  return codigo === "sin_conexion" || codigo === "otro" || codigo === undefined;
+}
+
+export class Cola {
+  constructor(private readonly almacen: Almacen) {}
+
+  pendientes(): Operacion[] {
+    try {
+      const v = JSON.parse(this.almacen.getItem(CLAVE_COLA) ?? "[]");
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private guardar(ops: Operacion[]) {
+    this.almacen.setItem(CLAVE_COLA, JSON.stringify(ops));
+  }
+
+  agregar(op: Operacion) {
+    this.guardar([...this.pendientes(), op]);
+  }
+
+  /** Envía en orden. Para en el primer error de red; lo que el backend rechaza se descarta. */
+  async enviar(enviarUna: (op: Operacion) => Promise<unknown>): Promise<{ enviadas: number; descartadas: string[] }> {
+    let enviadas = 0;
+    const descartadas: string[] = [];
+    let ops = this.pendientes();
+    while (ops.length) {
+      try {
+        await enviarUna(ops[0]);
+        enviadas++;
+      } catch (e) {
+        if (esErrorDeRed(e)) break;
+        descartadas.push((e as { codigo: string }).codigo);
+      }
+      ops = ops.slice(1);
+      this.guardar(ops);
+    }
+    return { enviadas, descartadas };
+  }
+}
