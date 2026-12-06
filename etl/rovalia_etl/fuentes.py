@@ -22,7 +22,12 @@ for _t in ETIQUETAS_NODO:
     if _t not in ox.settings.useful_tags_node:
         ox.settings.useful_tags_node = list(ox.settings.useful_tags_node) + [_t]
 
-OVERPASS_ALTERNATIVO = "https://overpass.kumi.systems/api"
+# Si el servidor principal falla, se prueban estos en orden (Overpass se cae seguido).
+OVERPASS_ALTERNATIVOS = [
+    "https://overpass.private.coffee/api",
+    "https://maps.mail.ru/osm/tools/overpass/api",
+    "https://overpass.kumi.systems/api",
+]
 DEM_URL = (
     "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S34_00_W071_00_DEM/"
     "Copernicus_DSM_COG_10_S34_00_W071_00_DEM.tif"
@@ -38,16 +43,19 @@ def _lugares(comunas: list[str]) -> list[str]:
 
 
 def _con_reintento(fn):
+    original = ox.settings.overpass_url
+    servidores = [original] + [u for u in OVERPASS_ALTERNATIVOS if u != original]
     try:
-        return fn()
-    except Exception as e:  # Overpass caído o lento: un reintento con otro servidor
-        log.warning("Overpass falló (%s); reintento con %s", e, OVERPASS_ALTERNATIVO)
-        original = ox.settings.overpass_url
-        ox.settings.overpass_url = OVERPASS_ALTERNATIVO
-        try:
-            return fn()
-        finally:
-            ox.settings.overpass_url = original
+        for i, url in enumerate(servidores):
+            ox.settings.overpass_url = url
+            try:
+                return fn()
+            except Exception as e:
+                if i == len(servidores) - 1:
+                    raise
+                log.warning("Overpass %s falló (%s); pruebo %s", url, str(e)[:200], servidores[i + 1])
+    finally:
+        ox.settings.overpass_url = original
 
 
 def red_osm(comunas: list[str], cache_dir: Path, sin_red: bool = False) -> nx.MultiDiGraph:
