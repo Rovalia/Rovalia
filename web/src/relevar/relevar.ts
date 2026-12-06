@@ -3,6 +3,9 @@
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as api from "./api";
+import { abrirCamara, cerrarCamara } from "../guia/camara";
+import { DetectorRelevamiento } from "./detector";
+import { accionesDe, describirAccion, Estabilizador, ETIQUETAS } from "./vision";
 import {
   agregarAlTrazo, Cola, esErrorDeRed, metros, MOTIVOS, PUNTOS, resumenCambios, tramoMasCercano, validarCambios,
   type Cambios, type Operacion, type PropiedadesTramo, type Punto, type TipoPunto, type Tramo,
@@ -474,6 +477,151 @@ function abrirUltimas() {
   ));
 }
 
+// ---------- Reconocer con la cámara ----------
+// El modelo corre en el teléfono (las imágenes no salen de él). Solo sugiere: la persona confirma.
+
+let detector: DetectorRelevamiento | null = null;
+let camaraAbierta = false;
+const estabilizador = new Estabilizador();
+/** Clases ya guardadas hace poco: no se vuelven a sugerir de inmediato. */
+const recienGuardadas = new Map<string, number>();
+const PAUSA_SUGERENCIA_MS = 20_000;
+
+function cuadroChico(video: HTMLVideoElement): ImageData | null {
+  if (!video.videoWidth) return null;
+  const ancho = 320;
+  const alto = Math.round((video.videoHeight * ancho) / video.videoWidth);
+  const c = document.createElement("canvas");
+  c.width = ancho; c.height = alto;
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(video, 0, 0, ancho, alto);
+  return ctx.getImageData(0, 0, ancho, alto);
+}
+
+/** Dibuja las cajas sobre el video (object-fit: contain: hay bandas a los lados o arriba). */
+function dibujarCajas(video: HTMLVideoElement, lienzo: HTMLCanvasElement, dets: { clase: string; conf: number; caja: number[] }[]) {
+  const w = lienzo.clientWidth, h = lienzo.clientHeight;
+  lienzo.width = w; lienzo.height = h;
+  const ctx = lienzo.getContext("2d")!;
+  ctx.clearRect(0, 0, w, h);
+  if (!video.videoWidth) return;
+  const k = Math.min(w / video.videoWidth, h / video.videoHeight);
+  const vw = video.videoWidth * k, vh = video.videoHeight * k;
+  const ox = (w - vw) / 2, oy = (h - vh) / 2;
+  ctx.lineWidth = 3;
+  ctx.font = "600 15px system-ui, sans-serif";
+  for (const d of dets) {
+    const [x1, y1, x2, y2] = d.caja;
+    const x = ox + x1 * vw, y = oy + y1 * vh;
+    const color = accionesDe(d.clase, d.conf).length ? "#f2c200" : "#9ca3af";
+    ctx.strokeStyle = color;
+    ctx.strokeRect(x, y, (x2 - x1) * vw, (y2 - y1) * vh);
+    const texto = `${ETIQUETAS[d.clase] ?? d.clase} ${Math.round(d.conf * 100)} %`;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, Math.max(0, y - 20), ctx.measureText(texto).width + 8, 20);
+    ctx.fillStyle = "#111";
+    ctx.fillText(texto, x + 4, Math.max(15, y - 5));
+  }
+}
+
+function mostrarSugerencias(sugs: { clase: string; conf: number }[]) {
+  const ahora = Date.now();
+  const caja = $("sugerencias");
+  const visibles = sugs.filter(s => (recienGuardadas.get(s.clase) ?? 0) < ahora - PAUSA_SUGERENCIA_MS).slice(0, 3);
+  const firma = visibles.map(s => s.clase).join();
+  const texto = (s: { clase: string; conf: number }) => `${ETIQUETAS[s.clase] ?? s.clase} (${Math.round(s.conf * 100)} %): guardar`;
+  if (caja.dataset.firma === firma) {
+    // Solo se actualiza el porcentaje: rehacer los botones bajo el dedo haría perder el toque.
+    for (const s of visibles) {
+      const b = caja.querySelector<HTMLButtonElement>(`[data-clase="${s.clase}"]`);
+      if (b) { b.dataset.conf = String(s.conf); b.textContent = texto(s); }
+    }
+    return;
+  }
+  caja.dataset.firma = firma;
+  caja.replaceChildren(...visibles.map(s => {
+    const b = el("button", { type: "button", textContent: texto(s) });
+    b.dataset.clase = s.clase;
+    b.dataset.conf = String(s.conf);
+    b.addEventListener("click", () => void aceptarSugerencia(s.clase, Number(b.dataset.conf)));
+    return b;
+  }));
+}
+
+async function aceptarSugerencia(clase: string, conf: number) {
+  if (!yo) return avisar("Todavía no hay ubicación: no puedo ubicar la marca.", "error");
+  const posicion = yo;
+  const acciones = accionesDe(clase, conf);
+  const tramo = tramoMasCercano(posicion.p, tramos, RADIO_CERCANO);
+  const posibles = acciones.filter(a => a.tipo === "punto" || tramo);
+  if (!posibles.length) return avisar(`No hay tramos a menos de ${RADIO_CERCANO} m.`, "error");
+  const lista = posibles.map(a => `• ${describirAccion(a)}`).join("\n");
+  if (!confirm(`${ETIQUETAS[clase]} (${Math.round(conf * 100)} %). ¿Guardar?\n${lista}`)) return;
+  recienGuardadas.set(clase, Date.now());
+  $("sugerencias").dataset.firma = "";
+  let enCola = false;
+  try {
+    for (const a of posibles) {
+      const op: Operacion = a.tipo === "punto"
+        ? { tipo: "punto", lat: posicion.p[1], lon: posicion.p[0], punto: a.punto, nota: a.nota }
+        : { tipo: "tramo", tramo_id: tramo!.properties.id, cambios: a.cambios };
+      const r = await guardar(op);
+      if (!r) enCola = true;
+      if (r?.tramo && tramo) Object.assign(tramo.properties, r.tramo);
+    }
+    avisar(enCola ? `${ETIQUETAS[clase]}: en cola.` : `${ETIQUETAS[clase]} guardado.`);
+    pintarTramos();
+    void refrescar();
+  } catch (e) {
+    avisar((e as Error).message, "error");
+  }
+}
+
+async function abrirCamaraRelevamiento() {
+  const video = $<HTMLVideoElement>("video");
+  const lienzo = $<HTMLCanvasElement>("cajas");
+  const estado = $("camara-estado");
+  $("camara").hidden = false;
+  camaraAbierta = true;
+  estabilizador.reiniciar();
+  $("sugerencias").replaceChildren();
+  $("sugerencias").dataset.firma = "";
+  try {
+    estado.textContent = "Abriendo la cámara…";
+    await abrirCamara(video);
+    if (!detector) {
+      estado.textContent = "Cargando el reconocimiento (11 MB, solo la primera vez)…";
+      detector = await DetectorRelevamiento.crear(import.meta.env.BASE_URL);
+    }
+  } catch (e) {
+    estado.textContent = (e as DOMException).name === "NotAllowedError"
+      ? "Sin permiso para la cámara." : "No se pudo abrir la cámara o cargar el reconocimiento.";
+    return;
+  }
+  estado.textContent = "Apunta a escaleras, rampas, guías podotáctiles, ascensores, bancas u obstáculos. Las imágenes no salen del teléfono.";
+  while (camaraAbierta) {
+    const inicio = performance.now();
+    const imagen = cuadroChico(video);
+    if (imagen) {
+      try {
+        const dets = await detector.detectar(imagen);
+        if (!camaraAbierta) break;
+        dibujarCajas(video, lienzo, dets);
+        mostrarSugerencias(estabilizador.agregar(dets));
+      } catch {
+        estado.textContent = "El reconocimiento falló en este cuadro; sigo intentando.";
+      }
+    }
+    await new Promise(r => setTimeout(r, Math.max(0, 300 - (performance.now() - inicio))));
+  }
+}
+
+function cerrarCamaraRelevamiento() {
+  camaraAbierta = false;
+  cerrarCamara($<HTMLVideoElement>("video"));
+  $("camara").hidden = true;
+}
+
 // ---------- Arranque ----------
 
 async function mantenerPantalla() {
@@ -490,6 +638,8 @@ function iniciar() {
   iniciarGps();
   $("btn-cercano").addEventListener("click", tramoCercano);
   $("btn-punto").addEventListener("click", abrirPunto);
+  $("btn-camara").addEventListener("click", () => void abrirCamaraRelevamiento());
+  $("btn-cerrar-camara").addEventListener("click", cerrarCamaraRelevamiento);
   $("btn-camino").addEventListener("click", () => (trazo ? null : grabarCamino()));
   $("btn-ultimas").addEventListener("click", abrirUltimas);
   window.addEventListener("online", () => void vaciarCola());

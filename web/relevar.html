@@ -57,7 +57,7 @@
       }
       .leyenda i { display: inline-block; width: 1.4rem; height: 0.35rem; vertical-align: middle; margin-right: 0.3rem; border-radius: 2px; }
       .barra {
-        display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem;
+        display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4rem;
         padding: 0.5rem; padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); background: #fff;
         border-top: 1px solid #d1d5db;
       }
@@ -86,6 +86,18 @@
       .ultimas .enlace { border: 0; padding: 0; min-height: 0; text-align: left; background: none; text-decoration: underline; font-weight: 600; }
       .ultimas .meta { grid-column: 1; color: #4b5563; font-size: 0.85rem; }
       .ultimas li > button:last-child { grid-column: 2; grid-row: 1 / span 2; }
+
+      /* Cámara */
+      #camara {
+        position: fixed; inset: 0; z-index: 8; background: #000; color: #fff;
+        display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom);
+      }
+      .visor { position: relative; flex: 1; min-height: 0; }
+      #video, #cajas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+      #camara-estado { margin: 0; padding: 0.5rem 0.75rem; font-size: 0.9rem; }
+      #sugerencias { display: flex; flex-direction: column; gap: 0.4rem; padding: 0 0.75rem; }
+      #sugerencias button { background: #f2c200; border-color: #f2c200; color: #111; text-align: left; font-size: 1rem; }
+      #btn-cerrar-camara { margin: 0.5rem 0.75rem 0.75rem; background: #374151; border-color: #374151; color: #fff; }
 
       #aviso {
         position: fixed; left: 0.75rem; right: 0.75rem; top: 4.5rem; z-index: 10;
@@ -125,14 +137,24 @@
         </div>
       </div>
       <nav class="barra" aria-label="Acciones">
-        <button type="button" id="btn-cercano">Tramo donde estoy</button>
-        <button type="button" id="btn-punto">Marcar punto</button>
+        <button type="button" id="btn-cercano">Tramo aquí</button>
+        <button type="button" id="btn-punto">Punto</button>
+        <button type="button" id="btn-camara">Cámara</button>
         <button type="button" id="btn-camino">Grabar camino</button>
-        <button type="button" id="btn-ultimas">Últimas marcas</button>
+        <button type="button" id="btn-ultimas">Marcas</button>
       </nav>
     </div>
 
     <section id="hoja" aria-label="Detalle" hidden></section>
+    <section id="camara" aria-label="Reconocer con la cámara" hidden>
+      <div class="visor">
+        <video id="video" playsinline muted></video>
+        <canvas id="cajas" aria-hidden="true"></canvas>
+      </div>
+      <p id="camara-estado" role="status">Abriendo la cámara…</p>
+      <div id="sugerencias" aria-live="polite"></div>
+      <button type="button" id="btn-cerrar-camara">Cerrar cámara</button>
+    </section>
     <div id="aviso" role="status" aria-live="polite" hidden></div>
 
     <script type="module" src="/src/relevar/relevar.ts"></script>
