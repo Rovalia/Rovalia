@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     try {
       const resultado = await clasificar(claveApi, textos, l.nombre);
       // Se reemplazan calificacion y osm siempre (si un comentario se ocultó, su etiqueta cae);
-      // curado solo si se pudo bajar la página (si no, quedan las de la última vez).
+      // curado solo si hay detalle o se pudo bajar la página (si no, quedan las de la última vez).
       const fuentes = ["calificacion", "osm", ...(textos.some((t) => t.fuente === "curado") ? ["curado"] : [])];
       await rpc("guardar_etiquetas", { clave: l.clave, fuentes, etiquetas: resultado, modelo: MODELO });
       etiquetas += resultado.length;
