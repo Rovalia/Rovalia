@@ -104,14 +104,10 @@ export class DetectorLocal implements Detector {
   ) {}
 
   static async crear(urlModelo = "/modelos/guia.onnx", urlClases = "/modelos/clases.json"): Promise<DetectorLocal> {
-    const ort = await import("onnxruntime-web");
+    // Solo CPU (wasm, 14,8 MB): la versión con WebGPU pesa 29,5 MB y Cloudflare Pages acepta 25 MiB por archivo.
+    const ort = await import("onnxruntime-web/wasm");
     const info = (await (await fetch(urlClases)).json()) as InfoModelo;
-    let sesion: Sesion;
-    try {
-      sesion = await ort.InferenceSession.create(urlModelo, { executionProviders: ["webgpu", "wasm"] });
-    } catch {
-      sesion = await ort.InferenceSession.create(urlModelo, { executionProviders: ["wasm"] });
-    }
+    const sesion: Sesion = await ort.InferenceSession.create(urlModelo, { executionProviders: ["wasm"] });
     return new DetectorLocal(sesion, ort.Tensor as never, clasesComoLista(info), info);
   }
 
