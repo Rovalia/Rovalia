@@ -121,3 +121,20 @@ def test_comercio_sin_wheelchair_no_inventa():
 
 def test_comercio_vacio():
     assert len(lugares_comercio(features([]))) == 0
+
+
+# --- Textos de OSM para el clasificador (línea C): description y wheelchair:description ---
+def test_comercio_guarda_textos_osm():
+    g = lugares_comercio(features([({"amenity": "cafe", "description": "Café de barrio",
+                                     "wheelchair:description": "Rampa por el costado"}, Point(a_lonlat(0, 0)))]))
+    a = g.iloc[0]["atributos"]
+    assert a["description"] == "Café de barrio" and a["wheelchair:description"] == "Rampa por el costado"
+
+
+def test_lugares_osm_guarda_textos_osm():
+    pt = Point(a_lonlat(0, 0))
+    g = lugares_osm(features([({"amenity": "library", "description": "Sala tranquila",
+                                "wheelchair:description": "Ascensor al 2° piso"}, pt),
+                              ({"highway": "bus_stop", "wheelchair": "yes"}, pt)]))
+    assert g.iloc[0]["atributos"] == {"description": "Sala tranquila", "wheelchair:description": "Ascensor al 2° piso"}
+    assert g.iloc[1]["atributos"] == {"wheelchair_boarding": "accessible"}   # sin el tag, la clave no va

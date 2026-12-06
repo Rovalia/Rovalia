@@ -36,6 +36,14 @@ def _texto(v):
     return None if v is None or (isinstance(v, float) and v != v) else str(v)
 
 
+# Textos libres de OSM que lee el clasificador (línea C). La clave es el tag tal cual; si no viene, no va.
+TEXTOS_OSM = ["description", "wheelchair:description"]
+
+
+def _textos_osm(f) -> dict:
+    return {t: v for t in TEXTOS_OSM if (v := _texto(f.get(t))) is not None}
+
+
 def lugares_osm(features: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     if features is None or len(features) == 0:
         return _vacio()
@@ -46,6 +54,7 @@ def lugares_osm(features: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
                 atributos = {}
                 if tipo == "parada":
                     atributos["wheelchair_boarding"] = SILLA_OSM.get(_texto(f.get("wheelchair")), "unknown")
+                atributos.update(_textos_osm(f))
                 # Clave estable entre cargas: no depende del tipo ni del nombre, solo del objeto OSM.
                 filas.append({"clave": f"osm:{f['element']}/{int(f['id'])}", "tipo": tipo,
                               "nombre": _texto(f.get("name")), "es_safepoint": safe,
@@ -68,7 +77,7 @@ def _a_gdf(filas: list[dict], geoms: list, crs) -> gpd.GeoDataFrame:
 
 # Tag OSM → clave en atributos de un comercio. Si el tag no viene, la clave no aparece (no se inventa).
 ATRIBUTOS_COMERCIO = [("wheelchair", "wheelchair"), ("toilets:wheelchair", "toilets_wheelchair"),
-                      ("brand", "brand"), ("description", "description")]
+                      ("brand", "brand")]
 
 
 def lugares_comercio(pois: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -86,6 +95,7 @@ def lugares_comercio(pois: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
             v = _texto(f.get(tag))
             if v is not None:
                 atributos[clave] = v
+        atributos.update(_textos_osm(f))
         filas.append({"clave": f"osm:{f['element']}/{int(f['id'])}", "tipo": "comercio",
                       "nombre": _texto(f.get("name")), "es_safepoint": False,
                       "atributos": atributos, "fuente": "osm", "google_place_id": None})
