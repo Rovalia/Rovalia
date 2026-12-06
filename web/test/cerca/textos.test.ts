@@ -149,8 +149,8 @@ describe("contactos de emergencia", () => {
   });
   it("el mensaje de apoyo lleva la ubicación como enlace, o dice que no la hay", () => {
     expect(mensajeDeApoyo("Alex", "Dame espacio.", [-70.6, -33.42]))
-      .toBe("Soy Alex y necesito apoyo. Dame espacio. Estoy aquí: https://www.openstreetmap.org/?mlat=-33.42000&mlon=-70.60000#map=18/-33.42000/-70.60000 (Enviado desde Cerca)");
-    expect(mensajeDeApoyo("", "", null)).toBe("Soy yo y necesito apoyo. No pude compartir mi ubicación. (Enviado desde Cerca)");
+      .toBe("Soy Alex y necesito apoyo. Dame espacio. Estoy aquí: https://www.openstreetmap.org/?mlat=-33.42000&mlon=-70.60000#map=18/-33.42000/-70.60000 (Enviado desde Aúna)");
+    expect(mensajeDeApoyo("", "", null)).toBe("Soy yo y necesito apoyo. No pude compartir mi ubicación. (Enviado desde Aúna)");
   });
 });
 

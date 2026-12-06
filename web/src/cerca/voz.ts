@@ -1,5 +1,5 @@
-// Voz de ElevenLabs para Cerca, a través de la función `voz` de Supabase (la clave de ElevenLabs no llega al navegador).
-// Si la función no está desplegada o configurada, se desactiva por esta sesión y Cerca usa la voz del navegador.
+// Voz de ElevenLabs para Aúna, a través de la función `voz` de Supabase (la clave de ElevenLabs no llega al navegador).
+// Si la función no está desplegada o configurada, se desactiva por esta sesión y Aúna usa la voz del navegador.
 // El texto (un mensaje para decir o lo que identificó la cámara) pasa por ElevenLabs; las imágenes nunca salen del teléfono.
 
 import { CLAVE_PUBLICABLE, URL_SUPABASE } from "./config";

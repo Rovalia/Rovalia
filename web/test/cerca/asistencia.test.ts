@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-// La voz de ElevenLabs y el detector del teléfono se reemplazan: aquí se prueba qué hace Cerca con lo que devuelven.
+// La voz de ElevenLabs y el detector del teléfono se reemplazan: aquí se prueba qué hace Aúna con lo que devuelven.
 const sintetizarVoz = vi.fn();
 const detectObjects = vi.fn();
 vi.mock("../../src/cerca/voz", () => ({ sintetizarVoz, precalentarVoz: vi.fn() }));

@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Cerca · Río y cordillera</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='13' r='9' fill='%23235660'/%3E%3Cpath d='M16 31 9 19h14z' fill='%23235660'/%3E%3Ccircle cx='16' cy='13' r='3.5' fill='%23fffaf0'/%3E%3C/svg%3E">
+    <title>Aúna · Río y cordillera</title>
+    <link rel="icon" type="image/png" href="iconos/favicon.png">
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#235660">
     <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
-    <meta name="apple-mobile-web-app-title" content="Cerca">
+    <meta name="apple-mobile-web-app-title" content="Aúna">
     <meta name="mobile-web-app-capable" content="yes">
     <script type="module" src="./src/cerca/cerca.js"></script>
   </head>
   <body data-proposal="2">
     <a class="skip" href="#contenido">Ir al contenido</a>
     <header>
-      <div class="brand"><span class="brand-pin" aria-hidden="true"></span><span>Cerca<small>SANTIAGO DE CHILE</small></span>
+      <div class="brand"><img class="brand-mark" src="iconos/auna-marca.png" alt="" width="80" height="56"><span>Aúna<small>de Rovalia</small></span>
       </div>
       <button type="button" id="readability" aria-pressed="false">Lectura clara</button>
     </header>
@@ -23,14 +23,14 @@
       <section class="intro" aria-labelledby="titulo" id="portada" hidden>
         <div class="hero-copy">
           <h1 id="titulo"><span id="hero-lead">Santiago,</span> <em id="hero-emphasis">a tu ritmo.</em></h1>
-          <p id="hero-description">Busca a dónde ir y Cerca te acompaña en el camino.</p>
+          <p id="hero-description">Busca a dónde ir y Aúna te acompaña en el camino.</p>
         </div>
         <figure class="hero-art">
           <img id="hero-image" src="rio-y-cordillera.jpg" alt="El río Mapocho junto al Museo de Bellas Artes, con los Andes al fondo.">
         </figure>
       </section>
-      <section class="frame" id="vista" aria-label="Cerca · Río y cordillera" tabindex="-1" hidden>
-        <nav class="appbar panels" id="app-navigation" aria-label="Secciones de Cerca" hidden>
+      <section class="frame" id="vista" aria-label="Aúna · Río y cordillera" tabindex="-1" hidden>
+        <nav class="appbar panels" id="app-navigation" aria-label="Secciones de Aúna" hidden>
           <button type="button" data-view="orientacion" id="orientation-shortcut" hidden>Identificar objetos</button>
           <button type="button" data-view="mapa" data-panel="viaje">Ir a un lugar</button>
           <button type="button" data-view="perfil" data-panel="perfil">Mi perfil</button>
@@ -102,13 +102,13 @@
                   </div>
                 </div>
                 <div class="preview">
-                  <h3>Lo que dicen en Rovalia</h3>
+                  <h3>Lo que dicen en Aúna</h3>
                   <ul id="place-ratings" class="place-facts"></ul>
                   <h4 id="place-comments-title" hidden>Comentarios</h4>
                   <ul id="place-comments" class="place-facts"></ul>
                   <div id="place-tags-panel" hidden>
                     <h4>Según comentarios</h4>
-                    <p class="muted">Etiquetas que Rovalia sacó de comentarios y descripciones. Pueden equivocarse.</p>
+                    <p class="muted">Etiquetas que Aúna sacó de comentarios y descripciones. Pueden equivocarse.</p>
                     <ul id="place-tags" class="place-facts"></ul>
                   </div>
                 </div>
@@ -170,7 +170,7 @@
               </div>
               <form class="fields preview hazard-form" id="hazard-form" hidden>
                 <h3 id="hazard-title">¿Qué peligro hay? Toca uno para avisar</h3>
-                <p class="muted" id="hazard-where">Se marca donde estás. Si Cerca no tiene tu ubicación, toca el mapa en el lugar del peligro.</p>
+                <p class="muted" id="hazard-where">Se marca donde estás. Si Aúna no tiene tu ubicación, toca el mapa en el lugar del peligro.</p>
                 <div class="hazard-types" role="group" aria-labelledby="hazard-title">
                   <button type="submit" name="tipo" value="obstaculo">Obstáculo en la vereda</button>
                   <button type="submit" name="tipo" value="vereda_rota">Vereda rota o desnivel</button>
@@ -301,7 +301,7 @@
                 </details>
                 <label class="check">
                   <input type="checkbox" id="remember-profile" aria-describedby="remember-profile-note">
-                  Guardar mi perfil en Cerca
+                  Guardar mi perfil en Aúna
                 </label>
                 <p class="muted" id="remember-profile-note">Solo tú puedes leerlo y lo puedes borrar cuando quieras. En un equipo compartido, déjalo sin marcar.</p>
                 <div>
@@ -329,7 +329,7 @@
               </div>
               <article class="support-card" id="support-card" aria-label="Carnet para mostrar">
                 <div class="support-card-copy">
-                  <div class="eyebrow">Cerca · Carnet de apoyo</div>
+                  <div class="eyebrow">Aúna · Carnet de apoyo</div>
                   <p class="support-card-text" id="support-card-text"></p>
                 </div>
                 <figure id="card-qr-panel" hidden>
@@ -375,7 +375,7 @@
             </section>
             <section id="comunicar" hidden aria-labelledby="communicate-title">
               <h2 id="communicate-title">Comunicar sin hablar</h2>
-              <p>Elige un mensaje y muestra la pantalla, o haz que Cerca lo diga.</p>
+              <p>Elige un mensaje y muestra la pantalla, o haz que Aúna lo diga.</p>
               <div class="actions" aria-label="Mensajes para mostrar">
                 <button type="button" data-message="write" aria-pressed="true">Escríbeme</button>
                 <button type="button" data-message="quiet" aria-pressed="false">Necesito una pausa</button>
@@ -398,7 +398,7 @@
             </section>
             <section id="orientacion" hidden aria-labelledby="orientation-title">
               <h2 id="orientation-title">Identificar objetos</h2>
-              <p>Apunta la cámara y pulsa «¿Qué hay delante?». Cerca lo dice en pantalla y en voz alta.</p>
+              <p>Apunta la cámara y pulsa «¿Qué hay delante?». Aúna lo dice en pantalla y en voz alta.</p>
               <div class="actions">
                 <button type="button" class="primary" id="camera-detect">¿Qué hay delante?</button>
                 <button type="button" id="camera-continuous" aria-pressed="false">Describir sin parar</button>
@@ -426,7 +426,7 @@
               <div id="fallback" class="fallback">
                 <span id="map-message">Cargando el mapa de Santiago…</span>
                 <figure id="route-preview" class="route-preview" hidden>
-                  <canvas id="route-preview-canvas" width="720" height="420" role="img" aria-label="Ruta de Rovalia"></canvas>
+                  <canvas id="route-preview-canvas" width="720" height="420" role="img" aria-label="Ruta de Aúna"></canvas>
                   <figcaption id="route-preview-caption"></figcaption>
                 </figure>
                 <figure id="places-preview" class="route-preview" hidden>
@@ -451,7 +451,7 @@
     <div class="camera-guide" id="camera-guide" hidden>
       <iframe id="guide-frame" title="Guía por cámara hacia el destino" allow="camera; geolocation; screen-wake-lock; accelerometer; gyroscope; magnetometer"></iframe>
     </div>
-    <footer>Lugares, trayectos y avisos de peligro por Rovalia · Direcciones © OpenStreetMap (Nominatim)</footer>
+    <footer>Lugares, trayectos y avisos de peligro por Aúna de Rovalia · Direcciones © OpenStreetMap (Nominatim)</footer>
     <button type="button" class="help-trigger" id="help-trigger" aria-haspopup="dialog" aria-controls="help-dialog" hidden>
       <span class="help-icon" aria-hidden="true">+</span>
       <span id="help-trigger-label">Pedir apoyo</span>

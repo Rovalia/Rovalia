@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// La guía por cámara en un recorrido de Cerca: un solo toque enciende cámara y trayecto; una sola voz.
+// La guía por cámara en un recorrido de Aúna: un solo toque enciende cámara y trayecto; una sola voz.
 import axe from "axe-core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { pantallaGuia, type DepsGuia, type ViajeGuia } from "../../src/guia/guia";
@@ -44,7 +44,7 @@ let raiz: HTMLElement;
 let pantalla: ReturnType<typeof pantallaGuia> | null = null;
 beforeEach(() => {
   document.documentElement.lang = "es";
-  document.title = "Rovalia: guía por cámara";
+  document.title = "Aúna: guía por cámara";
   document.body.innerHTML = "";
   raiz = document.createElement("div");
   document.body.append(raiz);
@@ -105,7 +105,7 @@ test("sin permiso de cámara, el recorrido sigue con las indicaciones del camino
   expect(boton("Pausar recorrido")).toBeTruthy();
 });
 
-test("avisar un peligro, ver el mapa y terminar se mandan a Cerca", () => {
+test("avisar un peligro, ver el mapa y terminar se mandan a Aúna", () => {
   const { d, enviar } = deps(acompananteFalso());
   pantalla = pantallaGuia(raiz, d);
   boton("Avisar un peligro").click();
@@ -119,9 +119,9 @@ test("avisar un peligro, ver el mapa y terminar se mandan a Cerca", () => {
   expect(enviar).toHaveBeenCalledWith({ tipo: "cerca-guia-terminar" });
 });
 
-test("abierta sola (sin Cerca): vuelve a Cerca con un enlace y no ofrece avisar peligros", () => {
+test("abierta sola (sin Aúna): vuelve a Aúna con un enlace y no ofrece avisar peligros", () => {
   const { d } = deps(acompananteFalso(), false);
   pantalla = pantallaGuia(raiz, d);
-  expect(raiz.querySelector('a[href="./"]')?.textContent).toBe("Volver a Cerca");
+  expect(raiz.querySelector('a[href="./"]')?.textContent).toBe("Volver a Aúna");
   expect(boton("Avisar un peligro")).toBeUndefined();
 });

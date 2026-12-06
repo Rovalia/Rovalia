@@ -1,4 +1,4 @@
-// Lógica pura de Cerca: valida lo que devuelve el backend y lo convierte en texto para la persona.
+// Lógica pura de Aúna: valida lo que devuelve el backend y lo convierte en texto para la persona.
 // Rovalia describe, nunca ordena: los textos dicen qué hay, no qué hacer.
 import { CONF_MINIMA } from "../guia/orientacion";
 import type { Deteccion } from "../guia/tipos";
@@ -10,19 +10,19 @@ export class ErrorRovalia extends Error {
 }
 
 const MENSAJES: Record<string, string> = {
-  fuera_de_area: "Uno de los puntos está fuera de la zona que cubre Rovalia (Providencia y Las Condes).",
+  fuera_de_area: "Uno de los puntos está fuera de la zona que cubre Aúna (Providencia y Las Condes).",
   muy_lejos: "El origen y el destino están a más de 10 km: es mucho para ir solo a pie. En «Cómo ir», elige «A pie, en Metro y micro».",
-  sin_ruta: "Rovalia no encontró un trayecto para este perfil.",
+  sin_ruta: "Aúna no encontró un trayecto para este perfil.",
   perfil_invalido: "Ese perfil de ruta no está disponible.",
   sin_safepoint: "No hay lugares de pausa a menos de 2 km.",
-  no_autenticado: "Para hacer esto hace falta una sesión de Cerca.",
-  sesion_no_disponible: "Por ahora Cerca no puede guardar datos en línea.",
+  no_autenticado: "Para hacer esto hace falta una sesión de Aúna.",
+  sesion_no_disponible: "Por ahora Aúna no puede guardar datos en línea.",
   clave_desconocida: "Este lugar no se puede calificar.",
   calificacion_desconocida: "Esa calificación ya no existe.",
   bbox_muy_grande: "Acerca el mapa para ver los lugares.",
   sin_lugar: "No se encontró este lugar.",
-  respuesta_invalida: "Rovalia devolvió una respuesta que Cerca no puede mostrar.",
-  sin_conexion: "No se pudo conectar con Rovalia. Comprueba la conexión e inténtalo de nuevo.",
+  respuesta_invalida: "El servidor devolvió una respuesta que Aúna no puede mostrar.",
+  sin_conexion: "No se pudo conectar con Aúna. Comprueba la conexión e inténtalo de nuevo.",
   cancelada: "La consulta se canceló o tardó demasiado.",
   coordenadas_invalidas: "Ese punto no es válido. Elige otro en el mapa.",
   peligro_invalido: "Elige qué tipo de peligro quieres avisar.",
@@ -32,7 +32,7 @@ const MENSAJES: Record<string, string> = {
 };
 
 export function mensajeDeError(codigo: string): string {
-  return MENSAJES[codigo] ?? "Algo falló al consultar Rovalia. Inténtalo de nuevo.";
+  return MENSAJES[codigo] ?? "Algo falló al consultar Aúna. Inténtalo de nuevo.";
 }
 
 export type Coordenada = [lon: number, lat: number];
@@ -279,7 +279,7 @@ export function mensajeDeApoyo(alias: string, necesidades: string, posicion: Coo
   partes.push(posicion
     ? `Estoy aquí: https://www.openstreetmap.org/?mlat=${posicion[1].toFixed(5)}&mlon=${posicion[0].toFixed(5)}#map=18/${posicion[1].toFixed(5)}/${posicion[0].toFixed(5)}`
     : "No pude compartir mi ubicación.");
-  partes.push("(Enviado desde Cerca)");
+  partes.push("(Enviado desde Aúna)");
   return partes.join(" ");
 }
 
@@ -358,7 +358,7 @@ export function leerNominatim(json: unknown): Direccion[] {
 export type Limites = { oeste: number; sur: number; este: number; norte: number };
 export type Caja = { min_lat: number; min_lon: number; max_lat: number; max_lon: number; recortada: boolean };
 
-/** `capas` y `puntos_falla` aceptan cajas de hasta 0,1°; Cerca pide como máximo 0,04° (unas pocas cuadras). */
+/** `capas` y `puntos_falla` aceptan cajas de hasta 0,1°; Aúna pide como máximo 0,04° (unas pocas cuadras). */
 export function cajaParaCapas(l: Limites, lado = 0.04): Caja {
   if (l.este - l.oeste <= lado && l.norte - l.sur <= lado) {
     return { min_lat: l.sur, min_lon: l.oeste, max_lat: l.norte, max_lon: l.este, recortada: false };
