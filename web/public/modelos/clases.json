@@ -1,0 +1,23 @@
+{
+  "modelo": "yoloe-26n",
+  "clases": [
+    "puerta",
+    "escalera",
+    "ascensor",
+    "banca",
+    "salida",
+    "persona",
+    "bicicleta",
+    "silla",
+    "auto",
+    "basurero",
+    "poste"
+  ],
+  "objetivos_disponibles": [
+    "puerta",
+    "escalera",
+    "ascensor",
+    "banca",
+    "salida"
+  ]
+}

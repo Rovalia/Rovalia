@@ -1,0 +1,81 @@
+// Usa el detector del notebook y cae al del celular si no responde.
+import type { Cuadro, Deteccion, Detector } from "./tipos";
+
+type Opciones = { sondeoMs?: number; exitosParaVolver?: number };
+
+export class DetectorHibrido implements Detector {
+  modo: "remoto" | "local";
+  private localListo: Promise<Detector> | null = null;
+  private ultimoSondeo = 0;
+  private exitos = 0;
+  private sondeando = false;
+  private readonly sondeoMs: number;
+  private readonly exitosParaVolver: number;
+
+  constructor(
+    private readonly remoto: Detector | null,
+    private readonly local: () => Promise<Detector>,
+    private readonly avisar: (frase: string) => void,
+    opciones: Opciones = {},
+  ) {
+    this.sondeoMs = opciones.sondeoMs ?? 2000;
+    this.exitosParaVolver = opciones.exitosParaVolver ?? 3;
+    this.modo = remoto ? "remoto" : "local";
+  }
+
+  async detectar(cuadro: Cuadro): Promise<Deteccion[]> {
+    if (this.modo === "remoto" && this.remoto) {
+      try {
+        return await this.remoto.detectar(cuadro);
+      } catch {
+        this.pasarALocal();
+      }
+    } else {
+      this.quizasSondear(cuadro);
+    }
+    return (await this.obtenerLocal()).detectar(cuadro);
+  }
+
+  private obtenerLocal(): Promise<Detector> {
+    if (!this.localListo) {
+      this.localListo = this.local().catch((e) => {
+        this.localListo = null; // se reintenta en el próximo cuadro
+        throw e;
+      });
+    }
+    return this.localListo;
+  }
+
+  private pasarALocal() {
+    this.modo = "local";
+    this.exitos = 0;
+    this.ultimoSondeo = Date.now();
+    this.avisar("Modo sin conexión");
+  }
+
+  /** En modo local, cada `sondeoMs` prueba el remoto con el cuadro actual, en segundo plano. */
+  private quizasSondear(cuadro: Cuadro) {
+    const remoto = this.remoto;
+    if (!remoto || this.sondeando) return;
+    const ahora = Date.now();
+    if (ahora - this.ultimoSondeo < this.sondeoMs) return;
+    this.ultimoSondeo = ahora;
+    this.sondeando = true;
+    remoto.detectar(cuadro).then(
+      () => {
+        this.sondeando = false;
+        if (this.modo !== "local") return;
+        this.exitos++;
+        if (this.exitos >= this.exitosParaVolver) {
+          this.modo = "remoto";
+          this.exitos = 0;
+          this.avisar("Conexión recuperada");
+        }
+      },
+      () => {
+        this.sondeando = false;
+        this.exitos = 0;
+      },
+    );
+  }
+}
