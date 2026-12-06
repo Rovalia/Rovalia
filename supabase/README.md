@@ -146,6 +146,50 @@ El Worker del MVP (`GET /api/lugar/:clave`, no implementado aquí):
 3. `reviews` solo si la persona toca "ver reseñas de Google" (tarifa más cara); no se guardan ni alimentan el clasificador.
 4. Límite: 30 búsquedas por minuto por IP.
 
+## Recintos interiores: `ruta_recinto` y `plano_recinto`
+
+Para la demo en el salón (`recinto = 'auditorio-demo'`). Es un grafo de pasillos **aparte** del de calles, con coordenadas locales en metros: `x` va del escenario al fondo, `y` hacia abajo en el plano y el origen es la esquina de arriba del escenario. Nada de lat/lon: se dibuja como plano SVG, no sobre MapLibre.
+
+```js
+const { data } = await supabase.rpc("ruta_recinto", { recinto: "auditorio-demo", origen: "R1", destino: "A47", perfil: "neuro" })
+const { data: plano } = await supabase.rpc("plano_recinto", { recinto: "auditorio-demo" })
+```
+
+- `origen` y `destino`: código de **baliza** (`R1`…`R13`, el QR pegado en ese cruce de pasillos) o de **puesto** (`A1`…`A63`, se llega por su `nodo_acceso`). No distingue mayúsculas.
+- Costo de un tramo: `largo_m × Π (1 + severidad·k)` sobre las zonas activas a ≤ `recintos.margen_zona_m` de su punto medio (las zonas se dibujan sobre los puestos; el margen alcanza el pasillo de al lado). Un `accidente` con severidad 1 excluye el tramo en todos los perfiles.
+
+| `tipo` de zona | normal | neuro | silla | mayor | ciego |
+|---|---|---|---|---|---|
+| `congestion` | 0,3 | 4 | 2 | 1,5 | 2 |
+| `ruido` (local sin protocolo) | 0 | 3 | 0 | 0,5 | 0,5 |
+| `zona_silenciosa`, `lugar_con_protocolo` | sin costo: son refugios y se anuncian | | | | |
+
+```json
+{"perfil": "neuro", "largo_m": 40.8, "costo": 40.8,
+ "puntos": [{"x": 2.2, "y": 6.9, "baliza": "R1"}, {"x": 8.8, "y": 6.9, "baliza": "R2"}],
+ "balizas": ["R1", "R2", "R4", "R11", "R7", "R8", "R6"],
+ "avisos": [{"codigo": "peluqueria", "tipo": "lugar_con_protocolo", "refugio": true, "a_m": 19.7,
+             "nombre": "Peluquería con protocolo de neurodivergencia (A4, A5, A12, A13)", "mensaje": "..."}],
+ "evitadas": [{"codigo": "accidente-a10", "tipo": "accidente", "nombre": "Accidente (A10, A11, A28, A29)"}]}
+```
+
+- `puntos` (recortado aquí) y `balizas` van en el orden del recorrido. `balizas` es la secuencia de QR que la persona va a ver.
+- `avisos`: zonas activas que la ruta toca (o refugios a ≤ margen + 1 m), una vez cada una, ordenadas por `a_m` = metros desde el origen. `mensaje` es el texto para leer en voz alta.
+- `evitadas`: zonas negativas activas que la ruta no toca.
+- Errores (`200`): `{"error":"recinto_desconocido"}`, `{"error":"punto_desconocido","codigo":"Z99"}`, `{"error":"sin_ruta"}`. Excepción `perfil_invalido`.
+- `plano_recinto` devuelve `recinto`, `nodos`, `tramos`, `puestos` y `zonas` (polígonos en GeoJSON, coordenadas en metros) para dibujar el plano.
+
+**Demo en vivo.** Las zonas `dinamica` (congestiones y accidente) se prenden y apagan con `activa`, solo con la clave de servicio o desde el panel (los roles de la API solo leen). `recinto_zonas` está en la publicación `supabase_realtime`: la app se suscribe y vuelve a pedir la ruta.
+
+```sql
+update recinto_zonas set activa = not activa, actualizado_en = now()
+where recinto_id = 'auditorio-demo' and codigo = 'accidente-a10';
+```
+
+Con las medidas por defecto, de R1 (escenario) a R6 (fondo): sin el accidente, `normal` va derecho por el pasillo central (28,2 m) y `neuro` sube para esquivar la congestión de A31 (32,4 m). Con el accidente, `normal` rodea por abajo cruzando esa congestión (32,4 m) y `neuro` rodea por arriba pasando por la peluquería (40,8 m).
+
+**Seed.** `cd etl && .venv/Scripts/python -m rovalia_etl.salon [--puesto-ancho 1.8 --puesto-fondo 0.9 --pasillo-v 1.2 --pasillo-h 1.2 --escenario 1.6]` escribe `supabase/seeds/salon_auditorio.sql`, que borra y vuelve a crear el recinto. Las medidas por defecto son una estimación: hay que medir el salón y volver a generarlo.
+
 ## Cobertura de la carga actual
 
 | | |
