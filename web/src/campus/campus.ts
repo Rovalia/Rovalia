@@ -951,7 +951,8 @@ function empezar() {
     if (conOrientacion === "granted") {
       addEventListener("deviceorientation", alOrientar);
     }
-    boton.textContent = "Hablar";
+    // En el campus el botón no abre la escucha: se habla solo con dos golpecitos atrás.
+    boton.textContent = "Guía en curso";
     // "Mirando al fondo" = el rumbo al terminar la bienvenida (el presentador ya soltó los permisos y se acomodó).
     // Si iOS no avisa el fin, a los 8 s de empezarla. Una sola vez: lo primero que llegue.
     let tomada = false;
@@ -993,7 +994,7 @@ boton.addEventListener("contextmenu", (e) => e.preventDefault());
 boton.addEventListener("pointerdown", () => {
   fueLarga = false;
   soltar();
-  if (!empezado) return;
+  return; // en el campus no hay pulsación larga (sin brújula no hay referencia que tomar)
   temporizadorLargo = setTimeout(() => {
     temporizadorLargo = null;
     fueLarga = true;
@@ -1007,8 +1008,7 @@ boton.addEventListener("click", () => {
     fueLarga = false;
     return;
   }
-  if (empezado) void hablar();
-  else empezar();
+  if (!empezado) empezar(); // después, el botón no hace nada: se habla con dos golpecitos atrás
 });
 setInterval(mostrarEstado, 500);
 mostrarEstado();
