@@ -41,10 +41,19 @@ export const PUNTOS = {
 } as const;
 export type TipoPunto = keyof typeof PUNTOS;
 
-export type Operacion =
+/** `uid`: identificador creado en el teléfono; si el envío se repite, el backend no duplica la marca. */
+export type Operacion = { uid?: string } & (
   | { tipo: "tramo"; tramo_id: number; cambios: Cambios }
   | { tipo: "punto"; lat: number; lon: number; punto: TipoPunto; nota: string }
-  | { tipo: "trazo"; coords: Punto[] };
+  | { tipo: "trazo"; coords: Punto[] });
+
+export function nuevoUid(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  const b = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.map(x => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 // ---------- Distancias (proyección local: el campus mide menos de 1 km) ----------
 
@@ -154,24 +163,29 @@ export class Cola {
   }
 
   agregar(op: Operacion) {
-    this.guardar([...this.pendientes(), op]);
+    this.guardar([...this.pendientes(), { ...op, uid: op.uid ?? nuevoUid() }]);
+  }
+
+  /** Quita una operación leyendo lo guardado ahora (no una copia vieja: se pueden haber agregado otras). */
+  private quitar(op: Operacion) {
+    const ops = this.pendientes();
+    const i = ops.findIndex(o => (op.uid ? o.uid === op.uid : JSON.stringify(o) === JSON.stringify(op)));
+    if (i >= 0) this.guardar([...ops.slice(0, i), ...ops.slice(i + 1)]);
   }
 
   /** Envía en orden. Para en el primer error de red; lo que el backend rechaza se descarta. */
   async enviar(enviarUna: (op: Operacion) => Promise<unknown>): Promise<{ enviadas: number; descartadas: string[] }> {
     let enviadas = 0;
     const descartadas: string[] = [];
-    let ops = this.pendientes();
-    while (ops.length) {
+    for (let op = this.pendientes()[0]; op; op = this.pendientes()[0]) {
       try {
-        await enviarUna(ops[0]);
+        await enviarUna(op);
         enviadas++;
       } catch (e) {
         if (esErrorDeRed(e)) break;
         descartadas.push((e as { codigo: string }).codigo);
       }
-      ops = ops.slice(1);
-      this.guardar(ops);
+      this.quitar(op);
     }
     return { enviadas, descartadas };
   }

@@ -65,13 +65,16 @@ export const deshacer = (codigo: string, marca_id: number) => rpc<{ ok: true }>(
 
 export type Respuesta = { id: number; tramo?: PropiedadesTramo; tramo_id?: number };
 
+const uid = (op: Operacion) => (op.uid ? { cliente_uid: op.uid } : {});
+
 export function enviar(codigo: string, autor: string, op: Operacion): Promise<Respuesta> {
   switch (op.tipo) {
+    // Sin uid (marcas en cola de antes del 2026-12-06 11:05) se envía como antes.
     case "tramo":
-      return rpc("relevamiento_marcar_tramo", { codigo, tramo_id: op.tramo_id, cambios: op.cambios, autor });
+      return rpc("relevamiento_marcar_tramo", { codigo, tramo_id: op.tramo_id, cambios: op.cambios, autor, ...uid(op) });
     case "punto":
-      return rpc("relevamiento_marcar_punto", { codigo, lat: op.lat, lon: op.lon, tipo: op.punto, nota: op.nota, autor });
+      return rpc("relevamiento_marcar_punto", { codigo, lat: op.lat, lon: op.lon, tipo: op.punto, nota: op.nota, autor, ...uid(op) });
     case "trazo":
-      return rpc("relevamiento_trazo", { codigo, coords: op.coords, autor });
+      return rpc("relevamiento_trazo", { codigo, coords: op.coords, autor, ...uid(op) });
   }
 }

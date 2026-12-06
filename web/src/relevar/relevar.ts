@@ -7,7 +7,7 @@ import { abrirCamara, cerrarCamara } from "../guia/camara";
 import { DetectorRelevamiento } from "./detector";
 import { accionesDe, describirAccion, Estabilizador, ETIQUETAS } from "./vision";
 import {
-  agregarAlTrazo, clasificarPendiente, Cola, esErrorDeRed, formatoPct, Inclinometro, metros, MOTIVOS, PUNTOS,
+  agregarAlTrazo, clasificarPendiente, Cola, nuevoUid, esErrorDeRed, formatoPct, Inclinometro, metros, MOTIVOS, PUNTOS,
   resumenCambios, tramoMasCercano, validarCambios,
   type Cambios, type Operacion, type PropiedadesTramo, type Punto, type TipoPunto, type Tramo,
 } from "./logica";
@@ -204,7 +204,9 @@ async function vaciarCola() {
 }
 
 /** Envía ya; si no hay red, la deja en la cola. */
-async function guardar(op: Operacion): Promise<api.Respuesta | null> {
+async function guardar(sinUid: Operacion): Promise<api.Respuesta | null> {
+  // El uid se fija antes del primer intento: si la respuesta se pierde, el reintento no duplica.
+  const op: Operacion = { ...sinUid, uid: sinUid.uid ?? nuevoUid() };
   if (cola.pendientes().length) {
     cola.agregar(op);
     void vaciarCola();

@@ -143,3 +143,41 @@ describe("inclinación del terreno", () => {
     expect(resumenCambios({ pendiente_pct: 7.3 })).toBe("Pendiente 7,3 % (medida)");
   });
 });
+
+describe("cola: sin duplicar ni perder marcas", () => {
+  const memoria = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+  const op: Operacion = { tipo: "punto", lat: -33.39, lon: -70.5, punto: "rampa", nota: "" };
+
+  it("cada marca en cola lleva su uid", () => {
+    const cola = new Cola(memoria());
+    cola.agregar(op);
+    cola.agregar(op);
+    const [a, b] = cola.pendientes();
+    expect(a.uid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(a.uid).not.toBe(b.uid);
+  });
+
+  it("no pierde una marca agregada mientras se vacía la cola", async () => {
+    const cola = new Cola(memoria());
+    cola.agregar(op);
+    const enviados: string[] = [];
+    await cola.enviar(async o => {
+      enviados.push(o.tipo === "punto" ? o.punto : "");
+      if (enviados.length === 1) cola.agregar({ ...op, punto: "ascensor" });   // marcada durante el envío
+    });
+    expect(enviados).toEqual(["rampa", "ascensor"]);
+    expect(cola.pendientes()).toHaveLength(0);
+  });
+
+  it("un reintento manda el mismo uid", async () => {
+    const cola = new Cola(memoria());
+    cola.agregar(op);
+    const uids: (string | undefined)[] = [];
+    await cola.enviar(async o => { uids.push(o.uid); throw Object.assign(new Error(), { codigo: "sin_conexion" }); });
+    await cola.enviar(async o => { uids.push(o.uid); });
+    expect(uids[0]).toBe(uids[1]);
+  });
+});
