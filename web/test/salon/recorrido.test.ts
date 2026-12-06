@@ -175,6 +175,8 @@ test("ultimoCodigo: el último punto con código ya pasado y a cuántos metros e
   expect(r.ultimoCodigo()).toEqual({ codigo: "R1", en: 0 });
   while (r.recorrido + 0.65 < 10) r.paso(0); // 9,75 m: todavía antes de R5
   expect(r.ultimoCodigo()).toEqual({ codigo: "R1", en: 0 });
+  expect(r.siguienteCodigo()).toEqual({ codigo: "R5", en: 10 });
   r.paso(0);
   expect(r.ultimoCodigo()).toEqual({ codigo: "R5", en: 10 });
+  expect(r.siguienteCodigo()).toEqual({ codigo: "R9", en: 20 });
 });

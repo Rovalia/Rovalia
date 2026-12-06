@@ -46,7 +46,8 @@ function puntosDesde(ruta: RutaSalon, en: number): Punto[] {
   for (let i = 0; i < ruta.puntos.length; i++) {
     if (Math.abs(acum - en) < 0.01) return ruta.puntos.slice(i);
     const q = ruta.puntos[i + 1];
-    if (q) acum += Math.hypot(q.x - ruta.puntos[i].x, q.y - ruta.puntos[i].y);
+    const largo = q ? Math.hypot(q.x - ruta.puntos[i].x, q.y - ruta.puntos[i].y) : 0;
+    if (largo >= 0.01) acum += largo; // como crearRecorrido: los tramos de menos de 1 cm no cuentan
   }
   return [];
 }

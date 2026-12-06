@@ -117,10 +117,20 @@ function rumboActual(): number | null {
 let recorrido: ReturnType<typeof crearRecorrido> | null = null;
 /** La ruta que se sigue y adónde va: para pedirla de nuevo si un bloqueo cambia. */
 let rutaActual: { ruta: RutaSalon; destino: Destino } | null = null;
+/** Dónde quedó la persona cuando no hay ruta en curso (al empezar, el punto de partida). */
+let ultimaPosicion = DESDE;
+/**
+ * Desde dónde pedir una ruta nueva: el destino si llegó; si no, el último punto con código ya pasado (el error de
+ * posición queda detrás de la persona, nunca adelante); sin ruta, donde quedó.
+ */
+function posicionActual(): string {
+  if (!recorrido) return ultimaPosicion;
+  return recorrido.llegado ? recorrido.codigoActual() : recorrido.ultimoCodigo().codigo;
+}
 /** Última vez (performance.now) que la cámara avisó un obstáculo cercano o pitó cerca. */
 let ultimoObstaculo = -Infinity;
 /** Un obstáculo que apareció mientras la persona pedía algo (nivel 1): se dice al terminar, si sigue ahí. */
-let obstaculoPendiente: string | null = null;
+let obstaculoPendiente: { frase: string; cerca: boolean } | null = null;
 const rodeando = () => performance.now() - ultimoObstaculo < RODEO_MS;
 /**
  * Lo que diga la persona va antes que todo (la ruta y la cámara): puede ser urgente. Desde que pide hablar hasta que
@@ -247,15 +257,19 @@ const esObstaculo = (m: Mensaje) =>
  */
 function avisarObstaculo(m: Mensaje) {
   const ahora = performance.now();
-  const cerca = m.urgente || m.frase === FRASE_TAPA;
-  if (m.tono && m.tono.intervaloMs <= PITIDO_CERCA_MS) ultimoObstaculo = ahora;
+  const pitaCerca = Boolean(m.tono && m.tono.intervaloMs <= PITIDO_CERCA_MS);
+  if (pitaCerca) ultimoObstaculo = ahora;
+  const nuevo = m.frase && esObstaculo(m) ? { frase: m.frase, cerca: m.urgente || m.frase === FRASE_TAPA } : null;
   if (fase !== "libre") {
-    if (m.frase && esObstaculo(m)) obstaculoPendiente = m.frase;
+    if (nuevo) obstaculoPendiente = nuevo;
     return;
   }
-  const frase = m.frase && esObstaculo(m) ? m.frase : m.tono ? obstaculoPendiente : null;
+  // Lo que apareció mientras la persona pedía algo, si sigue pitando; cercano si lo era o si ahora pita cerca.
+  const guardado = m.tono && obstaculoPendiente ? { ...obstaculoPendiente, cerca: obstaculoPendiente.cerca || pitaCerca } : null;
+  const aviso = nuevo ?? guardado;
   obstaculoPendiente = null;
-  if (!frase) return;
+  if (!aviso) return;
+  const { frase, cerca } = aviso;
   if (cerca) {
     ultimoObstaculo = ahora;
     decirUrgente(frase);
@@ -388,7 +402,7 @@ async function pedir(textos: string[], pedido: number) {
   if (!destino) return responder(NO_CONOZCO, pedido);
   if (recorrido === null && referencia === null) tomarReferencia(); // la bienvenida no alcanzó a dejar referencia
   try {
-    const origen = recorrido?.codigoActual() ?? DESDE;
+    const origen = posicionActual();
     decir(`Buscando el camino ${conA(destino.nombre)}…`);
     const r = await pedirRuta(origen, destino.codigo, PERFIL);
     if (pedido !== pedidoActual) return;
@@ -438,14 +452,26 @@ async function revisarZonas() {
   const nuevas = encendidas(antes, ahora).map((z) => z.mensaje).filter((m): m is string => Boolean(m));
   const motivo = nuevas.length ? nuevas.join(" ") : SE_DESPEJO;
   if ("error" in r) {
-    // Sin otro camino: no se sigue guiando por el bloqueado.
+    // Sin otro camino: no se sigue guiando por el bloqueado. La persona quedó cerca del último código que pasó.
+    ultimaPosicion = desde;
     recorrido = null;
     rutaActual = null;
     decir(`${motivo} No encontré otro camino ${conA(destino.nombre)}. Puedes pedir otro lugar.`, { cortar: true });
     return mostrarEstado();
   }
   if (mismoCamino(vieja, en, r.ruta)) return; // el bloqueo no toca lo que queda: nada que decir
-  const caminado = Math.max(0, Math.min(r0.recorrido - en, tramoComun(vieja, en, r.ruta)));
+  const comun = tramoComun(vieja, en, r.ruta);
+  if (r0.recorrido - en > comun + 1) {
+    // Ya pasó donde se separan: el cambio puede estar detrás. Si desde el próximo código lo de adelante sigue igual,
+    // no hay nada que decir (no se la hace volver).
+    const adelante = r0.siguienteCodigo();
+    if (adelante) {
+      const r2 = await pedirRuta(adelante.codigo, destino.codigo, PERFIL);
+      if (pedido !== pedidoActual || fase !== "libre" || recorrido !== r0 || r0.llegado) return;
+      if (!("error" in r2) && mismoCamino(vieja, adelante.en, r2.ruta)) return;
+    }
+  }
+  const caminado = Math.max(0, Math.min(r0.recorrido - en, comun));
   recorrido = crearRecorrido({
     ruta: r.ruta,
     origen: desde,

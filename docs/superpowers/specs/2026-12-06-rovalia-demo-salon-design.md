@@ -118,6 +118,13 @@ De mayor a menor: **1. la voz de la persona**, **2. los obstáculos** (bloquean 
 - **Voz (Safari):** tras un `cancel()`, la frase siguiente se pide 150 ms después; un fin o error que llega antes de que la frase empiece (y enseguida de pedirla) es de la cortada y se ignora; una frase que nunca empezó se pide otra vez, una sola.
 - **Escucha:** si no termina en 25 s, se da por fallida («No pude escucharte…»).
 
+**Segunda revisión:**
+
+- **Posición para un pedido nuevo:** sale del último código ya pasado (el error queda detrás de la persona, nunca adelante), del destino si llegó, o de donde quedó si un bloqueo cortó la ruta (antes volvía al escenario).
+- **Bloqueo detrás de la persona:** si ya pasó el punto donde la ruta nueva se separa de la vieja, se pide también desde el próximo código por delante; si desde ahí el camino sigue igual, no se dice nada. Límite que queda: si lo de adelante sí cambió, la ruta nueva la lleva de vuelta al punto donde se separan (con balizas tan espaciadas no hay un punto mejor desde donde pedir).
+- **Voz:** una frase solo se pide otra vez si la síntesis nunca dijo estar hablando (iOS a veces no avisa ni el comienzo ni el fin de una frase que sí sonó).
+- **Obstáculo guardado:** conserva si era cercano (o se vuelve cercano si ahora pita rápido) al decirse después de lo que pidió la persona.
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

@@ -85,6 +85,8 @@ export function crearVoz<U>(
     let listo = false;
     let empezo = false;
     let reintentada = false;
+    /** La síntesis dijo estar hablando después de pedirla: si calla, terminó (aunque iOS no avisara ni el comienzo). */
+    let vistoHablando = false;
     let pedidaEn = -Infinity;
     const relojes: (() => void)[] = [];
     const cancelarRelojes = () => relojes.splice(0).forEach((c) => c());
@@ -135,7 +137,7 @@ export function crearVoz<U>(
     const revisar = () => {
       if (listo) return;
       if (!sintesis.speaking && !sintesis.pending) {
-        if (empezo || reintentada) return vencer(); // calló sin avisar el fin
+        if (empezo || vistoHablando || reintentada) return vencer(); // calló sin avisar el fin
         // Nunca empezó (Safari la perdió): se pide otra vez, una sola.
         reintentada = true;
         pedidaEn = ahora();
@@ -143,11 +145,13 @@ export function crearVoz<U>(
         relojes.push(programar(pedir, TRAS_CANCELAR_MS));
         return;
       }
+      vistoHablando = true;
       relojes.push(programar(revisar, REVISAR_MS));
     };
     const pedir = () => {
       if (listo) return;
       recienCancelada = false;
+      vistoHablando = false;
       pedidaEn = ahora();
       relojes.push(programar(revisar, REVISAR_DESDE_MS));
       try {

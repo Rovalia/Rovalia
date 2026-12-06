@@ -31,6 +31,11 @@ test("mismoCamino: compara los puntos de lo que quedaba (no solo las balizas)", 
   expect(mismoCamino(vieja, 3, vieja)).toBe(false); // a 3 m no hay un punto de la ruta
 });
 
+test("tramos de menos de 1 cm no cuentan (como en el recorrido): el punto a `en` metros se encuentra igual", () => {
+  const conRepetidos = R(P(0, 0, "R1"), P(0.004, 0), P(0.008, 0), P(8, 0, "R2"), P(8, 6));
+  expect(mismoCamino(conRepetidos, 7.992, R(P(8, 0, "R2"), P(8, 6)))).toBe(true);
+});
+
 test("tramoComun: cuánto del comienzo de la nueva coincide con la vieja", () => {
   expect(tramoComun(vieja, 0, R(P(0, 0, "R1"), P(4, 0), P(4, 5), P(14, 6, "R6")))).toBe(4);
   expect(tramoComun(vieja, 0, R(P(0, 0, "R1"), P(2, 0), P(2, 5)))).toBe(2); // se separa a mitad del primer tramo

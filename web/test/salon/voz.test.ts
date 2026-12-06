@@ -3,6 +3,7 @@ import {
   crearVoz,
   duracionMaxima,
   REVISAR_DESDE_MS,
+  REVISAR_MS,
   TRAS_CANCELAR_MS,
   type AvisosEnunciado,
 } from "../../src/salon/voz";
@@ -13,9 +14,9 @@ type Falso = { texto: string; avisos: AvisosEnunciado };
  * Síntesis falsa con su propia cola, como Safari: cancel() la vacía y avisa "fin" a cada enunciado, y una frase pedida
  * en el mismo instante de un cancel() no suena. `trabada`: como el iPhone tras usar el micrófono, dice estar hablando y
  * no dice nada hasta que la cancelan. `finAjeno`: el fin de la frase cortada le llega a la siguiente que se pide.
- * `pierdeUna`: la primera vez que se pide una frase, no suena (ni avisa nada).
+ * `pierdeUna`: la primera vez que se pide una frase, no suena (ni avisa nada). `sinAvisos`: suena sin avisar el comienzo.
  */
-function montar({ trabada = false, finAjeno = false, pierdeUna = false } = {}) {
+function montar({ trabada = false, finAjeno = false, pierdeUna = false, sinAvisos = false } = {}) {
   let cola: Falso[] = [];
   let pegada = trabada;
   let canceladaEn = -Infinity;
@@ -59,7 +60,7 @@ function montar({ trabada = false, finAjeno = false, pierdeUna = false } = {}) {
     const u = cola[0];
     if (!u) return;
     dichos.push(u.texto);
-    u.avisos.empezar();
+    if (!sinAvisos) u.avisos.empezar();
   }
   /** Termina de decirse la frase que suena (y empieza la siguiente de la cola de la síntesis). */
   const terminar = () => {
@@ -145,6 +146,16 @@ test("una frase que nunca empezó se pide otra vez, una sola", () => {
   expect(dichos).toEqual([]);
   pasar(REVISAR_DESDE_MS + TRAS_CANCELAR_MS);
   expect(dichos).toEqual(["En el cruce, el camino sigue a tu izquierda."]);
+});
+
+test("una frase que sonó sin avisar el comienzo ni el fin (iOS) no se repite", () => {
+  const { voz, dichos, pasar, perder } = montar({ sinAvisos: true });
+  voz.ruta("En el cruce, el camino sigue a tu izquierda.");
+  voz.ruta("Vas bien; faltan 10 metros.");
+  pasar(REVISAR_DESDE_MS); // la síntesis dice hablar
+  perder(); // terminó, sin avisar
+  pasar(REVISAR_MS);
+  expect(dichos).toEqual(["En el cruce, el camino sigue a tu izquierda.", "Vas bien; faltan 10 metros."]);
 });
 
 test("si la síntesis sigue diciendo que habla y nunca avisa el fin, al vencer el tiempo sigue con la siguiente", () => {

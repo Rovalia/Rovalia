@@ -156,6 +156,11 @@ export function crearRecorrido(o: {
       for (const c of codigos) if (c.en <= d + 1e-9) ultimo = c;
       return { ...ultimo };
     },
+    /** El próximo punto con código por delante (null si no queda ninguno). */
+    siguienteCodigo(): { codigo: string; en: number } | null {
+      const c = codigos.find((x) => x.en > d + 1e-9);
+      return c ? { ...c } : null;
+    },
     /** Desde dónde pedir otra ruta: el destino si se llegó; si no, el punto con código más cercano a lo recorrido
      * (en un empate, el de adelante), o el origen si la ruta no tiene ninguno. */
     codigoActual(): string {
