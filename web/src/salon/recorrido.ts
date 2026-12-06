@@ -14,6 +14,10 @@ export const DESVIO_MAX = 60;
 export const PASOS_DESVIADOS = 4;
 /** A esta distancia del final ya se llegó. */
 export const LLEGADA_M = 1;
+/** En un tramo largo sin nada que decir, cada tantos metros se confirma que va bien (si no, parece que la guía se calló). */
+export const CONFIRMAR_CADA_M = 5;
+/** Tan cerca del final no se confirma: viene el "Llegaste". */
+const SIN_CONFIRMAR_FINAL_M = 3;
 
 type Tramo = { desde: number; hasta: number; rumbo: number };
 
@@ -46,6 +50,8 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
   let d = 0;
   let desviados = 0;
   let llegado = false;
+  /** Lo recorrido cuando se dijo la última frase de la ruta. */
+  let ultimaFraseEn = 0;
 
   const tramoEn = (x: number) => tramos.find((t) => x < t.hasta) ?? tramos[tramos.length - 1];
   const alineado = (t: Tramo, r: number) => Math.abs(normalizar(t.rumbo - r)) <= DESVIO_MAX;
@@ -68,6 +74,10 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
       llegado = true;
       frases.push(`Llegaste ${conA(nombre)}.`);
     }
+    const falta = largo - d;
+    if (!frases.length && d - ultimaFraseEn >= CONFIRMAR_CADA_M && falta > SIN_CONFIRMAR_FINAL_M)
+      frases.push(`Vas bien; faltan ${Math.round(falta)} metros.`);
+    if (frases.length) ultimaFraseEn = d;
     return frases;
   }
 
@@ -94,6 +104,7 @@ export function crearRecorrido(o: { ruta: RutaSalon; origen: string; destino: st
           desviados += 1;
           if (desviados < PASOS_DESVIADOS) return [];
           desviados = 0;
+          ultimaFraseEn = d;
           return [`El camino sigue ${direccion(t.rumbo - rumbo)}.`];
         }
       }

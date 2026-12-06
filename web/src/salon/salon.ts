@@ -26,6 +26,8 @@ const VENTANA_RUMBO_MS = 500;
 const CADENCIA_MS = 250;
 /** Tras estos cuadros fallidos seguidos, la cámara se apaga. */
 const FALLOS_PARA_APAGAR = 5;
+/** Con cuadros idénticos durante esto, la imagen está congelada (iOS la corta al abrir el micrófono): se reabre. */
+const VIDEO_QUIETO_MS = 2000;
 /** Si iOS no avisa el fin de la bienvenida, la referencia del rumbo se toma a los tantos ms de empezarla. */
 const RESPALDO_REFERENCIA_MS = 8000;
 /** Mantener apretado el botón esto vuelve a tomar la referencia del rumbo. */
@@ -159,12 +161,14 @@ function mostrarEstado() {
   const sensor = ultimaLectura === null ? "sin sensor" : `sensor ${((performance.now() - ultimaLectura) / 1000).toFixed(1)} s`;
   estado.textContent =
     `${nPasos} pasos (${avanzados} avanzan / ${desviados} no) · ${avance} · ${rumbo} · ${sensor} · ` +
-    `cámara ${camaraActiva ? "on" : "off"} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
+    `cámara ${camaraActiva ? (reaperturas ? `on (reabierta ${reaperturas})` : "on") : "off"} · paso ${LARGO_PASO} m · perfil ${PERFIL}`;
 }
 
 // Cámara (spec §5 bis): el modelo del celular y la lógica de la guía; solo dice lo urgente, para no tapar la ruta.
 const guia = crearGuia();
 let camaraActiva = false;
+/** Veces que se reabrió la cámara porque la imagen se congeló (diagnóstico). */
+let reaperturas = 0;
 /** La cámara ya falló (o no abrió): no se vuelve a intentar ni a avisar. */
 let camaraPerdida = false;
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -196,12 +200,48 @@ async function encenderCamara() {
   }
 }
 
+/**
+ * Una muestra de los píxeles del cuadro. Una cámara viva nunca da dos cuadros idénticos (el sensor tiene ruido); un
+ * video pausado o una pista cortada, sí.
+ */
+function firma(imagen: ImageData): string {
+  const d = imagen.data;
+  const paso = Math.max(4, Math.floor(d.length / 512 / 4) * 4);
+  let s = "";
+  for (let i = 0; i < d.length; i += paso) s += d[i] + "," + d[i + 1] + ",";
+  return s;
+}
+
+/** Si iOS pausó el video (al abrir el micrófono), lo reanuda. */
+function reanudarVideo() {
+  if (camaraActiva && video.paused && video.srcObject) void video.play().catch(() => {});
+}
+video.addEventListener("pause", reanudarVideo);
+
 async function ciclo(detectorCamara: DetectorLocal) {
   let fallosSeguidos = 0;
+  let ultimaFirma = "";
+  let quietoDesde = performance.now();
   while (camaraActiva) {
     const inicio = performance.now();
     try {
+      reanudarVideo();
+      if (escuchando()) quietoDesde = performance.now(); // con el micrófono abierto no se toca la cámara
+      const pista = (video.srcObject as MediaStream | null)?.getVideoTracks()[0];
+      if (!pista || pista.readyState === "ended" || performance.now() - quietoDesde > VIDEO_QUIETO_MS) {
+        // Imagen congelada o pista cortada: el modelo miraría siempre el mismo cuadro y no avisaría nada.
+        reaperturas += 1;
+        quietoDesde = performance.now();
+        ultimaFirma = "";
+        mostrarEstado();
+        await abrirCamara(video, () => camaraActiva);
+      }
       const cuadro = await capturar(video);
+      const f = firma(cuadro.imagen);
+      if (f !== ultimaFirma) {
+        ultimaFirma = f;
+        quietoDesde = performance.now();
+      }
       const dets = await detectorCamara.detectar(cuadro);
       if (!camaraActiva) break;
       const m = guia.decidir(dets, performance.now());
@@ -257,6 +297,7 @@ async function hablar() {
   tono.avisoEscucha();
   frase.textContent = "Te escucho…";
   const r = await escucha.escuchar();
+  reanudarVideo(); // iOS pausa el video de la cámara mientras usa el micrófono
   if (pedido !== pedidoActual) return;
   fase = "buscando";
   if ("error" in r) {

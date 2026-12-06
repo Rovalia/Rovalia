@@ -84,6 +84,13 @@ Pedido del equipo: si la persona habla puede ser algo urgente, así que su pedid
 - Desde que pide hablar hasta que **termina la respuesta** a su pedido (la ruta nueva, «No conozco…», un error), la cámara no habla (el pitido vuelve al cerrar el micrófono). Si iOS no avisa el fin de la respuesta, la cámara vuelve a hablar a los 10 s.
 - Mientras escucha y mientras busca la ruta, los pasos no cuentan (la ruta vieja no habla encima de la respuesta). Al sonar la respuesta los pasos ya cuentan en la ruta nueva, y sus frases se dicen después.
 
+## 5 quinquies. Segunda prueba en el iPhone (07:24)
+
+La pantalla mostró que el seguimiento funcionaba (10 pasos avanzan, 0 desviados, 6,5 / 25,8 m) pero la guía callaba y la cámara quedaba congelada:
+
+- **Tramos largos en silencio:** solo se hablaba en giros, avisos y llegada. Ahora, sin otra frase en 5 m, se dice «Vas bien; faltan N metros.» (no a menos de 3 m del final).
+- **Cámara congelada:** iOS pausa el video al abrir el micrófono y el modelo miraba siempre el mismo cuadro. Se reanuda el video al cerrar la escucha y al pausarse; si los cuadros salen idénticos 2 s (una cámara viva siempre tiene ruido) o la pista terminó, se reabre (`abrirCamara`). La línea del presentador dice `cámara on (reabierta N)`.
+
 ## 6. Frases (describen, no ordenan)
 
 Dirección relativa = rumbo del tramo − rumbo de la persona, en (−180°, 180°]: |a| ≤ 30° «al frente», 30°–150° «a tu derecha» / «a tu izquierda», más de 150° «detrás de ti».

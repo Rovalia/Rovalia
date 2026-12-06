@@ -36,6 +36,8 @@ test("caminando en el rumbo de la ruta: aviso a la altura de su puesto y llegada
   let n = 0;
   while (!r.llegado && n++ < 50) dichas.push(...r.paso(0));
   expect(dichas).toEqual([
+    "Vas bien; faltan 9 metros.",
+    "Vas bien; faltan 4 metros.",
     "A la altura de A 46: Cerca tienes una zona silenciosa si necesitas una pausa.",
     "Llegaste al puesto A 47.",
   ]);
@@ -116,4 +118,18 @@ test("si ya está en el destino, lo dice", () => {
   });
   expect(r.inicio(0)).toBe("Ya estás en el escenario.");
   expect(r.llegado).toBe(true);
+});
+
+test("en un tramo largo confirma cada 5 m que va bien (no parece que la guía se calló), y no a 3 m del final", () => {
+  const recta: RutaSalon = { largo_m: 20, avisos: [], puntos: [{ x: 0, y: 0, baliza: "R1" }, { x: 20, y: 0, baliza: "R9" }] };
+  const r = nuevo(recta);
+  r.inicio(0);
+  const dichas: { en: number; frase: string }[] = [];
+  while (!r.llegado) for (const f of r.paso(0)) dichas.push({ en: Math.round(r.recorrido * 10) / 10, frase: f });
+  expect(dichas).toEqual([
+    { en: 5.2, frase: "Vas bien; faltan 15 metros." },
+    { en: 10.4, frase: "Vas bien; faltan 10 metros." },
+    { en: 15.6, frase: "Vas bien; faltan 4 metros." },
+    { en: 19.5, frase: "Llegaste al puesto A 47." },
+  ]);
 });
