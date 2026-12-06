@@ -193,6 +193,8 @@ export type OpcionesNavegador = {
 export const AVISO_BAJADA_M = { metro: 600, bus: 300 } as const;
 /** Cerca de la estación o parada de subida: se dice todo lo de la línea. */
 export const EN_PARADA_M = 20;
+/** Alrededor de la subida y la bajada (y al inicio), los quiebres de la unión no son giros. */
+export const UNION_M = 35;
 
 export function nombreLineaViaje(e: Pick<EtapaViaje, "modo" | "linea" | "linea_nombre">): string {
   if (e.modo === "metro") return (e.linea_nombre || e.linea.replace(/^L/, "Línea ")) + " del Metro";
@@ -236,9 +238,12 @@ export function crearNavegador(tramos: Punto[][], opciones: OpcionesNavegador) {
     previo = fin;
     return { etapa, inicio, fin, avisada: false, subida: false, bajadaCerca: false, bajada: false };
   }) : [];
-  // En Metro o micro no hay giros que describir: los del recorrido del vehículo se descartan.
-  const dentroDeViaje = (m: number) => viajes.some((v) => m > v.inicio - 15 && m < v.fin + 15);
-  const lista = ruta.length >= 2 ? maniobras(ruta, s).filter((m) => !dentroDeViaje(m.recorrido)) : [];
+  // En Metro o micro no hay giros que describir: los del recorrido del vehículo se descartan, y también los
+  // quiebres de la unión entre la vereda y la estación (el acceso llega al centro de la estación, no al andén).
+  const dentroDeViaje = (m: number) => viajes.some((v) => m > v.inicio - UNION_M && m < v.fin + UNION_M);
+  // Un "vuelve hacia atrás" en los primeros metros es el origen ajustado a la esquina más cercana, no un giro.
+  const falsoInicio = (m: Maniobra) => m.giro === "atras" && m.recorrido < UNION_M;
+  const lista = ruta.length >= 2 ? maniobras(ruta, s).filter((m) => !dentroDeViaje(m.recorrido) && !falsoInicio(m)) : [];
   const destino = opciones.puntoDestino ?? ruta[ruta.length - 1];
   let peligros = opciones.peligros ?? [];
   const peligrosDichos = new Set<number | string>();

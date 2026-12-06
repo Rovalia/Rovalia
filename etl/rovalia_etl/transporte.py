@@ -109,6 +109,23 @@ class Patron:
     geoms: list[LineString] = field(default_factory=list)
 
 
+def nombre_parada(nombre: str, stop_id: str = "") -> str:
+    """
+    Nombre de una parada de micro para decirlo: 'PC155-Parada 1 / (M) Tobalaba' → 'Metro Tobalaba, parada 1';
+    'Parada / Omnium' → 'Omnium'; 'Avenida Tobalaba / esq. Carmen Sylva' → 'Avenida Tobalaba esquina Carmen Sylva'.
+    """
+    n = nombre.strip()
+    if stop_id and n.startswith(stop_id + "-"):
+        n = n[len(stop_id) + 1:]
+    n = re.sub(r"\(M\)\s*", "Metro ", n)
+    m = re.match(r"^Parada\s*(\d+)?\s*/\s*(.+)$", n, re.I)
+    if m:
+        n = m.group(2).strip() + (f", parada {m.group(1)}" if m.group(1) else "")
+    n = re.sub(r"\s*/\s*esq\.\s*", " esquina ", n, flags=re.I)
+    n = re.sub(r"\s*/\s*", " y ", n)
+    return re.sub(r"\s+", " ", n).strip()
+
+
 def normalizar(nombre: str) -> str:
     """'Los Domínicos' → 'LOS DOMINICOS' (para cruzar estaciones de Metro por nombre)."""
     sin_tildes = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode()
@@ -316,12 +333,9 @@ def construir(g: dict[str, pd.DataFrame]):
     paradas = []
     for i, sid in enumerate(sorted(usadas)):
         s = stops.loc[sid]
-        nombre = s["stop_name"]
-        # Paradas de micro: "PC155-Parada 1 / (M) Tobalaba" → "Parada 1 / (M) Tobalaba".
-        if "-" in nombre and nombre.split("-", 1)[0] == sid:
-            nombre = nombre.split("-", 1)[1]
         wb = s["wheelchair_boarding"]
         es_metro = s["location_type"] == "1"
+        nombre = s["stop_name"] if es_metro else nombre_parada(s["stop_name"], sid)
         paradas.append({
             "id": sid, "nombre": nombre.strip(), "lat": float(s["stop_lat"]), "lon": float(s["stop_lon"]),
             "modo": "metro" if es_metro else "bus",

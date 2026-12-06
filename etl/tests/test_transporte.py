@@ -162,3 +162,10 @@ def test_tramo_de_la_forma():
     trozo = tp._tramo_forma(forma, (0, 0.0005), (0.0005, 0.001))       # (lat, lon)
     assert list(trozo.coords) == [(0.0005, 0.0), (0.001, 0.0), (0.001, 0.0005)]
     assert len(tp._tramo_forma(None, (0, 0), (1, 1)).coords) == 2
+
+
+def test_nombre_de_parada_para_decirlo():
+    assert tp.nombre_parada("PC155-Parada 1 / (M) Tobalaba", "PC155") == "Metro Tobalaba, parada 1"
+    assert tp.nombre_parada("Parada / Omnium") == "Omnium"
+    assert tp.nombre_parada("PC392-Avenida Tobalaba / esq. Carmen Sylva", "PC392") == "Avenida Tobalaba esquina Carmen Sylva"
+    assert tp.nombre_parada("Parada 5 / (M) Los Dominicos") == "Metro Los Dominicos, parada 5"

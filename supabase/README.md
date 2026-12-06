@@ -207,6 +207,30 @@ Con las medidas por defecto, de R1 (escenario) a R6 (fondo): sin el accidente, `
 
 **Para el pitch:** el 96,5 % de las veredas y cruces de Providencia y Las Condes no tiene información de accesibilidad en OpenStreetMap.
 
+## `ruta_transporte(o_lat, o_lon, d_lat, d_lon, perfil, salida default now()) → jsonb`
+
+Como `ruta`, pero puede combinar caminata con Metro y micros. Sin el límite de 10 km. Mismos campos que `ruta` (cada feature trae `modo`: `a_pie`, `metro` o `bus`, y en transporte `linea` y `color`), más:
+
+```json
+{"minutos": 12, "largo_m": 5823, "largo_pie_m": 252,
+ "etapas": [
+   {"modo": "a_pie", "largo_m": 164, "minutos": 2},
+   {"modo": "metro", "linea": "L1", "linea_id": "L1", "linea_nombre": "Línea 1", "color": "#C8102E", "direccion": "Los Dominicos",
+    "paradas": 6, "desde": {"id": "TB-TOB", "nombre": "Tobalaba", "lat": -33.418, "lon": -70.601},
+    "hasta": {"id": "LD", "nombre": "Los Dominicos", "lat": -33.408, "lon": -70.545},
+    "espera_min": 1, "viaje_min": 7, "minutos": 8, "largo_m": 5400, "afluencia": {"indice": 0.57, "nivel": "media"}},
+   {"modo": "a_pie", "largo_m": 88, "minutos": 1}],
+ "transporte": {"fuente": "GTFS_20261114_v2.zip", "cargado_en": "..."}}
+```
+
+- **Modelo por frecuencias** (no por horario): cada línea y sentido es un patrón (`transporte_patrones`) con sus paradas en el área, el tiempo entre paradas de un viaje típico de día hábil y la espera media (mitad del intervalo entre 7:00 y 21:00). El grafo suma al peatonal aristas de acceso (calle ↔ parada, hasta 150 m), subir, viaje y bajar (`transporte_aristas`, ids negativos). Si caminar es lo mejor, una sola etapa a pie.
+- **Costo:** metros a pie equivalentes (segundos × 1,2 m/s). Subir suma la espera y un castigo por perfil (normal 60 s, mayor 180 s, silla y neuro 240 s).
+- **Afluencia** (`transporte_afluencia`, por línea, sentido, tipo de día y media hora): subidas promedio de DTPM (validaciones Bip!, abril 2026) en todas las paradas de la línea, repartidas entre las líneas que comparten parada, por vehículo que pasa y por parada; normalizada al percentil 95 del modo en día laboral (1 = colapsada). Es una estimación, no un conteo a bordo. **Neuro:** no sube a una línea con 0,8 o más y el viaje pesa hasta 3,5 veces según la afluencia; mayor y silla, algo más. Se mira la hora de `salida` + 10 min, en hora de Santiago (los festivos cuentan por su día de la semana). `nivel_afluencia(indice)` → baja (< 0,35), media (< 0,6), alta (< 0,8), muy alta.
+- **Silla:** solo estaciones de Metro con ascensores y todos funcionando (`estado_metro`, cada 5 min) y buses accesibles (`wheelchair_accessible`); una parada de micro sin dato cuesta 1,5 veces. Una estación cerrada no se usa con ningún perfil.
+- Errores: `fuera_de_area`, `sin_ruta`; `perfil_invalido` como excepción.
+- `afluencia_linea(linea, sentido, tipo_dia default hoy) → jsonb`: índice y nivel por media hora, para mostrarlos.
+- Carga: `cd etl && .venv/Scripts/python -m rovalia_etl.transporte` (descarga a `etl/cache/` el GTFS vigente y las subidas de dtpm.cl; para otro GTFS, `--zip`). Reemplaza las tablas `transporte_*`; no toca el grafo peatonal.
+
 ## Migraciones y carga
 
 - Las migraciones están en `migrations/` y se aplican con `apply_migration` (MCP). La versión remota es la hora en que se aplicó, no el prefijo del archivo.

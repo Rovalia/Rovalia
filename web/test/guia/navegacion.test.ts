@@ -224,3 +224,11 @@ describe("trayecto con Metro", () => {
     expect(frases.join(" ")).not.toMatch(/\b(sube|suba|súbete|baja|baje|bájate|toma|tome|gira|camina)\b/i);
   });
 });
+
+describe("quiebres que no son giros", () => {
+  test("al inicio, volver hacia atrás por el origen ajustado a la esquina no se dice", () => {
+    // El origen queda 15 m al norte de la esquina; el trayecto baja a la esquina y vuelve a subir.
+    const nav = crearNavegador([[en(0, 0), en(100, 0)]], { destino: "Biblioteca", origen: en(15, 0) });
+    expect(nav.maniobras.filter((m) => m.giro === "atras")).toEqual([]);
+  });
+});
