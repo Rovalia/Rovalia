@@ -65,6 +65,11 @@ const SIN_OTRO_CAMINO_MS = 30_000;
 const ESCUCHA_TOPE_MS = 25_000;
 /** Cada esto se leen las zonas del salón (accidente, congestiones) que se prenden desde el panel. */
 const REVISAR_ZONAS_MS = 3000;
+/** Tras cortar la voz se espera esto antes de abrir el micrófono. */
+const TRAS_CALLAR_MS = 300;
+/** Una escucha que termina sin nada antes de esto no alcanzó a oír: se abre de nuevo, hasta `REINTENTOS_ESCUCHA` veces. */
+const ESCUCHA_CORTA_MS = 4000;
+const REINTENTOS_ESCUCHA = 2;
 const SE_DESPEJO = "Se despejó un pasillo.";
 /** Si iOS no avisa el fin de la respuesta a un pedido, la cámara vuelve a hablar pasado esto. */
 const RESPALDO_RESPUESTA_MS = 10_000;
@@ -585,18 +590,28 @@ async function hablar() {
   tono.actualizar(null);
   tono.avisoEscucha();
   frase.textContent = "Te escucho…";
-  let tope: ReturnType<typeof setTimeout> | undefined;
-  const r = await Promise.race([
-    escucha.escuchar(),
-    new Promise<ResultadoEscucha>((ok) => {
-      tope = setTimeout(() => {
-        escucha.cancelar();
-        ok({ error: "otro" });
-      }, ESCUCHA_TOPE_MS);
-    }),
-  ]);
-  clearTimeout(tope);
-  registrar(`escucha: ${"error" in r ? r.error : r.textos[0]}`);
+  // Recién cortada la voz, el iPhone todavía tiene el audio en reproducción: el micrófono abierto en ese instante
+  // a veces no oye nada.
+  await new Promise((ok) => setTimeout(ok, TRAS_CALLAR_MS));
+  let r: ResultadoEscucha = { error: "otro" };
+  for (let intento = 0; intento <= REINTENTOS_ESCUCHA && pedido === pedidoActual; intento++) {
+    let tope: ReturnType<typeof setTimeout> | undefined;
+    const desde = performance.now();
+    r = await Promise.race([
+      escucha.escuchar(),
+      new Promise<ResultadoEscucha>((ok) => {
+        tope = setTimeout(() => {
+          escucha.cancelar();
+          ok({ error: "otro" });
+        }, ESCUCHA_TOPE_MS);
+      }),
+    ]);
+    clearTimeout(tope);
+    const duro = performance.now() - desde;
+    registrar(`escucha: ${"error" in r ? r.error : r.textos[0]} (${(duro / 1000).toFixed(1)} s)`);
+    // El reconocedor se cerró casi enseguida sin oír nada (le pasa al iPhone): se abre otra vez, sin pedir otro golpecito.
+    if (!("error" in r) || (r.error !== "nada" && r.error !== "otro") || duro >= ESCUCHA_CORTA_MS) break;
+  }
   sesionPara("playback");
   reanudarVideo(); // iOS pausa el video de la cámara mientras usa el micrófono
   if (pedido !== pedidoActual) return;
