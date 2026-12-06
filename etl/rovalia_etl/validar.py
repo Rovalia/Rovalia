@@ -77,3 +77,13 @@ def _fuera_mask(gdf, bbox, margen):
     min_lat, min_lon, max_lat, max_lon = bbox
     b = gdf.geometry.bounds
     return (b.minx < min_lon - margen) | (b.maxx > max_lon + margen) | (b.miny < min_lat - margen) | (b.maxy > max_lat + margen)
+
+
+def recortar_lugares(lugares: gpd.GeoDataFrame, bbox=BBOX, margen: float = MARGEN_BBOX) -> gpd.GeoDataFrame:
+    """Quita los lugares fuera del área (p. ej. un parque de cerro): si no, validar bloquearía la carga."""
+    if len(lugares) == 0:
+        return lugares
+    min_lat, min_lon, max_lat, max_lon = bbox
+    x, y = lugares.geometry.x, lugares.geometry.y
+    dentro = (x >= min_lon - margen) & (x <= max_lon + margen) & (y >= min_lat - margen) & (y <= max_lat + margen)
+    return lugares[dentro].copy()

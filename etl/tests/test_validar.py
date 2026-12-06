@@ -59,3 +59,15 @@ def test_recortar_a_bbox_quita_nodos_fuera_y_sus_tramos(mini_red):
     n, t = recortar_a_bbox(nodos, tramos, caja, margen=0)
     assert sorted(n["id"]) == [1, 2, 3, 4, 5, 6]
     assert 7 not in set(t["id"]) and len(t) == 6
+
+
+def test_recortar_lugares_fuera_del_area():
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from rovalia_etl.validar import recortar_lugares
+    from conftest import a_lonlat
+    l = gpd.GeoDataFrame({"tipo": ["parque", "banca"]},
+                         geometry=[Point(a_lonlat(0, 0)), Point(a_lonlat(5000, 0))], crs="EPSG:4326").rename_geometry("geom")
+    caja = (BBOX_TEST[0], BBOX_TEST[1], -34.497, -69.997)
+    r = recortar_lugares(l, caja, margen=0)
+    assert list(r["tipo"]) == ["parque"]

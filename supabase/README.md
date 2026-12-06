@@ -17,7 +17,7 @@ const { data, error } = await supabase.rpc("ruta", { o_lat, o_lon, d_lat, d_lon,
 
 ## `ruta(o_lat, o_lon, d_lat, d_lon, perfil) → jsonb`
 
-`perfil ∈ 'silla' | 'neuro' | 'mayor' | 'normal'`. Busca el nodo más cercano (≤ 150 m) a cada punto y corre `pgr_dijkstra` con el costo del perfil.
+`perfil ∈ 'silla' | 'neuro' | 'mayor' | 'normal'`. Busca el nodo más cercano en metros (≤ 150 m) a cada punto y corre `pgr_dijkstra` con el costo del perfil.
 
 | Perfil | Costo por tramo |
 |---|---|
@@ -57,17 +57,17 @@ El mismo viaje en los 4 perfiles (medido como `anon`, 0,2–0,45 s):
 
 | Perfil | largo_m | ruido_medio | tramos_desconocidos |
 |---|---|---|---|
-| normal | 3036 | 0,716 | 78 |
-| silla | 3324 | 0,584 | 94 |
-| neuro | 3780 | 0,277 | 84 |
-| mayor | 3184 | 0,629 | 90 |
+| normal | 3039 | 0,617 | 81 |
+| silla | 3300 | 0,587 | 93 |
+| neuro | 3805 | 0,277 | 85 |
+| mayor | 3209 | 0,626 | 91 |
 
 Errores:
 
 | Respuesta | Cuándo |
 |---|---|
 | `{"error":"fuera_de_area"}` | origen o destino sin nodo a ≤ 150 m (fuera de Providencia/Las Condes) |
-| `{"error":"muy_lejos"}` | origen y destino a más de 10 km en línea recta |
+| `{"error":"muy_lejos"}` | origen y destino a más de 10 km en línea recta (si además un extremo está fuera del área, gana `fuera_de_area`) |
 | `{"error":"sin_ruta"}` | no hay camino para ese perfil (p. ej. `silla` con solo escaleras). **No** muestres la ruta normal en su lugar |
 | excepción `perfil_invalido` | perfil fuera de los cuatro |
 
