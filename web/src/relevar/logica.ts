@@ -233,3 +233,27 @@ export class Inclinometro {
     this.lecturas = [];
   }
 }
+
+// ---------- Objetivos por relevar (mapa interno de la UDD + OpenStreetMap) ----------
+
+export type Objetivo = {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: Punto };
+  properties: { nombre: string; tipo: string; revisar: string[]; fuente: string; adentro?: string[] };
+};
+export type MarcaPunto = { p: Punto; punto: TipoPunto };
+
+/** Radio en que una marca cuenta para un objetivo: las posiciones del mapa interno tienen ~11 m de error. */
+export const RADIO_OBJETIVO = 30;
+
+/** Las marcas de punto que quedan cerca de un objetivo, contadas por tipo. */
+export function marcasCerca(o: Objetivo, marcas: MarcaPunto[], radio = RADIO_OBJETIVO): Partial<Record<TipoPunto, number>> {
+  const r: Partial<Record<TipoPunto, number>> = {};
+  for (const m of marcas) if (metros(o.geometry.coordinates, m.p) <= radio) r[m.punto] = (r[m.punto] ?? 0) + 1;
+  return r;
+}
+
+/** Cada objetivo con `hecho` (alguna marca cerca), para pintarlo distinto en el mapa. */
+export function estadoObjetivos(os: Objetivo[], marcas: MarcaPunto[]) {
+  return os.map(o => ({ ...o, properties: { ...o.properties, hecho: Object.keys(marcasCerca(o, marcas)).length > 0 } }));
+}

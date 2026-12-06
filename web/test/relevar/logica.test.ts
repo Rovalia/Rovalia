@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   agregarAlTrazo, clasificarPendiente, Cola, distanciaATramo, esErrorDeRed, gradosAPct, inclinacionGrados, Inclinometro,
   metros, resumenCambios, tramoMasCercano, validarCambios,
-  type Cambios, type Operacion, type Tramo,
+  estadoObjetivos, marcasCerca,
+  type Cambios, type MarcaPunto, type Objetivo, type Operacion, type Tramo,
 } from "../../src/relevar/logica";
 
 const tramo = (id: number, coords: [number, number][]): Tramo => ({
@@ -179,5 +180,30 @@ describe("cola: sin duplicar ni perder marcas", () => {
     await cola.enviar(async o => { uids.push(o.uid); throw Object.assign(new Error(), { codigo: "sin_conexion" }); });
     await cola.enviar(async o => { uids.push(o.uid); });
     expect(uids[0]).toBe(uids[1]);
+  });
+});
+
+describe("objetivos por relevar", () => {
+  const o: Objetivo = { type: "Feature", geometry: { type: "Point", coordinates: [-70.5, -33.39] },
+    properties: { nombre: "Edificio X", tipo: "edificio", revisar: [], fuente: "prueba" } };
+  const rampa: MarcaPunto = { p: [-70.5, -33.3902], punto: "rampa" };        // 22 m
+  const lejos: MarcaPunto = { p: [-70.5, -33.3905], punto: "ascensor" };     // 56 m
+  it("cuenta por tipo las marcas a menos de 30 m", () => {
+    expect(marcasCerca(o, [rampa, rampa, lejos])).toEqual({ rampa: 2 });
+  });
+  it("marca hecho solo si hay alguna cerca", () => {
+    expect(estadoObjetivos([o], [lejos])[0].properties.hecho).toBe(false);
+    expect(estadoObjetivos([o], [rampa])[0].properties.hecho).toBe(true);
+  });
+  it("el archivo publicado tiene objetivos válidos dentro del campus", async () => {
+    const fs = await import("node:fs");
+    const fc = JSON.parse(fs.readFileSync(new URL("../../public/relevar/objetivos-udd.geojson", import.meta.url), "utf-8"));
+    expect(fc.features.length).toBeGreaterThan(30);
+    for (const f of fc.features as Objetivo[]) {
+      const [lon, lat] = f.geometry.coordinates;
+      expect(lon).toBeGreaterThan(-70.505); expect(lon).toBeLessThan(-70.497);
+      expect(lat).toBeGreaterThan(-33.3945); expect(lat).toBeLessThan(-33.3895);
+      expect(f.properties.nombre).not.toMatch(/\uFFFD/);
+    }
   });
 });

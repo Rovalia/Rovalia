@@ -7,9 +7,9 @@ import { abrirCamara, cerrarCamara } from "../guia/camara";
 import { DetectorRelevamiento } from "./detector";
 import { accionesDe, describirAccion, Estabilizador, ETIQUETAS } from "./vision";
 import {
-  agregarAlTrazo, clasificarPendiente, Cola, nuevoUid, esErrorDeRed, formatoPct, Inclinometro, metros, MOTIVOS, PUNTOS,
-  resumenCambios, tramoMasCercano, validarCambios,
-  type Cambios, type Operacion, type PropiedadesTramo, type Punto, type TipoPunto, type Tramo,
+  agregarAlTrazo, clasificarPendiente, Cola, nuevoUid, esErrorDeRed, estadoObjetivos, formatoPct, Inclinometro,
+  marcasCerca, metros, MOTIVOS, PUNTOS, RADIO_OBJETIVO, resumenCambios, tramoMasCercano, validarCambios,
+  type Cambios, type MarcaPunto, type Objetivo, type Operacion, type PropiedadesTramo, type Punto, type TipoPunto, type Tramo,
 } from "./logica";
 
 const CAMPUS: Punto = [-70.5008, -33.3918];
@@ -28,6 +28,9 @@ let mapa: maplibregl.Map;
 let tramos: Tramo[] = [];
 let yo: { p: Punto; precision: number } | null = null;
 let seleccion: Tramo | null = null;
+// Lugares del mapa interno de la UDD y de OpenStreetMap que conviene revisar en terreno.
+let objetivos: Objetivo[] = [];
+let marcasPunto: MarcaPunto[] = [];
 let trazo: Punto[] | null = null;
 let enviando = false;
 
@@ -95,7 +98,7 @@ function iniciarMapa() {
   });
   mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   mapa.on("load", () => {
-    for (const s of ["tramos", "seleccion", "marcas", "trazo", "yo"]) mapa.addSource(s, { type: "geojson", data: VACIO });
+    for (const s of ["tramos", "seleccion", "objetivos", "marcas", "trazo", "yo"]) mapa.addSource(s, { type: "geojson", data: VACIO });
     mapa.addLayer({ id: "seleccion", type: "line", source: "seleccion",
       paint: { "line-color": "#1a56db", "line-width": 16, "line-opacity": 0.45 }, layout: { "line-cap": "round" } });
     mapa.addLayer({ id: "tramos-podotactil", type: "line", source: "tramos", filter: ["==", ["get", "guia_podotactil"], true],
@@ -110,6 +113,13 @@ function iniciarMapa() {
       layout: { "line-cap": "round" } });
     mapa.addLayer({ id: "trazo", type: "line", source: "trazo",
       paint: { "line-color": "#c2410c", "line-width": 6, "line-dasharray": [1, 0.6] } });
+    mapa.addLayer({ id: "objetivos", type: "circle", source: "objetivos",
+      paint: { "circle-radius": 12, "circle-color": "rgba(255,255,255,0.35)", "circle-stroke-width": 3,
+        "circle-stroke-color": ["case", ["get", "hecho"], "#15803d", "#ea580c"] } });
+    mapa.addLayer({ id: "objetivos-texto", type: "symbol", source: "objetivos", minzoom: 17,
+      layout: { "text-field": ["get", "nombre"], "text-font": ["Noto Sans Regular"], "text-size": 11,
+        "text-offset": [0, -1.6], "text-anchor": "bottom", "text-optional": true },
+      paint: { "text-color": "#7c2d12", "text-halo-color": "#fff", "text-halo-width": 1.5 } });
     mapa.addLayer({ id: "marcas", type: "circle", source: "marcas", filter: ["==", ["get", "tipo"], "punto"],
       paint: { "circle-radius": 8, "circle-color": "#6d28d9", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
     mapa.addLayer({ id: "marcas-texto", type: "symbol", source: "marcas", filter: ["==", ["get", "tipo"], "punto"],
@@ -123,8 +133,24 @@ function iniciarMapa() {
       mapa.on("mouseenter", capa, () => { mapa.getCanvas().style.cursor = "pointer"; });
       mapa.on("mouseleave", capa, () => { mapa.getCanvas().style.cursor = ""; });
     }
+    void cargarObjetivos();
     void refrescar();
   });
+}
+
+async function cargarObjetivos() {
+  try {
+    const r = await fetch(`${import.meta.env.BASE_URL}relevar/objetivos-udd.geojson`);
+    objetivos = (await r.json()).features;
+    pintarObjetivos();
+  } catch {
+    // Sin la capa de objetivos la herramienta funciona igual.
+  }
+}
+
+function pintarObjetivos() {
+  fuente("objetivos")?.setData({ type: "FeatureCollection", features: estadoObjetivos(objetivos, marcasPunto) } as
+    unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0]);
 }
 
 function fuente(id: string) {
@@ -145,6 +171,11 @@ function pintarTramos() {
 function tocarMapa(ev: maplibregl.MapMouseEvent) {
   if (trazo) return;
   const r = 14;
+  const caja: [maplibregl.PointLike, maplibregl.PointLike] = [[ev.point.x - r, ev.point.y - r], [ev.point.x + r, ev.point.y + r]];
+  const nombre = mapa.queryRenderedFeatures(caja, { layers: ["objetivos"] })[0]?.properties?.nombre;
+  const o = nombre && objetivos.find(x => x.properties.nombre === nombre
+    && metros(x.geometry.coordinates, [ev.lngLat.lng, ev.lngLat.lat]) < 60);
+  if (o) return abrirObjetivo(o);
   const cerca = mapa.queryRenderedFeatures(
     [[ev.point.x - r, ev.point.y - r], [ev.point.x + r, ev.point.y + r]],
     { layers: ["tramos-sin-datos", "tramos-con-datos", "tramos-podotactil"] });
@@ -171,6 +202,11 @@ async function refrescar() {
         return { ...g, properties: { ...g.properties, etiqueta: g.properties.punto ? PUNTOS[g.properties.punto] : "" } };
       }),
     } as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0]);
+    marcasPunto = m.mapa.features.flatMap(f => {
+      const g = f as { geometry: { type: string; coordinates: Punto }; properties: { punto?: TipoPunto } };
+      return g.geometry.type === "Point" && g.properties.punto ? [{ p: g.geometry.coordinates, punto: g.properties.punto }] : [];
+    });
+    pintarObjetivos();
     ultimas = m.ultimas;
     if ($("hoja").dataset.modo === "ultimas") abrirUltimas();
     mostrarCobertura();
@@ -396,6 +432,23 @@ function abrirPunto() {
         avisar((e as Error).message, "error");
       }
     }),
+  ));
+}
+
+function abrirObjetivo(o: Objetivo) {
+  const { nombre, revisar, adentro, fuente: origen } = o.properties;
+  const cerca = Object.entries(marcasCerca(o, marcasPunto)) as [TipoPunto, number][];
+  const distancia = yo ? `A ${Math.round(metros(yo.p, o.geometry.coordinates))} m de ti. ` : "";
+  abrirHoja("objetivo", el("div", {},
+    titulo(nombre),
+    el("p", { className: "actual", textContent: `${distancia}Ubicación aproximada (±15 m), de ${origen}.` }),
+    el("fieldset", { className: "grupo" }, el("legend", { textContent: "Qué revisar" }),
+      el("ul", {}, ...revisar.map(t => el("li", { textContent: t })))),
+    ...(adentro?.length ? [el("p", { textContent: `Adentro: ${adentro.join(", ")}.` })] : []),
+    el("p", { className: "actual", textContent: cerca.length
+      ? `Ya marcado a menos de ${RADIO_OBJETIVO} m: ${cerca.map(([t, n]) => `${PUNTOS[t]}${n > 1 ? ` ×${n}` : ""}`).join(", ")}.`
+      : "Nadie ha marcado nada aquí todavía." }),
+    botonesFinales("Marcar un punto", () => abrirPunto(), "Cerrar"),
   ));
 }
 
