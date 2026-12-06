@@ -147,21 +147,17 @@ export function servidorPermitido(valor: string): boolean {
   return host.endsWith(".trycloudflare.com") || SERVIDORES_PERMITIDOS.includes(host);
 }
 
-/** URL del servidor: `?servidor=wss://...` (y se guarda) si es de confianza, o la guardada antes. */
+/**
+ * URL del servidor de desarrollo: `?servidor=wss://...` si es de confianza, solo en esta visita.
+ * La guía corre en el celular; el servidor del notebook es solo para probar. No se guarda, y se borra
+ * lo que hayan guardado versiones anteriores, para que el celular no siga buscando un túnel viejo.
+ */
 export function urlServidor(location: Pick<Location, "search">, storage: Storage): string | null {
-  const desdeUrl = new URLSearchParams(location.search).get("servidor");
-  if (desdeUrl && servidorPermitido(desdeUrl)) {
-    try {
-      storage.setItem(CLAVE, desdeUrl);
-    } catch {
-      /* almacenamiento no disponible */
-    }
-    return desdeUrl;
-  }
   try {
-    const guardada = storage.getItem(CLAVE);
-    return guardada && servidorPermitido(guardada) ? guardada : null;
+    storage.removeItem(CLAVE);
   } catch {
-    return null;
+    /* almacenamiento no disponible */
   }
+  const desdeUrl = new URLSearchParams(location.search).get("servidor");
+  return desdeUrl && servidorPermitido(desdeUrl) ? desdeUrl : null;
 }
