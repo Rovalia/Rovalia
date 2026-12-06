@@ -7,6 +7,9 @@ import pytest
 
 from conftest import ZONA_TEST
 
+# Las escrituras directas quedan cerradas (migración 20): los tests corren con ella aplicada.
+pytestmark = pytest.mark.usefixtures("escritura_solo_por_rpc")
+
 LAT0, LON0 = ZONA_TEST
 PUNTO = f"SRID=4326;POINT({LON0} {LAT0})"
 
@@ -84,9 +87,10 @@ def test_no_edita_ajena(lugares_test):
     _como(db, u1)
     _calificar(db, entrada="si", comentario="mía")
     _como(db, u2)
-    # RLS: la fila ajena no es visible para update/delete (0 filas afectadas).
-    assert db.execute("update calificaciones set entrada_silla = 'no'").rowcount == 0
+    # RLS: la fila ajena no es visible para delete (0 filas afectadas); update directo no hay.
     assert db.execute("delete from calificaciones").rowcount == 0
+    with pytest.raises(psycopg.errors.InsufficientPrivilege), db.transaction():  # savepoint
+        db.execute("update calificaciones set entrada_silla = 'no'")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         db.execute("insert into calificaciones(clave, usuario_id, entrada_silla) values ('test:cafe', %s, 'no')", (u1,))
 

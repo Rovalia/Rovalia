@@ -7,6 +7,9 @@ import pytest
 from conftest import ZONA_TEST
 from test_calificaciones import _como, _usuario
 
+# Las escrituras directas quedan cerradas (migración 20): los tests corren con ella aplicada.
+pytestmark = pytest.mark.usefixtures("escritura_solo_por_rpc")
+
 LAT0, LON0 = ZONA_TEST
 CAJA = (LAT0 - .01, LON0 - .01, LAT0 + .01, LON0 + .01)
 
@@ -55,15 +58,14 @@ def test_peligros_vencidos_no_se_muestran(db):
 
 
 def test_avisar_peligro_valida(db):
+    uid = _usuario(db)
     _como(db, None)
-    with pytest.raises(psycopg.errors.RaiseException, match="no_autenticado"):
+    # Savepoints (no rollback): así la migración aplicada por el fixture sigue en pie.
+    with pytest.raises(psycopg.errors.RaiseException, match="no_autenticado"), db.transaction():
         _avisar(db)
-    db.rollback()
-    _como(db, _usuario(db))
-    with pytest.raises(psycopg.errors.RaiseException, match="peligro_invalido"):
+    _como(db, uid)
+    with pytest.raises(psycopg.errors.RaiseException, match="peligro_invalido"), db.transaction():
         _avisar(db, tipo="dragon")
-    db.rollback()
-    _como(db, _usuario(db))
     with pytest.raises(psycopg.errors.RaiseException, match="coordenadas_invalidas"):
         _avisar(db, lat=200)
 
