@@ -19,6 +19,7 @@ import { crearRelojLecturas, intervaloMs, sensorGolpes } from "../guia/golpecito
 import { crearGuia, FRASE_TAPA } from "../guia/orientacion";
 import type { Mensaje } from "../guia/tipos";
 import { destinoDe, EJEMPLOS, type DestinoCampus as Destino } from "./lugares";
+import { vigilarGolpesCampus } from "./golpes";
 import { aLocal, cardinal, FRASES_ERROR_GPS, pedirRutaGps, proyectar, type Geo, type Marco } from "./gps";
 import { crearDetectorPasos } from "../salon/pasos";
 import { cierre, crearVigia } from "../salon/bloqueo";
@@ -258,6 +259,8 @@ let avanzados = 0;
 let desviados = 0;
 /** Hora (performance.now) de la última lectura de devicemotion; null si no llegó ninguna. */
 let ultimaLectura: number | null = null;
+/** Hora (timeStamp de devicemotion) de los últimos pasos. */
+const horasPasos: number[] = [];
 const detector = crearDetectorPasos();
 const reloj = crearRelojLecturas();
 
@@ -282,7 +285,11 @@ function alMover(e: Event) {
   if (!a || a.x == null || a.y == null || a.z == null) return;
   const eje = { x: a.x, y: a.y, z: a.z };
   const vertical = aceleracionVertical(eje, m.accelerationIncludingGravity);
-  if (!detector.leer(reloj(m.timeStamp, intervaloMs(m.interval)), eje.x, eje.y, eje.z, vertical)) return;
+  const tLectura = reloj(m.timeStamp, intervaloMs(m.interval));
+  if (!detector.leer(tLectura, eje.x, eje.y, eje.z, vertical)) return;
+  // La hora de cada paso: un golpecito doble justo después de pasos era caminar (campus/golpes.ts).
+  horasPasos.push(tLectura);
+  while (horasPasos.length > 20) horasPasos.shift();
   if (fase === "escuchando" || fase === "buscando") return;
   nPasos += 1;
   if (recorrido) {
@@ -740,10 +747,10 @@ let fueraDesde: number | null = null;
 let ultimaReruta = -Infinity;
 let ultimoAlReves = -Infinity;
 /** Con esta precisión o mejor una lectura corrige el avance. */
-const GPS_BUENO_M = 20;
+const GPS_BUENO_M = 25;
 /** Adelante de lo contado por pasos más que esto: se adelanta. Atrás más que esto: se retrocede. */
-const ADELANTAR_M = 6;
-const RETROCEDER_M = 15;
+const ADELANTAR_M = 3;
+const RETROCEDER_M = 8;
 /** A más de esto de la ruta (o de la precisión, si es peor) por un rato, se pide otra ruta desde donde está. */
 const FUERA_M = 25;
 const FUERA_MS = 6000;
@@ -964,7 +971,15 @@ function empezar() {
     maximumAge: 1000,
     timeout: 20_000,
   });
-  golpes.vigilar(() => void hablar());
+  // El sensor compartido solo pide el permiso; los golpecitos los cuenta el detector del campus, que ignora los pasos.
+  void movimiento.then((hay) => {
+    if (!hay) return;
+    vigilarGolpesCampus({
+      alDoble: () => void hablar(),
+      pasosEntre: (desde, hasta) => horasPasos.filter((t) => t >= desde && t <= hasta).length,
+      registrar,
+    });
+  });
   void Promise.all([movimiento, orientacion]).then(([conMovimiento, conOrientacion]) => {
     addEventListener("devicemotion", alMover);
     if (conOrientacion === "granted") {
