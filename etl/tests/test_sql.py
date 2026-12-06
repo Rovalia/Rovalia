@@ -222,3 +222,26 @@ def test_fuera_de_area_gana_a_muy_lejos(db):
     # Un extremo fuera del área y el otro a > 10 km: al usuario le sirve más "fuera del área".
     db.execute("insert into nodos(id,geom) values (-701,%s)", (_pt((LAT0, LON0)),))
     assert ruta_entre(db, (LAT0, LON0), (LAT0, LON0 + 20_000 * M_LON), "normal") == {"error": "fuera_de_area"}
+
+
+# --- A2: google_place_ids -------------------------------------------------------
+def test_capas_usa_google_place_ids(db):
+    db.execute("insert into lugares(id,clave,tipo,nombre,geom,es_safepoint,fuente) values "
+               "(-801,'test:-801','comercio','Café',%s,false,'test'),(-802,'test:-802','comercio','Otro',%s,false,'test')",
+               (_pt((LAT0, LON0)), _pt((LAT0, LON0 + 0.001))))
+    db.execute("insert into google_place_ids(clave,place_id) values ('test:-801','ChIJtest')")
+    props = {f["properties"]["clave"]: f["properties"] for f in rpc(db, "capas", *CAJA)["features"]}
+    assert props["test:-801"]["google_place_id"] == "ChIJtest"
+    assert props["test:-802"]["google_place_id"] is None
+
+
+def test_google_place_ids_anon_lee(db):
+    db.execute("set local role anon")
+    db.execute("select count(*) from google_place_ids")
+
+
+@pytest.mark.parametrize("rol", ["anon", "authenticated"])
+def test_google_place_ids_anon_no_escribe(db, rol):
+    db.execute(f"set local role {rol}")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        db.execute("insert into google_place_ids(clave,place_id) values ('test:x','x')")

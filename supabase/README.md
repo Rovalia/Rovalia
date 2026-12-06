@@ -79,7 +79,7 @@ FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, clav
 
 - `tipo ∈ parada | banca | bano | parque | biblioteca | templo`.
 - Paradas: las de Metro vienen de Croma (`wheelchair_boarding` real); las de bus, de OSM (`highway=bus_stop`; casi todas `unknown`).
-- `google_place_id` hoy siempre es `null`.
+- `google_place_id`: sale de la tabla `google_place_ids` (por `clave`); `null` mientras el Worker no haya buscado ese lugar. Ver "Google Places".
 
 Ejemplo real: `capas(-33.43, -70.62, -33.41, -70.60)` → 439 features en 0,6 s.
 
@@ -104,6 +104,17 @@ Para el SOS (spec §8.1). De los 10 safepoints más cercanos en línea recta (�
 ```
 
 Respuesta real desde Metro Tobalaba, en 0,45 s. Error: `{"error":"sin_safepoint"}` si no hay ninguno a ≤ 2 km con ruta.
+
+## Google Places (contrato para el Worker)
+
+Tabla `google_place_ids(clave text primary key, place_id text not null, buscado_en timestamptz)`. La recarga del ETL **no** la toca. `anon`/`authenticated` solo leen; escribe el Worker con la service role (secreto de Cloudflare). De Google **solo se guarda `place_id`** (términos de Google): nada de nombres, reseñas ni accesibilidad.
+
+El Worker del MVP (`GET /api/lugar/:clave`, no implementado aquí):
+
+1. Si la `clave` no está en `google_place_ids`: Places Text Search (New) con `textQuery = nombre` y `locationBias` círculo de 50 m en las coordenadas del lugar; si hay resultado, `upsert` de `(clave, place_id, buscado_en = now())` con la service role.
+2. Place Details con field mask `displayName,accessibilityOptions,googleMapsUri`; se muestra tal cual, con la atribución de Google, sin guardarlo.
+3. `reviews` solo si la persona toca "ver reseñas de Google" (tarifa más cara); no se guardan ni alimentan el clasificador.
+4. Límite: 30 búsquedas por minuto por IP.
 
 ## Cobertura de la carga actual
 
