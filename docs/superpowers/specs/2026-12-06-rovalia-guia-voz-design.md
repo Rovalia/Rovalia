@@ -133,9 +133,9 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
   - para `parada` valen todas las paradas (`tipo = "parada"`);
   - después, RPC `ruta` desde la persona hasta ese lugar.
 - **Perfil de la ruta:**
-  - el del trayecto actual;
-  - si no hay, el último perfil usado en Cerca (`localStorage`, clave `rovalia.ultimo-perfil`, la guarda "Guiarme");
-  - si no hay ninguno, `normal`.
+  - siempre el último perfil que la persona eligió en Cerca (`localStorage`, clave `rovalia.ultimo-perfil`; lo guarda "Guiarme" desde el selector de perfil);
+  - si no hay ninguno, `normal`;
+  - nunca el perfil del trayecto en curso: un trayecto a un lugar de pausa es `neuro`, y el "baño" siguiente de una persona en silla de ruedas saldría con `neuro`.
   - El lugar de pausa siempre usa `neuro` (lo decide el backend).
 - **Nombre del destino:** el `nombre` del lugar o, si no tiene, el nombre de su tipo ("Lugar de pausa", "Baño público", "Ascensor de Metro", "Banca", "Parada").
 - **Al encontrarlo:**
@@ -171,7 +171,7 @@ Las reglas 1 a 5 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
 - **`almacen.ts`:** `guardarUltimoPerfil` / `leerUltimoPerfil` (clave `rovalia.ultimo-perfil`).
 - **`guia.ts`:** el botón grande, el toque doble, `escuchar()`, `atenderPedido`, `buscarDestino` y `ponerTrayecto`.
 - **`audio.ts`:** un tono corto de "escuchando". `ReproductorTono` suma `avisoEscucha()`: 1320 Hz, 120 ms.
-- **`cerca.js`:** "Guiarme" guarda `rovalia.ultimo-perfil`.
+- **`cerca.js`:** "Guiarme" guarda en `rovalia.ultimo-perfil` el perfil elegido en el selector (`profileSelect.value`), no el de la ruta (las rutas a un lugar de pausa son siempre `neuro`).
 
 ## 8. Lo que no cambia
 

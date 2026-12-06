@@ -965,7 +965,7 @@ function bindBackendRoutes() {
         origen: backendRoute.origin, origenNombre: backendRoute.originName,
         destino: backendRoute.destination, destinoNombre: backendRoute.destinationName
       });
-      guardarUltimoPerfil(backendRoute.perfil);
+      guardarUltimoPerfil(profileSelect.value); // el que eligió la persona: la ruta a un lugar de pausa es siempre neuro
       await guardarTrayecto(trayecto);
       location.href = "guia.html?trayecto=" + encodeURIComponent(trayecto.id);
     } catch {

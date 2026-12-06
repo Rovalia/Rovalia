@@ -24,6 +24,7 @@ test("'Guiarme' no se ofrece si la ruta no tiene tramos", () => {
   expect(js).toMatch(/byId\("guide-route"\)\.hidden = /);
 });
 
-test("'Guiarme' recuerda el perfil de la ruta para los pedidos por voz", () => {
-  expect(js).toMatch(/guardarUltimoPerfil\(backendRoute\.perfil\)/);
+test("'Guiarme' recuerda el perfil que eligió la persona (no el de la ruta: la de pausa siempre es neuro)", () => {
+  expect(js).toMatch(/guardarUltimoPerfil\(profileSelect\.value\)/);
+  expect(js).not.toMatch(/guardarUltimoPerfil\(backendRoute\.perfil\)/);
 });

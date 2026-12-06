@@ -487,7 +487,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     };
     try {
       const reciente = ultimaLectura && performance.now() - ultimaLecturaEn < RECIENTE_MS ? ultimaLectura.punto : null;
-      const perfil = (trayecto?.perfil as Perfil | undefined) ?? (deps.ultimoPerfil ?? leerUltimoPerfil)();
+      // El perfil que eligió la persona, nunca el del trayecto: el de un lugar de pausa es neuro (lo decide el backend).
+      const perfil = (deps.ultimoPerfil ?? leerUltimoPerfil)();
       const r = await deps.buscarDestino(lugar, { reciente, perfil });
       if (r.trayecto) {
         ponerTrayecto(r.trayecto, turno === turnoAlPedir);

@@ -386,6 +386,21 @@ test("sin trayecto y en pausa, 'llévame a un baño' arma el trayecto y la guía
   expect((raiz.querySelector(".principal") as HTMLButtonElement).textContent).toBe("Pausar trayecto");
 });
 
+test("la búsqueda usa el último perfil de Cerca, no el del trayecto en curso (un lugar de pausa es neuro)", async () => {
+  const buscarDestino = vi.fn(async () => ({ frase: "No encontré un baño cerca.", trayecto: null }));
+  const deps = depsFalsas({
+    trayecto: { ...trayectoDePrueba, perfil: "neuro" },
+    posicion: { vigilar: vi.fn(() => () => {}) },
+    enLinea: () => true,
+    ultimoPerfil: () => "silla",
+    escucha: escuchaFalsa({ textos: ["llévame a un baño"] }),
+    buscarDestino,
+  });
+  pantalla = pantallaGuia(raiz, deps);
+  hablar().click();
+  await vi.waitFor(() => expect(buscarDestino).toHaveBeenCalledWith("bano", { reciente: null, perfil: "silla" }));
+});
+
 test("si la guía se pausa mientras busca, el trayecto queda listo en pausa y no dice 'Te llevo'", async () => {
   let entregar: ((r: { frase: string; trayecto: typeof trayectoDePrueba }) => void) | undefined;
   const buscarDestino = vi.fn(() => new Promise<{ frase: string; trayecto: typeof trayectoDePrueba }>((ok) => { entregar = ok; }));
