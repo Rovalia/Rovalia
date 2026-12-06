@@ -98,7 +98,17 @@ Errores:
 Ruta combinada a pie → Metro → a pie (spec §7.4.2), comparada con la ruta solo a pie. Mismos perfiles que `ruta`; no cambia `ruta` ni sus costos.
 
 1. Toma las 3 estaciones más cercanas al origen y las 3 más cercanas al destino, a ≤ 1 km (centro de la estación = centro de sus andenes).
-2. Para cada par: `ruta(origen → estación A)` + tren + `ruta(estación B → destino)`. El tren solo va en el sentido del viaje: la diferencia de `offset_s` entre los andenes, directo o con **una** combinación (+ 300 s).
+2. Para cada par: `ruta(origen → acceso de A)` + tren + `ruta(acceso de B → destino)`. El tren solo va en el sentido del viaje: la diferencia de `offset_s` entre los andenes, directo o con **una** combinación (+ 300 s).
+
+**Por perfil** (spec §7.4.2):
+
+| | `silla` | demás perfiles |
+|---|---|---|
+| Andenes | solo los accesibles (Croma) en el sentido del viaje, también los de la combinación: si el de la estación más cercana no lo es, se usa la siguiente | cualquiera |
+| Acceso donde termina la caminata | uno con `wheelchair=yes`; si hay varios, el que tiene `elevator=yes`; si no, el más cercano | el más cercano (al origen o al destino) |
+| Sin acceso que sirva | centro de la estación, y la estación aparece en `sin_acceso_etiquetado` | igual |
+
+Los accesos son lugares `tipo = 'acceso_metro'` (OSM `railway=subway_entrance`), con `atributos = {estacion, ref, wheelchair, elevator}` y una relación `acceso_de` hacia su estación.
 3. El tiempo en tren se pasa a metros equivalentes con la velocidad del perfil: `silla` 0,8 m/s, `mayor` 0,9 m/s, resto 1,2 m/s. `costo` = costo de las caminatas + esos metros.
 
 ```json
@@ -109,10 +119,13 @@ Ruta combinada a pie → Metro → a pie (spec §7.4.2), comparada con la ruta s
   "estaciones": {"subida": "TB-TOB", "bajada": "SA"},
   "largo_a_pie_m": 200.0,
   "tiempo_metro_s": 340,
+  "sin_acceso_etiquetado": [],
   "segmentos": [
     {"tipo": "a_pie", "ruta": { ...misma forma que ruta()... }},
     {"tipo": "metro", "desde": "Tobalaba", "hasta": "Salvador", "tiempo_s": 340, "lineas": ["L1"],
      "combinaciones": 0, "combinacion": null, "anden_subida": "TB_L1_V2", "anden_bajada": "SA_L1_V2",
+     "acceso_subida": {"id": 1201, "ref": "B", "nombre": null, "wheelchair": "yes", "elevator": "yes", "lat": -33.418, "lon": -70.601},
+     "acceso_bajada": null,
      "geojson": {"type": "LineString", "coordinates": [[-70.6026, -33.4185], [-70.6259, -33.4328]]}},
     {"tipo": "a_pie", "ruta": { ...misma forma que ruta()... }}
   ],
@@ -123,6 +136,7 @@ Ruta combinada a pie → Metro → a pie (spec §7.4.2), comparada con la ruta s
 - `segmentos` va en orden; el de `tipo = 'metro'` se dibuja punteado (es una recta entre andenes, no el trazado del túnel).
 - `recomendada`: `'metro'` si la combinación cuesta menos que caminar (o si a pie no hay ruta), si no `'a_pie'`. La combinación se devuelve igual, para mostrar la comparación.
 - `combinacion`: estación donde se cambia de línea, si la hay.
+- `acceso_subida` / `acceso_bajada`: el acceso usado, o `null` si se usó el centro de la estación (entonces la estación está en `sin_acceso_etiquetado` y la tarjeta debe decirlo). `anden_subida` / `anden_bajada`: los andenes usados.
 - Andenes: tabla `metro_andenes` (estación, línea, sentido, orden, `offset_s`, accesible, `stop_id`), cargada por el ETL desde `etl/data/metro_andenes.json` (Croma Red Movilidad, líneas 1, 3, 4, 5 y 6 dentro del área). Tobalaba → Salvador por L1: 340 s.
 
 Errores (`200` con `{"error": ...}`):
@@ -137,7 +151,7 @@ Errores (`200` con `{"error": ...}`):
 
 FeatureCollection de puntos de `lugares` en el recuadro. `properties`: `id, tipo, nombre, es_safepoint, wheelchair_boarding, google_place_id`.
 
-- `tipo ∈ parada | banca | bano | parque | biblioteca | templo`.
+- `tipo ∈ parada | acceso_metro | banca | bano | parque | biblioteca | templo`.
 - Paradas: las de Metro vienen de Croma (`wheelchair_boarding` real); las de bus, de OSM (`highway=bus_stop`; casi todas `unknown`).
 - `google_place_id` hoy siempre es `null`.
 

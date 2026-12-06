@@ -16,10 +16,12 @@ from dotenv import load_dotenv
 from .carga import cargar
 from .config import CACHE_DIR, COMUNAS, DATA_DIR
 from .fuentes import SinCache, dem, features_osm, red_osm
-from .metro import andenes_croma
+from .metro import accesos_metro, andenes_croma
 from .lugares import TAGS_OSM, lugares_osm, marcar_banca_cerca, paradas_croma, unir_lugares
 from .red import agregar_pendiente, calcular_atributos, red_a_gdfs
-from .relaciones import cerca_de
+import pandas as pd
+
+from .relaciones import acceso_de, cerca_de
 from .validar import componente_principal, recortar_a_bbox, recortar_lugares, validar
 
 AMENITY_POIS = ["restaurant", "cafe", "fast_food", "bank", "pharmacy", "bar"]
@@ -54,12 +56,15 @@ def construir(sin_red: bool):
     nodos, tramos = componente_principal(nodos, tramos)
     descartados = n_nodos - len(nodos)
 
+    paradas = recortar_lugares(paradas_croma(DATA_DIR / "paradas_red_movilidad.json"))
+    accesos = features_osm(COMUNAS, {"railway": "subway_entrance"}, "accesos_metro", CACHE_DIR, sin_red=sin_red)
     lugares = unir_lugares(
         recortar_lugares(lugares_osm(features_osm(COMUNAS, TAGS_OSM, "lugares", CACHE_DIR, sin_red=sin_red))),
-        recortar_lugares(paradas_croma(DATA_DIR / "paradas_red_movilidad.json")),
+        paradas,
+        recortar_lugares(accesos_metro(accesos, paradas)),
     )
     tramos = marcar_banca_cerca(tramos, lugares)
-    relaciones = cerca_de(lugares, nodos)
+    relaciones = pd.concat([cerca_de(lugares, nodos), acceso_de(lugares)], ignore_index=True)
     return nodos, tramos, lugares, relaciones, descartados
 
 

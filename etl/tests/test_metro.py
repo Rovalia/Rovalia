@@ -126,3 +126,92 @@ def test_carga_escribe_los_andenes(db):
 
     n = cargar_andenes(db, andenes_croma(DATA_DIR / "metro_andenes.json"), esquema="rovalia_test")
     assert n == db.execute("select count(*) from rovalia_test.metro_andenes").fetchone()[0] > 50
+
+
+# --- Ticket 04: ruta_metro accesible ---------------------------------------------
+def acceso(db, id_, estacion, x_m, ref, wheelchair=None, elevator=None):
+    import json
+    atrib = {"estacion": estacion, "ref": ref, "wheelchair": wheelchair, "elevator": elevator}
+    db.execute("insert into lugares(id,tipo,nombre,geom,es_safepoint,atributos,fuente) values "
+               "(%s,'acceso_metro',%s,%s,false,%s,'test')", (id_, f"Acceso {ref}", _pt(en_x(x_m)), json.dumps(atrib)))
+
+
+def test_silla_descarta_el_anden_no_accesible_en_su_sentido(calle):
+    # TA (x=100) es la más cercana al origen, pero su andén hacia el este no es accesible; TC (x=300) sí.
+    anden(calle, "TA_LT_V1", "TA", "LT", "Este", 1, 0, 100, accesible=False)
+    anden(calle, "TC_LT_V1", "TC", "LT", "Este", 2, 30, 300)
+    anden(calle, "TB_LT_V1", "TB", "LT", "Este", 3, 150, 2900)
+    anden(calle, "TA_LT_V2", "TA", "LT", "Oeste", 3, 150, 100)   # el otro sentido sí es accesible
+    assert ruta_metro(calle, en_x(0), en_x(3000), "silla")["estaciones"] == {"subida": "TC", "bajada": "TB"}
+    assert ruta_metro(calle, en_x(0), en_x(3000), "normal")["estaciones"] == {"subida": "TA", "bajada": "TB"}
+
+
+def test_silla_termina_en_el_acceso_con_ascensor(calle):
+    linea_directa(calle, x_a=500, x_b=2900)
+    acceso(calle, -901, "TA", 400, "A", wheelchair="no")                    # el más cercano al origen
+    acceso(calle, -902, "TA", 600, "B", wheelchair="yes")
+    acceso(calle, -903, "TA", 700, "C", wheelchair="yes", elevator="yes")
+    silla = ruta_metro(calle, en_x(0), en_x(3000), "silla")
+    assert silla["segmentos"][1]["acceso_subida"]["ref"] == "C"
+    assert silla["segmentos"][0]["ruta"]["largo_m"] == pytest.approx(700, rel=0.05)
+    normal = ruta_metro(calle, en_x(0), en_x(3000), "normal")
+    assert normal["segmentos"][1]["acceso_subida"]["ref"] == "A"
+    assert normal["segmentos"][0]["ruta"]["largo_m"] == pytest.approx(400, rel=0.05)
+
+
+def test_estacion_sin_accesos_usa_su_centro_y_lo_marca(calle):
+    linea_directa(calle)
+    acceso(calle, -904, "TA", 200, "A", wheelchair="yes")
+    r = ruta_metro(calle, en_x(0), en_x(3000), "silla")
+    metro = r["segmentos"][1]
+    assert metro["acceso_subida"]["ref"] == "A" and metro["acceso_bajada"] is None
+    assert r["sin_acceso_etiquetado"] == ["TB"]
+    assert metro["anden_subida"] == "TA_LT_V1" and metro["anden_bajada"] == "TB_LT_V1"
+
+
+# --- ETL: accesos de Metro desde OSM --------------------------------------------
+def _estaciones_croma():
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from conftest import a_lonlat
+    g = gpd.GeoDataFrame({"tipo": ["parada", "parada", "parada"], "nombre": ["Tobalaba", "Salvador", "Bus"],
+                          "atributos": [{"stop_id": "TB-TOB", "sistemas": ["metro"]},
+                                        {"stop_id": "SA", "sistemas": ["metro"]},
+                                        {"stop_id": "PC1", "sistemas": ["bus"]}]},
+                         geometry=[Point(a_lonlat(0, 0)), Point(a_lonlat(2000, 0)), Point(a_lonlat(1000, 0))],
+                         crs="EPSG:4326").rename_geometry("geom")
+    return g
+
+
+def test_accesos_metro_toman_la_estacion_mas_cercana():
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from conftest import a_lonlat
+    from rovalia_etl.metro import accesos_metro
+
+    f = gpd.GeoDataFrame({"railway": ["subway_entrance"] * 4, "ref": ["B", "A", "C", "Z"],
+                          "wheelchair": ["yes", None, "yes", None], "elevator": ["yes", None, "yes", None],
+                          "name": ["Tobalaba B", None, None, None]},
+                         geometry=[Point(a_lonlat(60, 20)), Point(a_lonlat(-80, 0)),
+                                   Point(a_lonlat(2050, 10)), Point(a_lonlat(1000, 10))],   # Z: solo junto a un bus
+                         crs="EPSG:4326")
+    a = accesos_metro(f, _estaciones_croma())
+    assert list(a["tipo"]) == ["acceso_metro"] * 3
+    por_ref = {x["ref"]: x for x in a["atributos"]}
+    assert set(por_ref) == {"A", "B", "C"}
+    assert por_ref["B"] == {"estacion": "TB-TOB", "ref": "B", "wheelchair": "yes", "elevator": "yes"}
+    assert por_ref["A"]["estacion"] == "TB-TOB" and por_ref["A"]["wheelchair"] is None
+    assert por_ref["C"]["estacion"] == "SA"
+    assert set(a["fuente"]) == {"osm"} and not a["es_safepoint"].any()
+
+
+def test_acceso_de_relaciona_el_acceso_con_su_estacion():
+    import pandas as pd
+    from rovalia_etl.relaciones import acceso_de
+
+    lugares = pd.DataFrame({"id": [1, 2, 3], "tipo": ["parada", "acceso_metro", "acceso_metro"],
+                            "atributos": [{"stop_id": "TB-TOB"}, {"estacion": "TB-TOB", "ref": "B"},
+                                          {"estacion": "XX", "ref": "A"}]})
+    r = acceso_de(lugares)
+    assert r.to_dict("records") == [{"origen_id": 2, "destino_tipo": "lugar", "destino_id": 1,
+                                     "tipo": "acceso_de", "atributos": {}}]

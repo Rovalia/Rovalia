@@ -32,3 +32,14 @@ def cerca_de(lugares: gpd.GeoDataFrame, nodos: gpd.GeoDataFrame, radio_m: float 
         "atributos": [{"distancia_m": int(round(d))} for d in dist],
     })
     return r[[d <= radio_m for d in dist]].reset_index(drop=True)
+
+
+def acceso_de(lugares) -> pd.DataFrame:
+    """acceso_metro —acceso_de→ su estación (el lugar 'parada' de Croma con ese stop_id)."""
+    estacion = {a.get("stop_id"): i for i, t, a in zip(lugares["id"], lugares["tipo"], lugares["atributos"])
+                if t == "parada" and a.get("stop_id")}
+    filas = [{"origen_id": i, "destino_tipo": "lugar", "destino_id": estacion[a["estacion"]],
+              "tipo": "acceso_de", "atributos": {}}
+             for i, t, a in zip(lugares["id"], lugares["tipo"], lugares["atributos"])
+             if t == "acceso_metro" and a.get("estacion") in estacion]
+    return pd.DataFrame(filas, columns=COLUMNAS)
