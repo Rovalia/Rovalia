@@ -23,6 +23,25 @@ test("Cerca, con todas las secciones a la vista, no tiene violaciones de axe", a
   expect(r.violations.map(v => `${v.id}: ${v.help} (${v.nodes.map(n => n.target.join(" ")).join(", ")})`)).toEqual([]);
 });
 
+test("Cerca abre sin registro: no pide correo ni deja la app detrás de un formulario", () => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  expect(doc.querySelector("input[type=email]")).toBeNull();
+  expect(doc.getElementById("registration-form")).toBeNull();
+  // Lo simulado (tutor) solo se muestra con ?demo.
+  for (const demo of doc.querySelectorAll("[data-demo]")) expect(demo.hasAttribute("hidden")).toBe(true);
+});
+
+test("Un peligro se avisa con un toque: cada tipo es un botón que envía", () => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const tipos = [...doc.querySelectorAll<HTMLButtonElement>("#hazard-form .hazard-types button")];
+  expect(tipos.length).toBe(8);
+  for (const boton of tipos) {
+    expect(boton.type).toBe("submit");
+    expect(boton.name).toBe("tipo");
+  }
+  expect(doc.querySelector("#hazard-form input[type=radio]")).toBeNull();
+});
+
 test("Trayectos no pide la clave de Supabase ni ofrece el perfil 'ciego'", () => {
   expect(html).not.toContain("backend-key");
   expect(html).not.toContain('value="ciego"');

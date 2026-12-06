@@ -13,3 +13,6 @@ vision/*.pt
 vision/*.ts
 vision/*.onnx
 vision/fotos/
+
+# Caché de la CLI de Supabase
+supabase/.temp/
