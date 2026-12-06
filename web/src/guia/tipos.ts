@@ -19,6 +19,9 @@ export const OBSTACULOS: readonly string[] = [
   "columna",
 ];
 
+/** Superficies: no se anuncian por sí solas; sirven para saber si algo tapa la cámara. */
+export const SUPERFICIES: readonly string[] = ["pared"];
+
 /** Un cuadro de cámara: JPEG para el detector remoto e ImageData para el local. */
 export type Cuadro = { jpeg: Blob; imagen: ImageData };
 
@@ -43,6 +46,7 @@ export const CONF_MINIMA = 0.35;
  * Umbral propio, más bajo, para clases difíciles: la puerta de madera lejana da ~0,15–0,3.
  * Con confianza bajo `CONF_MINIMA`, la guía confirma la clave en 2 de 3 cuadros antes de anunciarla.
  */
-export const CONF_POR_CLASE: Readonly<Record<string, number>> = { puerta: 0.15 };
+// "pared" 0,4: la puerta pegada a la cámara da 0,45 y las paredes de madera lejanas, 0,25-0,32.
+export const CONF_POR_CLASE: Readonly<Record<string, number>> = { puerta: 0.15, pared: 0.4 };
 
 export const confMinima = (clase: string): number => CONF_POR_CLASE[clase] ?? CONF_MINIMA;

@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import info from "../../public/modelos/clases.json";
-import { OBJETIVOS, OBSTACULOS } from "../../src/guia/tipos";
+import { OBJETIVOS, OBSTACULOS, SUPERFICIES } from "../../src/guia/tipos";
 
-test("toda clase de clases.json es un objetivo o un obstáculo de la página", () => {
-  const conocidas = new Set<string>([...OBJETIVOS, ...OBSTACULOS]);
+test("toda clase de clases.json es un objetivo, un obstáculo o una superficie de la página", () => {
+  const conocidas = new Set<string>([...OBJETIVOS, ...OBSTACULOS, ...SUPERFICIES]);
   for (const clase of info.clases) expect(conocidas.has(clase), clase).toBe(true);
 });
 

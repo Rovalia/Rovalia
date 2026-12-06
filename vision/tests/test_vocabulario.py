@@ -1,4 +1,4 @@
-from vocabulario import CLASES, OBJETIVOS, OBSTACULOS, VOCABULARIO
+from vocabulario import CLASES, OBJETIVOS, OBSTACULOS, SUPERFICIES, VOCABULARIO
 
 
 def test_orden_de_objetivos():
@@ -17,7 +17,7 @@ def test_las_11_originales_no_cambian_de_lugar():
 
 
 def test_prototipos_nuevos_al_final():
-    assert len(VOCABULARIO) == 17
+    assert len(VOCABULARIO) == 18
     assert VOCABULARIO[11:] == [
         ("a photo of a glass door", "puerta"),
         ("a table", "mesa"),
@@ -25,11 +25,24 @@ def test_prototipos_nuevos_al_final():
         ("a counter", "mostrador"),
         ("a flower pot", "macetero"),
         ("a pillar", "columna"),
+        ("a wall", "pared"),
     ]
 
 
-def test_toda_clave_es_objetivo_u_obstaculo():
-    assert set(CLASES) == OBJETIVOS | OBSTACULOS
+def test_toda_clave_es_objetivo_obstaculo_o_superficie():
+    assert set(CLASES) == OBJETIVOS | OBSTACULOS | SUPERFICIES
+
+
+def test_superficies_aparte():
+    assert SUPERFICIES == frozenset({"pared"})
+    assert not (SUPERFICIES & (OBJETIVOS | OBSTACULOS))
+
+
+def test_pared_con_ensamble_y_umbral_propio():
+    from vocabulario import DESCRIPCIONES, conf_minima
+
+    assert DESCRIPCIONES["a wall"] == ["a wall", "a wooden wall panel"]
+    assert conf_minima("pared") == 0.4
 
 
 def test_nombres_en_ingles_sin_repetir():
