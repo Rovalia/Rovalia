@@ -43,7 +43,7 @@ Decisiones del equipo (2026-12-06):
 
 1. La guía calla (`voz.callar()`). El pitido se pausa y vuelve al terminar. Las frases de la cámara y de la navegación esperan, como si la voz estuviera ocupada.
 2. El celular vibra (`navigator.vibrate(60)`, si existe) y suena un tono corto, distinto del pitido de proximidad.
-3. Escucha hasta **6 s** (`ESCUCHA_MAX_MS`), con un solo resultado, en `es-CL`.
+3. Escucha hasta **6 s** (`ESCUCHA_MAX_MS`), con un solo resultado, en `es-CL`. Los 6 s cuentan desde que empieza a llegar el audio (`onaudiostart`), no desde `start()`: el permiso del micrófono y el arranque del reconocedor no se los comen. Antes del audio corre otro límite, **15 s** (`INICIO_MAX_MS`); pasado, se aborta con "No escuché nada.". Pasados los 6 s se le pide que se detenga (`stop()`: lo que alcanzó a oír llega como resultado) y, si el final no llega en 1,5 s (`GRACIA_MS`), se aborta.
 4. Otro toque doble mientras escucha **cancela**, sin decir nada.
 5. Al terminar, con un texto o con un error, se dice la respuesta, que es **urgente**: corta lo que haya.
 6. **Los avisos del sistema** (`anunciar`: cámara que falla, sin permiso de ubicación, modo sin conexión) no se dicen encima del micrófono:
@@ -60,7 +60,7 @@ Decisiones del equipo (2026-12-06):
 
 | Error | Frase |
 |---|---|
-| `no-speech`, o los 6 s sin texto | "No escuché nada." |
+| `no-speech`, los 6 s sin texto, o 15 s sin que empiece el audio | "No escuché nada." |
 | `not-allowed`, `service-not-allowed` | "Necesito permiso para usar el micrófono." |
 | `network`, o `navigator.onLine === false` antes de empezar | "Sin conexión no puedo entender pedidos por voz." |
 | Sin la API | "Este navegador no entiende pedidos por voz." |
@@ -208,7 +208,8 @@ Las reglas 3 a 7 dan `ir`, haya o no un verbo ("llévame", "quiero ir", "dónde 
   - un texto llega como `textos`;
   - `no-speech`, `not-allowed`, `network` y `aborted` se traducen;
   - sin API da `no_soportado`;
-  - a los 6 s se detiene.
+  - a los 6 s desde `onaudiostart` se detiene (antes del audio, los 6 s no corren);
+  - sin audio a los 15 s, aborta con `nada`.
 - **`atender.ts`:** cada fila de la tabla de §4.
 - **`destinos.ts`:**
   - `lugarMasCercano` elige el más cercano del tipo pedido e ignora los otros tipos, y da null si no hay;

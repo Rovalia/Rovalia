@@ -1,7 +1,10 @@
 // web/src/guia/escucha.ts
 // Escucha un pedido con el reconocedor del navegador (Web Speech API): un solo resultado, hasta 6 s, en es-CL.
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-guia-voz-design.md §2.4
+/** Cuánto se escucha, desde que empieza a llegar el audio (`onaudiostart`). */
 export const ESCUCHA_MAX_MS = 6000;
+/** Antes del audio (permiso del micrófono, arranque del reconocedor): pasado esto sin audio, no escuchó nada. */
+export const INICIO_MAX_MS = 15_000;
 /** Tras pedirle que se detenga, cuánto se espera su final antes de darlo por terminado. */
 export const GRACIA_MS = 1500;
 
@@ -47,6 +50,8 @@ export type Reconocedor = {
   onresult: ((e: EventoResultado) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  /** Empezó a llegar el audio del micrófono. */
+  onaudiostart: (() => void) | null;
   start(): void;
   stop(): void;
   abort(): void;
@@ -127,18 +132,26 @@ export function crearEscucha(entorno: EntornoEscucha = entornoNavegador()): Escu
           rec.onerror = (e) => terminar({ error: errorDeReconocedor(e.error) });
           rec.onend = () => terminar({ error: "nada" });
           const r = rec;
-          relojes.push(
-            programar(() => {
-              r.stop(); // lo que alcanzó a oír llega como resultado
-              relojes.push(
-                programar(() => {
-                  if (listo) return;
-                  r.abort();
-                  terminar({ error: "nada" });
-                }, GRACIA_MS),
-              );
-            }, ESCUCHA_MAX_MS),
-          );
+          const nada = () => {
+            if (listo) return;
+            r.abort();
+            terminar({ error: "nada" });
+          };
+          // Antes del audio corre solo el límite de inicio: el permiso del micrófono no se come los 6 s.
+          const cancelarInicio = programar(nada, INICIO_MAX_MS);
+          relojes.push(cancelarInicio);
+          let conAudio = false;
+          rec.onaudiostart = () => {
+            if (conAudio || listo) return;
+            conAudio = true;
+            cancelarInicio();
+            relojes.push(
+              programar(() => {
+                r.stop(); // lo que alcanzó a oír llega como resultado
+                relojes.push(programar(nada, GRACIA_MS));
+              }, ESCUCHA_MAX_MS),
+            );
+          };
           try {
             r.start();
           } catch {

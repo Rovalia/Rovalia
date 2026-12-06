@@ -1,7 +1,7 @@
 // web/test/guia/escucha.test.ts
 import { expect, test } from "vitest";
 import {
-  crearEscucha, ESCUCHA_MAX_MS, fraseDeErrorEscucha, todasLasFrasesEscucha,
+  crearEscucha, ESCUCHA_MAX_MS, fraseDeErrorEscucha, INICIO_MAX_MS, todasLasFrasesEscucha,
   type ClaseReconocedor, type EventoResultado, type Reconocedor,
 } from "../../src/guia/escucha";
 import { esperarSinOrdenes } from "./sinOrdenes";
@@ -20,6 +20,7 @@ function claseFalsa(disponible?: string) {
     onresult: ((e: EventoResultado) => void) | null = null;
     onerror: ((e: { error: string }) => void) | null = null;
     onend: (() => void) | null = null;
+    onaudiostart: (() => void) | null = null;
     empezado = false;
     detenido = false;
     abortado = false;
@@ -123,12 +124,41 @@ test("termina sin resultado: no escuchó nada", async () => {
   expect(await r).toEqual({ error: "nada" });
 });
 
+test("los 6 s cuentan desde que empieza el audio, no desde start(): el permiso del micrófono no se los come", async () => {
+  const { C, creados } = claseFalsa();
+  const reloj = relojFalso();
+  const e = crearEscucha({ Reconocedor: C, enLinea: () => true, programar: reloj.programar });
+  void e.escuchar();
+  await tic();
+  reloj.correr(ESCUCHA_MAX_MS);
+  expect(creados[0].detenido).toBe(false);
+  creados[0].onaudiostart?.();
+  reloj.correr(INICIO_MAX_MS); // el límite de inicio ya no corre
+  expect(creados[0].abortado).toBe(false);
+  reloj.correr(ESCUCHA_MAX_MS);
+  expect(creados[0].detenido).toBe(true);
+});
+
+test("si el audio no empieza en 15 s, aborta: no escuchó nada", async () => {
+  const { C, creados } = claseFalsa();
+  const reloj = relojFalso();
+  const e = crearEscucha({ Reconocedor: C, enLinea: () => true, programar: reloj.programar });
+  const r = e.escuchar();
+  await tic();
+  expect(INICIO_MAX_MS).toBe(15_000);
+  reloj.correr(INICIO_MAX_MS);
+  expect(creados[0].abortado).toBe(true);
+  expect(await r).toEqual({ error: "nada" });
+  expect(reloj.tareas.every((t) => !t.viva)).toBe(true);
+});
+
 test("a los 6 s se detiene; si el final no llega, se da por terminado", async () => {
   const { C, creados } = claseFalsa();
   const reloj = relojFalso();
   const e = crearEscucha({ Reconocedor: C, enLinea: () => true, programar: reloj.programar });
   const r = e.escuchar();
   await tic();
+  creados[0].onaudiostart?.();
   reloj.correr(ESCUCHA_MAX_MS);
   expect(creados[0].detenido).toBe(true);
   const gracia = reloj.tareas.find((t) => t.viva)!;
@@ -143,6 +173,7 @@ test("a los 6 s, lo que alcanzó a oír igual llega", async () => {
   const e = crearEscucha({ Reconocedor: C, enLinea: () => true, programar: reloj.programar });
   const r = e.escuchar();
   await tic();
+  creados[0].onaudiostart?.();
   reloj.correr(ESCUCHA_MAX_MS);
   creados[0].onresult?.(alternativas("repite"));
   expect(await r).toEqual({ textos: ["repite"] });
