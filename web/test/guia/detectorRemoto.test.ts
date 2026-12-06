@@ -127,6 +127,29 @@ test("tras desconectarse, la siguiente llamada abre un socket nuevo", async () =
   await expect(p2).resolves.toEqual([]);
 });
 
+test("el cierre tardío de un socket viejo no rechaza la petición en el socket nuevo", async () => {
+  const sockets: SocketFalso[] = [];
+  const r = new DetectorRemoto("wss://x/ws", {
+    crearSocket: () => {
+      const s = new SocketFalso();
+      sockets.push(s);
+      return s as unknown as WebSocket;
+    },
+  });
+  const p1 = r.detectar(cuadro());
+  await vi.waitFor(() => expect(sockets[0].enviados.length).toBe(1));
+  sockets[0].responder({ id: sockets[0].ultimoId(), ms: 1, detecciones: [] });
+  await p1;
+  // El socket viejo queda cerrado, pero su evento close llega más tarde.
+  sockets[0].readyState = 3;
+  await expect(r.detectar(cuadro())).rejects.toThrow("desconectado");
+  const p2 = r.detectar(cuadro());
+  await vi.waitFor(() => expect(sockets[1]?.enviados.length).toBe(1));
+  sockets[0].onclose?.({});
+  sockets[1].responder({ id: sockets[1].ultimoId(), ms: 1, detecciones: [det] });
+  await expect(p2).resolves.toEqual([det]);
+});
+
 function almacenFalso(): Storage {
   const m = new Map<string, string>();
   return {

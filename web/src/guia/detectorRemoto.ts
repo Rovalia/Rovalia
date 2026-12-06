@@ -9,6 +9,7 @@ type Opciones = { timeoutMs?: number; crearSocket?: (url: string) => WebSocket }
 
 type Pendiente = {
   id: number;
+  socket: WebSocket;
   resolver: (d: Deteccion[]) => void;
   rechazar: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -45,7 +46,7 @@ export class DetectorRemoto implements Detector {
 
     return new Promise<Deteccion[]>((resolver, rechazar) => {
       const timer = setTimeout(() => this.terminar(new Error("timeout"), id), this.timeoutMs);
-      this.pendiente = { id, resolver, rechazar, timer };
+      this.pendiente = { id, socket, resolver, rechazar, timer };
       void this.enviar(socket, id, cuadro.jpeg);
     });
   }
@@ -64,7 +65,8 @@ export class DetectorRemoto implements Detector {
     s.onmessage = (e: MessageEvent) => this.recibir(e.data);
     s.onclose = () => {
       if (this.socket === s) this.socket = null;
-      this.terminar(new Error("desconectado"));
+      // Solo afecta a la petición enviada por este socket, no a una de un socket nuevo.
+      if (this.pendiente?.socket === s) this.terminar(new Error("desconectado"));
     };
     s.onerror = () => {
       /* el cierre llega por onclose */
