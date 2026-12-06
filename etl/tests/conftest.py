@@ -72,3 +72,42 @@ def grafo_dos_caminos(db, request):
                (_pt((C[0] + 30 * M_LAT, C[1])),))
     db.execute("insert into relaciones(origen_id,destino_tipo,destino_id,tipo,atributos) values (-101,'nodo',-103,'cerca_de','{\"distancia_m\":30}')")
     return db
+
+
+# --- mini_red: nodos y tramos sintéticos como los que produce red_a_gdfs ---------
+def a_lonlat(x_m, y_m):
+    """Metros (este, norte) desde ZONA_TEST → (lon, lat)."""
+    return (LON0 + x_m * M_LON, LAT0 + y_m * M_LAT)
+
+
+@pytest.fixture
+def mini_red():
+    import geopandas as gpd
+    from shapely.geometry import LineString, Point
+
+    pos = {1: (0, 0), 2: (200, 0),      # primary
+           3: (0, 10), 4: (200, 10),    # vereda a 10 m
+           5: (0, 50), 6: (200, 50),    # vereda a 50 m de toda vía
+           7: (500, 500), 8: (520, 500)}  # isla
+    nodos = gpd.GeoDataFrame(
+        {"id": list(pos), "kerb": [None] * 8, "semaforo_sonoro": [False] * 8, "tactil": [False] * 8},
+        geometry=[Point(a_lonlat(*p)) for p in pos.values()], crs="EPSG:4326")
+    filas = [  # id, s, t, highway, footway
+        (1, 1, 2, "primary", None),
+        (2, 3, 4, "footway", "sidewalk"),
+        (3, 3, 1, "footway", "crossing"),
+        (4, 5, 6, "footway", "sidewalk"),
+        (5, 3, 5, "footway", None),          # enlace: la vereda lejana queda conectada
+        (6, 4, 6, "steps", None),
+        (7, 7, 8, "footway", None),          # tramo suelto
+    ]
+    tramos = gpd.GeoDataFrame(
+        {"id": [f[0] for f in filas], "source": [f[1] for f in filas], "target": [f[2] for f in filas],
+         "highway": [f[3] for f in filas], "footway": [f[4] for f in filas],
+         "wheelchair": [None] * len(filas), "incline": [None] * len(filas),
+         "osm_id": [100 + f[0] for f in filas], "pendiente_pct": [None] * len(filas)},
+        geometry=[LineString([a_lonlat(*pos[f[1]]), a_lonlat(*pos[f[2]])]) for f in filas], crs="EPSG:4326")
+    tramos["largo_m"] = tramos.to_crs("EPSG:32719").length
+    nodos = nodos.rename_geometry("geom")
+    tramos = tramos.rename_geometry("geom")
+    return nodos, tramos
