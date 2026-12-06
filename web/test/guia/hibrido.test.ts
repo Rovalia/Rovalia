@@ -113,7 +113,7 @@ test("si el modelo local no carga, no se reintenta en cada cuadro sino a los 10 
   expect(crear).toHaveBeenCalledTimes(2);
 });
 
-const AVISO_COCO = "En modo sin conexión solo reconozco bancas y obstáculos.";
+const AVISO_COCO = "Con este modelo solo reconozco bancas y obstáculos.";
 const localCoco: Detector = { detectar: async () => DE_LOCAL, aviso: AVISO_COCO };
 
 test("respaldo limitado (COCO): el aviso se dice al pasar a local, no al precargar", async () => {

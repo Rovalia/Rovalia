@@ -1,11 +1,12 @@
-// Pantalla de la guía por cámara y ciclo principal: capturar → detectar → decidir → voz y tono.
-import { crearTono, crearVoz, type Tono, type Voz } from "./audio";
+// Pantalla de la guía por cámara y ciclo principal: capturar → detectar → decidir → voz y pitido.
+import { crearTono, crearVoz, type ReproductorTono, type Voz } from "./audio";
 import { abrirCamara, capturar, cerrarCamara, mantenerPantalla } from "./camara";
 import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
 import { DetectorHibrido } from "./hibrido";
 import { crearGuia } from "./orientacion";
-import { OBJETIVOS, type Cuadro, type Detector, type Objetivo } from "./tipos";
+import { prepararSinConexion } from "./sinConexion";
+import type { Cuadro, Detector } from "./tipos";
 
 export type Camara = {
   abrir(video: HTMLVideoElement): Promise<void>;
@@ -15,7 +16,7 @@ export type Camara = {
   cerrar(video: HTMLVideoElement): void;
 };
 
-export type DepsGuia = { detector: Detector; voz: Voz; tono: Tono; camara: Camara };
+export type DepsGuia = { detector: Detector; voz: Voz; tono: ReproductorTono; camara: Camara };
 
 export const TEXTO_INICIO =
   "Rovalia describe lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
@@ -27,14 +28,6 @@ const CADENCIA_MS = 250;
 export const AVISO_FALLA = "La guía no está funcionando. Pide ayuda o revisa la conexión.";
 const FALLOS_PARA_AVISAR = 3;
 const AVISO_FALLA_CADA_MS = 10_000;
-
-const NOMBRE: Record<Objetivo, string> = {
-  puerta: "Puerta",
-  escalera: "Escalera",
-  ascensor: "Ascensor",
-  banca: "Banca",
-  salida: "Salida",
-};
 
 export function mensajeDeErrorDeCamara(e: unknown): string {
   const nombre = (e as { name?: string } | null)?.name ?? "";
@@ -61,21 +54,17 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     <main class="guia">
       <h1>Guía por cámara</h1>
       <p class="aviso">${TEXTO_INICIO}</p>
-      <h2 id="titulo-objetivo">¿Qué buscas?</h2>
-      <div class="objetivos" role="group" aria-labelledby="titulo-objetivo"></div>
       <button type="button" class="principal">Empezar guía</button>
       <p class="frase"></p>
       <p class="estado" aria-live="assertive" aria-atomic="true"></p>
       <video class="camara" aria-hidden="true" muted playsinline></video>
     </main>`;
 
-  const grupo = raiz.querySelector(".objetivos") as HTMLElement;
   const principal = raiz.querySelector(".principal") as HTMLButtonElement;
   const estado = raiz.querySelector(".estado") as HTMLElement;
   const fraseVisible = raiz.querySelector(".frase") as HTMLElement;
   const video = raiz.querySelector("video") as HTMLVideoElement;
 
-  let objetivo: Objetivo | null = null;
   let guia: ReturnType<typeof crearGuia> | null = null;
   /** Cambia en cada inicio o pausa: un ciclo viejo se detiene al ver que no es el suyo. */
   let turno = 0;
@@ -83,16 +72,6 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   let soltarPantalla: (() => void) | null = null;
   let fallosSeguidos = 0;
   let ultimoAvisoFalla = -Infinity;
-
-  const botones = OBJETIVOS.map((o) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = NOMBRE[o];
-    b.setAttribute("aria-pressed", "false");
-    b.addEventListener("click", () => elegir(o));
-    grupo.append(b);
-    return [o, b] as const;
-  });
 
   /** Frases de guía: las dice la voz; aquí solo se ven (no es región viva, para no oírlas dos veces). */
   function mostrar(frase: string) {
@@ -110,12 +89,6 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     mostrarEstado(frase);
   }
 
-  function elegir(o: Objetivo) {
-    objetivo = o;
-    for (const [clave, b] of botones) b.setAttribute("aria-pressed", String(clave === o));
-    guia = crearGuia(o);
-  }
-
   function ponerBoton() {
     principal.textContent = activo ? "Pausar guía" : "Empezar guía";
   }
@@ -130,14 +103,15 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
         const m = guia.decidir(dets, performance.now());
         tono.actualizar(m.tono);
         if (m.frase) {
-          voz.decir(m.frase, m.urgente ?? false);
+          voz.decir(m.frase, m.urgente);
           mostrar(m.frase);
         }
         fallosSeguidos = 0;
       } catch {
         // Un cuadro que falla (p. ej. el modelo local no cargó) no detiene la guía, pero no se calla.
         if (!activo || turno !== miTurno) break;
-        tono.actualizar(null);
+        guia?.silenciarTono();
+        tono.actualizar(null); // sin detección no se sabe qué hay en el camino
         fallosSeguidos++;
         const ahora = performance.now();
         if (fallosSeguidos >= FALLOS_PARA_AVISAR && ahora - ultimoAvisoFalla >= AVISO_FALLA_CADA_MS) {
@@ -150,11 +124,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   }
 
   async function empezar() {
-    if (!objetivo) {
-      anunciar("Elige primero qué buscas: puerta, escalera, ascensor, banca o salida.");
-      return;
-    }
-    tono.preparar?.(); // dentro del gesto del usuario
+    tono.preparar(); // dentro del gesto del usuario: algunos navegadores solo dejan sonar desde ahí
+    guia = crearGuia(); // estado limpio: al reanudar no arrastra un "Pasaste" viejo
     activo = true;
     const miTurno = ++turno;
     ponerBoton();
@@ -187,8 +158,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   function pausar() {
     activo = false;
     turno++;
-    tono.detener();
     voz.callar();
+    tono.detener();
     camara.cerrar(video);
     soltarPantalla?.();
     soltarPantalla = null;
@@ -204,25 +175,30 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     }
   });
 
-  return { anunciar, pausar, empezar };
+  return { anunciar, informar: mostrarEstado, pausar, empezar };
 }
 
-/** Arranque de la página real: detector híbrido (notebook + celular), voz, tono y cámara. */
+/** Arranque de la página real: el modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo), voz, pitido y cámara. */
 export function iniciar(raiz: HTMLElement): void {
   const url = urlServidor(location, localStorage);
   const remoto = url ? new DetectorRemoto(url) : null;
   let pantalla: ReturnType<typeof pantallaGuia> | null = null;
   const avisar = (frase: string) => pantalla?.anunciar(frase);
 
-  // El aviso del respaldo limitado (DetectorLocal.aviso) lo dice el híbrido al pasar a local.
+  // El aviso del modelo limitado (DetectorLocal.aviso) lo dice el detector al usar el modelo del celular.
   const local = async () => {
     const base = import.meta.env.BASE_URL;
     return DetectorLocal.crear(`${base}modelos/guia.onnx`, `${base}modelos/clases.json`);
   };
 
   const detector = new DetectorHibrido(remoto, local, avisar);
-  // El modelo del celular se descarga ya, mientras hay red: el respaldo debe servir aunque se corte el wifi.
+  // El modelo del celular se descarga ya, mientras hay red: debe servir aunque se corte el wifi.
   void detector.precargar();
+  // La página, el código y el modelo quedan guardados: la próxima vez abre sin internet.
+  // Solo en el build: en desarrollo, un service worker serviría archivos viejos.
+  if (import.meta.env.PROD) {
+    void prepararSinConexion(`${import.meta.env.BASE_URL}sw.js`, (texto) => pantalla?.informar(texto));
+  }
 
   pantalla = pantallaGuia(raiz, {
     detector,
