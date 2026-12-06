@@ -1,7 +1,7 @@
 """Generador del seed del salón (sin base de datos)."""
 import pytest
 
-from rovalia_etl.salon import BALIZAS, Medidas, construir, etiqueta, sql
+from rovalia_etl.salon import BALIZAS, CATALOGO, Medidas, asignar_lugares, construir, etiqueta, sql
 
 
 def test_numeracion_en_zigzag_como_el_plano():
@@ -42,6 +42,35 @@ def test_sql_es_una_transaccion():
     texto = sql(construir(Medidas()))
     assert texto.splitlines()[1] == "begin;" and texto.rstrip().endswith("commit;")
     assert "'auditorio-demo'" in texto
+
+
+def test_lugares_al_azar_pero_siempre_iguales():
+    s = construir(Medidas())
+    nombres = [p["nombre"] for p in s["puestos"] if p["nombre"]]
+    assert len(nombres) == sum(len(n) for _, n, _ in CATALOGO) + 1  # + la peluquería
+    assert len(set(nombres)) == len(nombres)
+    assert sum(1 for p in s["puestos"] if p["nombre"] is None) == 63 - len(nombres)
+    pelu = next(p for p in s["puestos"] if p["nombre"] == "Peluquería Calma")
+    assert pelu["codigo"] == "A12" and pelu["protocolo"] == "si"
+    # Misma semilla, mismo reparto; otra semilla, otro.
+    codigos = [p["codigo"] for p in s["puestos"]]
+    assert asignar_lugares(codigos) == asignar_lugares(codigos)
+    assert asignar_lugares(codigos, semilla=1) != asignar_lugares(codigos)
+
+
+def test_cada_local_con_protocolo_o_ruidoso_es_una_zona_de_su_puesto():
+    s = construir(Medidas())
+    zonas = {z["codigo"]: z for z in s["zonas"]}
+    for p in s["puestos"]:
+        if p["protocolo"] == "si":
+            z = zonas[f"protocolo-{p['codigo'].lower()}"]
+            assert (z["tipo"], z["rect"]) == ("lugar_con_protocolo", p["rect"]) and p["nombre"] in z["mensaje"]
+        elif p["protocolo"] == "ruido":
+            z = zonas[f"ruido-{p['codigo'].lower()}"]
+            assert (z["tipo"], z["rect"]) == ("ruido", p["rect"])
+    dinamicas = {z["codigo"] for z in s["zonas"] if z["dinamica"]}
+    assert dinamicas == {"congestion-a2", "accidente-a28", "congestion-a31"}
+    assert "'A12', 'Peluquería Calma', 'Peluquería', 'POLYGON(" in sql(s)
 
 
 def test_georreferencia_opcional():

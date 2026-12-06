@@ -15,12 +15,16 @@ Coordenadas en metros, origen en la esquina de arriba del escenario: x hacia el 
 abajo. Los cruces de pasillos son los nodos del grafo (8 pasillos verticales × 7 horizontales).
 Con las medidas reales del salón, vuelve a correrlo con los argumentos.
 
+Lugares: cada puesto lleva un local de nombre inventado (CATALOGO), repartido al azar con una semilla
+fija; los que sobran quedan libres. Los locales con protocolo y los ruidosos son zonas de un puesto.
+
 Georreferencia (opcional): --origen es la lat/lon de la esquina de arriba del escenario (el punto 0, 0)
 y --giro el rumbo, desde el norte y en sentido horario, de la línea que va del escenario al fondo.
 """
 from __future__ import annotations
 
 import argparse
+import random
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,6 +44,55 @@ BALIZAS = {
     "R7": (5, 0), "R8": (7, 0), "R9": (6, 5), "R10": (3, 5), "R11": (5, 1),
     "R12": (0, 1), "R13": (0, 5), "R14": (3, 4), "R15": (6, 4),
 }
+
+# Locales de la demo (nombres inventados): (categoría, nombres, protocolo). "si" = con protocolo para personas
+# neurodivergentes (zona lugar_con_protocolo, la ruta lo ofrece como refugio); "ruido" = ruidoso y sin
+# protocolo (zona de ruido, el perfil neuro lo esquiva); None = sin zona. Se reparten al azar con SEMILLA,
+# así el seed sale igual cada vez; los puestos que sobran quedan libres.
+CATALOGO = [
+    ("Cafetería", ["Café Aromo", "Café del Puerto", "Café Tostado"], None),
+    ("Panadería", ["Panadería La Espiga", "Pan de Masa Madre"], None),
+    ("Heladería", ["Heladería Glaciar", "Helados Nieve Alta"], None),
+    ("Farmacia", ["Farmacia Alerce", "Farmacia del Barrio"], "si"),
+    ("Óptica", ["Óptica Mirada", "Óptica Lente Claro"], None),
+    ("Librería", ["Librería Página Viva", "Libros del Sur"], "si"),
+    ("Papelería", ["Papelería Lápiz Azul"], None),
+    ("Juguetería", ["Juguetería Trompo", "Juguetes Volantín"], "ruido"),
+    ("Música", ["Discos Vinilo Sur", "Tienda Guitarra Roja"], "ruido"),
+    ("Electrónica", ["Electro Chispa", "Mundo Pixel"], "ruido"),
+    ("Videojuegos", ["Arcade Ficha", "Gamer Zona"], "ruido"),
+    ("Ropa", ["Tienda Telar", "Ropa Lana Fina", "Moda Algodón"], None),
+    ("Zapatería", ["Zapatería Paso Firme"], None),
+    ("Florería", ["Florería Copihue", "Flores Añañuca"], "si"),
+    ("Joyería", ["Joyería Cuarzo"], None),
+    ("Perfumería", ["Perfumería Brisa"], None),
+    ("Mascotas", ["Mascotas Huella", "Tienda Patitas"], None),
+    ("Artesanía", ["Artesanía Greda", "Tejidos Mapu"], "si"),
+    ("Barbería", ["Barbería Navaja"], "ruido"),
+    ("Comida", ["Sushi Ola", "Completos El Andén", "Empanadas La Fonda", "Pizzería Horno Vivo"], "ruido"),
+    ("Jugos", ["Jugos Maqui", "Jugos Frutilla"], None),
+    ("Servicios", ["Cajero automático", "Punto de información", "Punto de carga de celulares"], None),
+    ("Salud", ["Enfermería", "Sala de lactancia"], "si"),
+    ("Tecnología", ["Taller de Robótica", "Impresión 3D"], None),
+]
+# La peluquería con protocolo es la del boceto: va en uno de estos puestos, también al azar.
+PELUQUERIA = ("Peluquería", "Peluquería Calma", "si")
+PUESTOS_PELUQUERIA = ["A4", "A5", "A12", "A13"]
+SEMILLA = 2026
+SEVERIDAD_RUIDO = 0.5
+
+
+def asignar_lugares(codigos: list[str], semilla: int = SEMILLA) -> dict[str, tuple[str, str, str | None]]:
+    """Código de puesto → (categoría, nombre, protocolo). Los puestos que no aparecen quedan libres."""
+    rnd = random.Random(semilla)
+    pool = [(cat, n, prot) for cat, nombres, prot in CATALOGO for n in nombres]
+    rnd.shuffle(pool)
+    pelu = rnd.choice(PUESTOS_PELUQUERIA)
+    otros = [c for c in codigos if c != pelu]
+    rnd.shuffle(otros)
+    lugares = dict(zip(otros, pool))
+    lugares[pelu] = PELUQUERIA
+    return lugares
 
 
 @dataclass(frozen=True)
@@ -116,30 +169,43 @@ def construir(m: Medidas) -> dict:
             acceso = min(nodos, key=lambda n: (round(abs(n["x"] - cx) + abs(n["y"] - cy), 6), n["y"], n["x"]))
             puestos.append(dict(codigo=cod, rect=(x0, y0, x1, y1), nodo_acceso=acceso["id"]))
 
+    lugares = asignar_lugares([p["codigo"] for p in puestos])
+    for p in puestos:
+        p["categoria"], p["nombre"], p["protocolo"] = lugares.get(p["codigo"], (None, None, None))
+
+    # Las zonas que se prenden y apagan en la demo, del tamaño de dos puestos en una fila: alcanzan los
+    # pasillos de arriba, de abajo y de los costados, así que el accidente igual corta el pasillo central.
     zonas = [
-        dict(codigo="congestion-a2", tipo="congestion", nombre="Zona de congestión (A2, A3, A14, A15)",
-             rect=rect(0, 1, 4, 5), severidad=0.7, dinamica=True,
+        dict(codigo="congestion-a2", tipo="congestion", nombre="Zona de congestión (A2, A3)",
+             rect=rect(0, 0, 4, 5), severidad=0.7, dinamica=True,
              mensaje="Más adelante hay mucha gente. La ruta te lleva por un pasillo más tranquilo."),
-        dict(codigo="peluqueria", tipo="lugar_con_protocolo",
-             nombre="Peluquería con protocolo de neurodivergencia (A4, A5, A12, A13)",
-             rect=rect(0, 1, 6, 7), severidad=0, dinamica=False,
-             mensaje="Cerca tienes la peluquería con protocolo para personas neurodivergentes."),
-        dict(codigo="accidente-a10", tipo="accidente", nombre="Accidente (A10, A11, A28, A29)",
-             rect=rect(1, 2, 8, 9), severidad=1, dinamica=True,
+        dict(codigo="accidente-a28", tipo="accidente", nombre="Accidente (A28, A29)",
+             rect=rect(2, 2, 8, 9), severidad=1, dinamica=True,
              mensaje="Hay un accidente en el pasillo. La ruta lo rodea."),
-        dict(codigo="congestion-a31", tipo="congestion", nombre="Zona de congestión (A31, A32, A51, A52)",
-             rect=rect(3, 4, 9, 10), severidad=0.6, dinamica=True,
+        dict(codigo="congestion-a31", tipo="congestion", nombre="Zona de congestión (A31, A32)",
+             rect=rect(3, 3, 9, 10), severidad=0.6, dinamica=True,
              mensaje="Junto a A31 y A32 se juntó gente. Ve con calma o espera un momento."),
-        dict(codigo="silenciosa-a46", tipo="zona_silenciosa", nombre="Zona silenciosa (A46, A47, A58, A59)",
-             rect=rect(4, 5, 4, 5), severidad=0, dinamica=False,
-             mensaje="Cerca tienes una zona silenciosa si necesitas una pausa."),
-        dict(codigo="sin-protocolo-a49", tipo="ruido", nombre="Local sin protocolo (A49, A50, A55, A56)",
-             rect=rect(4, 5, 7, 8), severidad=0.6, dinamica=False,
-             mensaje="El local de A49 y A50 no tiene protocolo: puede haber ruido."),
+        dict(codigo="silenciosa-a47", tipo="zona_silenciosa", nombre="Zona silenciosa (A47)",
+             rect=rect(4, 4, 5, 5), severidad=0, dinamica=False,
+             mensaje="En A47 hay una zona silenciosa si necesitas una pausa."),
+        dict(codigo="silenciosa-a60", tipo="zona_silenciosa", nombre="Zona silenciosa (A60)",
+             rect=rect(5, 5, 3, 3), severidad=0, dinamica=False,
+             mensaje="En A60 hay una zona silenciosa si necesitas una pausa."),
         dict(codigo="silenciosa-escenario", tipo="zona_silenciosa", nombre="Zona silenciosa del escenario",
              rect=(0, fila_y[4], m.escenario, ancho), severidad=0, dinamica=False,
              mensaje="Junto al escenario, abajo, hay una zona silenciosa."),
     ]
+    # Cada local con protocolo o ruidoso es una zona del tamaño de su puesto.
+    for p in puestos:
+        cod, nombre = p["codigo"], p["nombre"]
+        if p["protocolo"] == "si":
+            zonas.append(dict(codigo=f"protocolo-{cod.lower()}", tipo="lugar_con_protocolo", nombre=f"{nombre} ({cod})",
+                              rect=p["rect"], severidad=0, dinamica=False,
+                              mensaje=f"En {cod} está {nombre}, con protocolo para personas neurodivergentes."))
+        elif p["protocolo"] == "ruido":
+            zonas.append(dict(codigo=f"ruido-{cod.lower()}", tipo="ruido", nombre=f"{nombre} ({cod}), sin protocolo",
+                              rect=p["rect"], severidad=SEVERIDAD_RUIDO, dinamica=False,
+                              mensaje=f"En {cod}, {nombre} no tiene protocolo: puede haber ruido."))
     # El margen alcanza el centro de los pasillos que rodean una zona dibujada sobre los puestos.
     margen = round(max(m.pasillo_v, m.pasillo_h) / 2 + 0.1, 2)
     return dict(largo=largo, ancho=ancho, margen=margen, medidas=m,
@@ -184,8 +250,9 @@ def sql(s: dict, origen: tuple[float, float] | None = None, giro: float = 0.0) -
         lineas.append(f"  ({t['id']}, {_q(RECINTO)}, {t['source']}, {t['target']}, "
                       f"'LINESTRING({round(x0, 3)} {round(y0, 3)},{round(x1, 3)} {round(y1, 3)})', {_q(t['largo_m'])})")
     out.append(",\n".join(lineas) + ";")
-    out.append("insert into public.recinto_puestos (recinto_id, codigo, geom, nodo_acceso) values")
-    out.append(",\n".join(f"  ({_q(RECINTO)}, {_q(p['codigo'])}, {_poly(p['rect'])}, {p['nodo_acceso']})"
+    out.append("insert into public.recinto_puestos (recinto_id, codigo, nombre, categoria, geom, nodo_acceso) values")
+    out.append(",\n".join(f"  ({_q(RECINTO)}, {_q(p['codigo'])}, {_q(p['nombre'])}, {_q(p['categoria'])}, "
+                          f"{_poly(p['rect'])}, {p['nodo_acceso']})"
                           for p in s["puestos"]) + ";")
     out.append("insert into public.recinto_zonas (recinto_id, codigo, tipo, nombre, geom, severidad, dinamica, activa, mensaje) values")
     out.append(",\n".join(f"  ({_q(RECINTO)}, {_q(z['codigo'])}, {_q(z['tipo'])}, {_q(z['nombre'])}, {_poly(z['rect'])}, "
