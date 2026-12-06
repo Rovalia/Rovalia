@@ -11,7 +11,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
     <application
-        android:label="Cerca"
+        android:label="Aúna"
         android:icon="@drawable/ic_cerca"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
