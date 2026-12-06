@@ -12,8 +12,16 @@ export type Cercania = "cerca" | "a unos pasos" | "lejos";
 const DIRECCIONES: Direccion[] = ["a la izquierda", "al frente", "a la derecha"];
 const CERCANIAS: Cercania[] = ["cerca", "a unos pasos", "lejos"];
 
+/**
+ * Cercanía por el borde inferior de la caja (dónde toca el suelo el objeto), no por su altura:
+ * con la cámara al pecho y mirando de frente, ese borde baja en la imagen al acercarse, sea cual
+ * sea el tamaño del objeto. Puntos de partida; se calibran en la UDD (spec §13.4).
+ */
+export const BORDE_CERCA = 0.85;
+export const BORDE_A_UNOS_PASOS = 0.65;
+
 const centroX = (caja: Deteccion["caja"]) => (caja[0] + caja[2]) / 2;
-const alto = (caja: Deteccion["caja"]) => caja[3] - caja[1];
+const bordeInferior = (caja: Deteccion["caja"]) => caja[3];
 
 export function direccion(caja: Deteccion["caja"]): Direccion {
   const cx = centroX(caja);
@@ -23,9 +31,9 @@ export function direccion(caja: Deteccion["caja"]): Direccion {
 }
 
 export function cercania(caja: Deteccion["caja"]): Cercania {
-  const h = alto(caja);
-  if (h > 0.5) return "cerca";
-  if (h >= 0.2) return "a unos pasos";
+  const abajo = bordeInferior(caja);
+  if (abajo > BORDE_CERCA) return "cerca";
+  if (abajo >= BORDE_A_UNOS_PASOS) return "a unos pasos";
   return "lejos";
 }
 

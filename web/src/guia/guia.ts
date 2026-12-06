@@ -19,7 +19,7 @@ export type DepsGuia = { detector: Detector; voz: Voz; tono: Tono; camara: Camar
 
 export const TEXTO_INICIO =
   "Rovalia describe lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
-  "Lleva el celular al pecho con la cámara hacia adelante.";
+  "Lleva el celular al pecho con la cámara hacia adelante, sin inclinarlo.";
 
 /** Tiempo mínimo entre el inicio de dos capturas (~4 imágenes por segundo). */
 const CADENCIA_MS = 250;

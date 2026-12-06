@@ -25,7 +25,7 @@
 - **Umbrales:**
   - **Confianza:** mínima `0.35`.
   - **Dirección:** según el centro x de la caja: `< 1/3` "a la izquierda", `> 2/3` "a la derecha", el resto "al frente".
-  - **Cercanía:** según la altura de la caja: `> 0.5` "cerca", `0.2–0.5` "a unos pasos", `< 0.2` "lejos".
+  - **Cercanía:** según el **borde inferior** de la caja (`y2`, dónde toca el suelo), no su altura: `> 0.85` "cerca", `0.65–0.85` "a unos pasos", `< 0.65` "lejos"; se calibra en la UDD (spec §13.4, revisión del 2026-12-05). *Los ejemplos de test de la Task 2, más abajo, son de la regla anterior.*
   - **Repeticiones:** la misma frase no se repite antes de `3000 ms`. "No veo el <objetivo>" se dice como máximo cada `5000 ms`.
 - **Envío de imágenes:**
   - Remoto: JPEG de 640 px de ancho, calidad 0.7, **una sola imagen en vuelo**.

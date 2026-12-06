@@ -5,7 +5,8 @@ import { pantallaGuia, type DepsGuia } from "../../src/guia/guia";
 import type { Cuadro, Deteccion } from "../../src/guia/tipos";
 
 const cuadro = {} as Cuadro;
-const ascensorDerecha: Deteccion = { clase: "ascensor", conf: 0.8, caja: [0.75, 0.35, 0.85, 0.65] };
+// Borde inferior en 0,75: "a unos pasos" con la cercanía por el borde inferior (spec §13.4).
+const ascensorDerecha: Deteccion = { clase: "ascensor", conf: 0.8, caja: [0.75, 0.45, 0.85, 0.75] };
 
 function depsFalsas(cambios: Partial<DepsGuia> = {}): DepsGuia {
   return {
@@ -102,6 +103,16 @@ test("un ciclo: el ascensor a la derecha se dice y se muestra", async () => {
   expect(deps.tono.actualizar).toHaveBeenCalledWith({ pan: expect.closeTo(0.6), intervaloMs: 600 });
   expect(boton("Pausar guía")).toBeTruthy();
   expect(deps.voz.decir).toHaveBeenCalledWith(expect.stringContaining("No reemplaza tu bastón ni tu perro guía"), false);
+});
+
+test("el texto de inicio pide llevar el celular sin inclinarlo", async () => {
+  const deps = depsFalsas();
+  pantalla = pantallaGuia(raiz, deps);
+  boton("Puerta").click();
+  boton("Empezar guía").click();
+  await vi.waitFor(() =>
+    expect(deps.voz.decir).toHaveBeenCalledWith(expect.stringContaining("sin inclinarlo"), false),
+  );
 });
 
 test("una sola captura en vuelo", async () => {
