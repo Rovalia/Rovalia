@@ -35,6 +35,8 @@ export const INTERVALO_LEJOS_MS = 900;
 export const INTERVALO_CERCA_MS = 100;
 /** Paneo: del centro x de la caja, de −0,6 (borde izquierdo) a 0,6 (borde derecho). */
 const PANEO = 1.2;
+/** Las cajas del detector pueden salirse un poco de [0, 1]: el paneo no pasa de ±`PAN_MAX`. */
+const PAN_MAX = 0.6;
 /** Cuadros seguidos sin obstáculo en el camino para apagar el pitido (uno solo es un parpadeo). */
 export const CUADROS_SIN_CAMINO = 2;
 
@@ -77,7 +79,7 @@ export function enCamino(caja: Deteccion["caja"]): boolean {
 /** Pitido para un obstáculo del camino: más rápido cuanto más alta la caja; continuo sobre `ALTO_CONTINUO`. */
 export function tonoPara(caja: Deteccion["caja"]): Tono {
   const h = alto(caja);
-  const pan = (centroX(caja) - 0.5) * PANEO;
+  const pan = Math.max(-PAN_MAX, Math.min(PAN_MAX, (centroX(caja) - 0.5) * PANEO));
   if (h > ALTO_CONTINUO) return { pan, intervaloMs: 0 };
   const t = Math.max(0, (h - ALTO_CAMINO) / (ALTO_CONTINUO - ALTO_CAMINO));
   return { pan, intervaloMs: Math.round(INTERVALO_LEJOS_MS - t * (INTERVALO_LEJOS_MS - INTERVALO_CERCA_MS)) };
@@ -99,15 +101,18 @@ type EstadoClave = {
   dicho: Posicion | null;
   /** Última vez que estuvo en el camino (solo obstáculos). */
   ultimoEnCamino: number;
+  /** "En el camino" ya se dijo en esta entrada al camino (una entrada nueva exige ≥ `OLVIDO_MS` fuera). */
+  caminoAnunciado: boolean;
 };
 
 export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mensaje } {
   const claves = new Map<string, EstadoClave>();
   /** Clave → momento en que entró a la cola de lo nuevo (a lo más una entrada por clave). */
   const cola = new Map<string, number>();
-  /** Obstáculos que entraron al camino y falta decir "en el camino". */
-  const caminoPendiente = new Set<string>();
   let ultimaFraseEn = -Infinity;
+  // Última frase urgente de "en el camino": otra urgente solo la corta si es de un obstáculo más cercano.
+  let ultimaUrgenteEn = -Infinity;
+  let altoUltimaUrgente = 0;
   // Pitido.
   let tono: Tono | null = null;
   let sinCamino = 0; // cuadros seguidos sin obstáculo en el camino
@@ -128,6 +133,7 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
         cerc: conHisteresis(),
         dicho: null,
         ultimoEnCamino: -Infinity,
+        caminoAnunciado: false,
       };
       claves.set(clave, e);
     }
@@ -169,12 +175,12 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
 
         if (OBSTACULOS_DEL_CAMINO.includes(clave) && enCamino(det.caja) && alto(det.caja) >= ALTO_CAMINO) {
           // En el camino: "<Clave> en el camino." se dice una vez al entrar; no pasa por la cola de lo nuevo.
-          if (ahoraMs - e.ultimoEnCamino >= OLVIDO_MS) caminoPendiente.add(clave);
+          if (ahoraMs - e.ultimoEnCamino >= OLVIDO_MS) e.caminoAnunciado = false; // entrada nueva
           e.ultimoEnCamino = ahoraMs;
           enElCamino.set(clave, det);
           cola.delete(clave);
           // Ya dicho: lo dicho sigue su posición, para que al salir del camino no parezca que "se acercó".
-          if (!caminoPendiente.has(clave)) e.dicho = pos;
+          if (e.caminoAnunciado) e.dicho = pos;
           continue;
         }
 
@@ -218,26 +224,38 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
       const decir = (clave: string, frase: string, urgente: boolean): Mensaje => {
         estado(clave).dicho = vistas.get(clave)!.pos;
         cola.delete(clave);
-        caminoPendiente.delete(clave);
         ultimaFraseEn = ahoraMs;
         return responder(frase, urgente);
       };
-
-      // "En el camino" pendiente: el más cercano que siga en el camino (si salió antes de decirlo, se descarta).
-      let camino: { clave: string; det: Deteccion } | null = null;
-      for (const clave of [...caminoPendiente]) {
-        const det = enElCamino.get(clave);
-        if (!det) {
-          caminoPendiente.delete(clave);
-          continue;
+      /** "<Clave> en el camino.": solo esta frase marca la entrada al camino como anunciada. */
+      const decirCamino = (clave: string, det: Deteccion): Mensaje => {
+        estado(clave).caminoAnunciado = true;
+        const urgente = cercania(det.caja) === "cerca";
+        if (urgente) {
+          ultimaUrgenteEn = ahoraMs;
+          altoUltimaUrgente = alto(det.caja);
         }
+        return decir(clave, fraseCamino(clave), urgente);
+      };
+
+      // "En el camino" pendiente: el más cercano de los que están en el camino ahora y aún no se anunciaron.
+      // Un cuadro sin verlo (o un vaivén en el borde) no lo descarta: sigue pendiente hasta decirlo.
+      let camino: { clave: string; det: Deteccion } | null = null;
+      for (const [clave, det] of enElCamino) {
+        if (estado(clave).caminoAnunciado) continue;
         if (!camino || masCercana(camino.det, det) === det) camino = { clave, det };
       }
+      const caminoCerca = camino !== null && cercania(camino.det.caja) === "cerca";
 
       // Prioridad: "en el camino" urgente (cerca) > "Pasaste la puerta." > "en el camino" > cola.
-      if (camino && cercania(camino.det.caja) === "cerca") return decir(camino.clave, fraseCamino(camino.clave), true);
+      // Urgente corta la voz y se salta el hueco, salvo que corte a otra urgente reciente de un obstáculo igual o más lejano.
+      if (camino && caminoCerca && (ahoraMs - ultimaUrgenteEn >= HUECO_MINIMO_MS || alto(camino.det.caja) > altoUltimaUrgente)) {
+        return decirCamino(camino.clave, camino.det);
+      }
 
       if (ahoraMs - ultimaFraseEn < HUECO_MINIMO_MS) return responder(null);
+
+      if (camino && caminoCerca) return decirCamino(camino.clave, camino.det);
 
       if (pasoPendienteDesde !== null) {
         pasoPendienteDesde = null;
@@ -245,7 +263,7 @@ export function crearGuia(): { decidir(dets: Deteccion[], ahoraMs: number): Mens
         return responder(FRASE_PASASTE);
       }
 
-      if (camino) return decir(camino.clave, fraseCamino(camino.clave), false);
+      if (camino) return decirCamino(camino.clave, camino.det);
 
       // Cola: la entrada más cercana según lo que se ve ahora; si empatan, la más antigua.
       let elegida: { clave: string; pos: Posicion; desde: number } | null = null;
