@@ -3,10 +3,13 @@
 // Spec: docs/superpowers/specs/2026-12-06-rovalia-demo-salon-design.md. No toca la guía: solo importa sus módulos.
 // Parámetros: ?desde=R1 (o un puesto) · ?perfil=normal|neuro|silla|mayor|ciego · ?paso=0.65 (m) · ?brujula=no ·
 // ?audio=parlante (tras escuchar, pide a Safari volver la sesión de audio a reproducción: parlante, no auricular) ·
-// ?pitido=si (con el pitido de proximidad: Web Audio) · ?camara=no (sin cámara). El pitido viene apagado: en el iPhone
-// cortaba la voz (séptima prueba: con ?pitido=no "no se corta el audio y recibo instrucciones"); los obstáculos se
-// siguen diciendo con voz.
-import { crearTono, elegirVoz } from "../guia/audio";
+// ?pitido=no (sin el pitido de proximidad) · ?voz=navegador (la voz del navegador en vez de ElevenLabs) · ?camara=no (sin
+// cámara). La voz es la de ElevenLabs (función `voz` de Supabase) y suena por Web Audio, el mismo contexto que el pitido:
+// con la voz del navegador, el pitido la cortaba en el iPhone (séptima prueba), así que con ?voz=navegador el pitido
+// vuelve a venir apagado (?pitido=si lo enciende). Si ElevenLabs no llega a tiempo, esa frase va con la voz del
+// navegador (vozNube.ts).
+import { contextoPerezoso, crearTono, elegirVoz, sonidoWebAudio } from "../guia/audio";
+import { precalentarVoz, sintetizarVoz } from "../cerca/voz";
 import { abrirCamara, capturar, cerrarCamara } from "../guia/camara";
 import { DetectorLocal } from "../guia/detectorLocal";
 import { crearEscucha, entornoNavegador, fraseDeErrorEscucha, INICIO_MAX_MS, type ClaseReconocedor, type ResultadoEscucha } from "../guia/escucha";
@@ -21,17 +24,20 @@ import { crearExtravio } from "./extravio";
 import { conA, crearRecorrido, esPrescindible, paraVoz, type RutaSalon } from "./recorrido";
 import { direccion, normalizar, promedioCircular, rumboDelCelular, rumboTramo } from "./rumbo";
 import { FRASES_ERROR, pedirPlano, pedirRuta } from "./ruta";
-import { crearVoz, duracionEstimada, type OpcionesRuta } from "./voz";
+import { crearVoz, duracionEstimada, type AvisosEnunciado, type OpcionesRuta } from "./voz";
+import { crearSintesisNube, ESPERA_MAXIMA_MS } from "./vozNube";
 import { encendidas, huella, mismoCamino, pedirZonas, tramoComun, type Zona } from "./zonas";
 
 const parametros = new URLSearchParams(location.search);
 /** Qué versión corre en el celular (se ve en la línea del presentador): se cambia a mano en cada despliegue con cambios. */
-const VERSION = "v14";
+const VERSION = "v15";
 const PERFIL = parametros.get("perfil") ?? "normal";
 const LARGO_PASO = Number(parametros.get("paso")) || 0.65;
 const CON_BRUJULA = parametros.get("brujula") !== "no";
 const AUDIO_PARLANTE = parametros.get("audio") === "parlante";
-const CON_PITIDO = parametros.get("pitido") === "si";
+const VOZ_NAVEGADOR = parametros.get("voz") === "navegador";
+const PITIDO = parametros.get("pitido");
+const CON_PITIDO = PITIDO ? PITIDO !== "no" : !VOZ_NAVEGADOR;
 const CON_CAMARA = parametros.get("camara") !== "no";
 const DESDE = (parametros.get("desde") ?? "R1").toUpperCase();
 /** El rumbo promedia las lecturas de este último lapso. */
@@ -112,35 +118,46 @@ let voz: SpeechSynthesisVoice | null = null;
 const elegir = () => (voz = elegirVoz(speechSynthesis.getVoices()));
 elegir();
 speechSynthesis.addEventListener("voiceschanged", elegir);
-const hablante = crearVoz(
-  speechSynthesis,
-  (texto, avisos) => {
-    const u = new SpeechSynthesisUtterance(texto);
-    if (voz) u.voice = voz;
-    u.lang = voz?.lang ?? "es-CL";
-    u.rate = 1.05;
-    u.onstart = () => avisos.empezar();
-    u.onend = () => avisos.terminar();
-    u.onerror = (e) => {
-      registrar(`onerror ${e.error}`);
-      avisos.fallar();
-    };
-    return u;
-  },
-  (texto) => (frase.textContent = texto),
-  undefined,
-  registrar,
-);
+function enunciadoNavegador(texto: string, avisos: AvisosEnunciado) {
+  const u = new SpeechSynthesisUtterance(texto);
+  if (voz) u.voice = voz;
+  u.lang = voz?.lang ?? "es-CL";
+  u.rate = 1.05;
+  u.onstart = () => avisos.empezar();
+  u.onend = () => avisos.terminar();
+  u.onerror = (e) => {
+    registrar(`onerror ${e.error}`);
+    avisos.fallar();
+  };
+  return u;
+}
+const mostrarFrase = (texto: string) => (frase.textContent = texto);
+/** Un solo AudioContext para la voz de ElevenLabs y el pitido: así se mezclan en vez de cortarse. */
+const contextoAudio = contextoPerezoso();
+const nube = VOZ_NAVEGADOR
+  ? null
+  : crearSintesisNube({
+      obtener: async (texto) => (await sintetizarVoz({ text: texto })).arrayBuffer(),
+      contexto: contextoAudio,
+      respaldo: { sintesis: speechSynthesis, crearEnunciado: enunciadoNavegador },
+      registrar,
+    });
+const hablante = nube
+  ? crearVoz(nube.sintesis, nube.crearEnunciado, mostrarFrase, undefined, registrar, ESPERA_MAXIMA_MS)
+  : crearVoz(speechSynthesis, enunciadoNavegador, mostrarFrase, undefined, registrar);
 /** Una frase de la ruta (o un aviso de la app): se encola y no se pierde si la cámara la corta. */
-const decir = (texto: string, opciones?: OpcionesRuta) => hablante.ruta(texto, opciones);
+const decir = (texto: string, opciones?: OpcionesRuta) => {
+  nube?.precargar(texto); // si queda en cola detrás de otra, su audio se baja mientras suena la anterior
+  hablante.ruta(texto, opciones);
+};
 /** Un aviso urgente de la cámara: corta y después vuelven las frases de la ruta pendientes. */
 const decirUrgente = (texto: string) => hablante.urgente(texto);
 
 // Pitido de proximidad de la cámara y tono corto de "te escucho".
 type ControlTono = Pick<ReturnType<typeof crearTono>, "preparar" | "actualizar" | "avisoEscucha" | "detener">;
 const tono: ControlTono = CON_PITIDO
-  ? crearTono()
-  : { preparar() {}, actualizar() {}, avisoEscucha() {}, detener() {} }; // sin ?pitido=si: ni Web Audio
+  ? crearTono(sonidoWebAudio(contextoAudio))
+  : { preparar() {}, actualizar() {}, avisoEscucha() {}, detener() {} }; // sin pitido: el tono no toca Web Audio
 
 // Rumbo: hacia dónde apunta la cámara (alpha, beta, gamma), no la brújula. 0 = hacia el fondo: la referencia se toma
 // al terminar la bienvenida (no mientras el presentador responde los permisos de iOS), o con una pulsación larga.
@@ -822,10 +839,12 @@ function empezar() {
   const DO = (globalThis as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
   const orientacion = DO?.requestPermission ? DO.requestPermission().catch(() => "denied") : Promise.resolve("granted");
   tono.preparar(); // audio habilitado dentro del toque
+  nube?.preparar(); // la voz de ElevenLabs suena por el mismo Web Audio
+  precalentarVoz(); // la función `voz` recién despierta tarda: se despierta ya, antes de la bienvenida
   sesionPara("playback");
-  speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+  speechSynthesis.speak(new SpeechSynthesisUtterance("")); // el respaldo (voz del navegador) también, dentro del toque
   if (CON_CAMARA) void encenderCamara(); // también dentro del toque; no se espera: la ruta no depende de la cámara
-  registrar(`prueba: pitido ${CON_PITIDO ? "sí" : "no"} · cámara ${CON_CAMARA ? "sí" : "no"} · audio ${AUDIO_PARLANTE ? "parlante" : "normal"}`);
+  registrar(`prueba: voz ${nube ? "ElevenLabs" : "navegador"} · pitido ${CON_PITIDO ? "sí" : "no"} · cámara ${CON_CAMARA ? "sí" : "no"} · audio ${AUDIO_PARLANTE ? "parlante" : "normal"}`);
   void pedirZonas().then((z) => (zonas ??= z));
   void pedirPlano().then((p) => {
     puestos = p.puestos;

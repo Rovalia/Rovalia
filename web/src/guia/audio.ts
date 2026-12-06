@@ -130,14 +130,21 @@ const AVISO_MS = 120;
 const VOLUMEN = 0.3;
 const VOLUMEN_CONTINUO = 0.2;
 
-export function sonidoWebAudio(): Sonido {
+/**
+ * Un AudioContext que se crea recién al pedirlo, y uno solo. El visor del salón y del campus le pasa el mismo al pitido
+ * y a la voz de ElevenLabs: en el iPhone, el pitido por Web Audio cortaba la voz del navegador; por un solo contexto,
+ * la voz y el pitido se mezclan.
+ */
+export function contextoPerezoso(): () => AudioContext | null {
   let ctx: AudioContext | null = null;
-  let continuo: { osc: OscillatorNode; gan: GainNode; paneo: StereoPannerNode } | null = null;
-
-  const contexto = () => {
+  return () => {
     if (!ctx && typeof AudioContext !== "undefined") ctx = new AudioContext();
     return ctx;
   };
+}
+
+export function sonidoWebAudio(contexto: () => AudioContext | null = contextoPerezoso()): Sonido {
+  let continuo: { osc: OscillatorNode; gan: GainNode; paneo: StereoPannerNode } | null = null;
 
   /** Un pitido corto en el contexto que ya suena. */
   const pitido = (c: AudioContext, hz: number, ms: number, pan: number) => {
@@ -201,8 +208,9 @@ export function sonidoWebAudio(): Sonido {
       continuo = { osc, gan, paneo };
     },
     silencio() {
-      if (!continuo || !ctx) return;
-      const t = ctx.currentTime;
+      const c = continuo && contexto();
+      if (!continuo || !c) return;
+      const t = c.currentTime;
       continuo.gan.gain.setTargetAtTime(0, t, 0.01);
       continuo.osc.stop(t + 0.05);
       continuo = null;

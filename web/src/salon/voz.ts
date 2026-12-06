@@ -68,6 +68,8 @@ export function crearVoz<U>(
   { programar, ahora }: Reloj = relojNavegador,
   /** Diagnóstico: cada cosa que pasa con las frases (para la bitácora del presentador). */
   registrar: (evento: string) => void = () => {},
+  /** Lo que una frase puede tardar en empezar a sonar (la voz de ElevenLabs la baja antes): se suma al plazo de cada frase. */
+  esperaMaximaMs = 0,
 ) {
   const corto = (t: string) => (t.length > 28 ? `${t.slice(0, 28)}…` : t);
   const estadoSintesis = () => `${sintesis.speaking ? "habla" : "calla"}${sintesis.pending ? "+cola" : ""}`;
@@ -181,7 +183,7 @@ export function crearVoz<U>(
         cerrar(false);
       }
     };
-    relojes.push(programar(vencer, duracionMaxima(frase.texto) + TRAS_CANCELAR_MS));
+    relojes.push(programar(vencer, duracionMaxima(frase.texto) + TRAS_CANCELAR_MS + esperaMaximaMs));
     // Esta síntesis nunca avisó un fin (y ya venció alguna): la frase se da por dicha en lo que tarda decirla.
     if (diag.terminadas === 0 && diag.vencidas > 0)
       relojes.push(
