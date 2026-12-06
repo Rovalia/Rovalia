@@ -1,0 +1,8 @@
+# Dependencias mínimas para los tests rápidos (sin el marcador `modelo`).
+# Sin ultralytics/CLIP: los tests usan un modelo falso. torch se instala
+# aparte en CI desde el índice CPU de PyTorch (ver .github/workflows/ci.yml).
+fastapi
+httpx
+pillow
+numpy
+pytest
