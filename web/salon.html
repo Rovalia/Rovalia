@@ -48,6 +48,14 @@
         color: #aaa;
         margin: 0;
       }
+      /* La cámara no se ve, pero sigue en la página: con display: none, Safari podría no entregar cuadros. */
+      #video {
+        position: fixed;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
@@ -56,6 +64,7 @@
       <button id="boton" type="button">Empezar</button>
       <p id="frase" aria-live="polite"></p>
       <p id="estado"></p>
+      <video id="video" playsinline muted aria-hidden="true"></video>
     </main>
     <script type="module" src="./src/salon/salon.ts"></script>
   </body>

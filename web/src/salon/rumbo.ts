@@ -59,10 +59,3 @@ export function rumboDelCelular(o: { alpha?: number | null; beta?: number | null
   }
   return normalizar(Math.atan2(x, y) / rad);
 }
-
-/** Rumbo de brújula (grados desde el norte, sentido horario) de un evento de orientación, o null si no trae. */
-export function lecturaBrujula(e: { webkitCompassHeading?: number | null; alpha?: number | null; absolute?: boolean }): number | null {
-  if (typeof e.webkitCompassHeading === "number" && Number.isFinite(e.webkitCompassHeading)) return e.webkitCompassHeading;
-  if (e.absolute && typeof e.alpha === "number" && Number.isFinite(e.alpha)) return (360 - e.alpha) % 360;
-  return null;
-}

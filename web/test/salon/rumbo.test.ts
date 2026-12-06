@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { direccion, lecturaBrujula, normalizar, promedioCircular, rumboDelCelular, rumboTramo } from "../../src/salon/rumbo";
+import { direccion, normalizar, promedioCircular, rumboDelCelular, rumboTramo } from "../../src/salon/rumbo";
 
 test("normalizar lleva a (−180, 180]", () => {
   expect(normalizar(540)).toBe(180);
@@ -51,12 +51,4 @@ test("rumbo del celular sin alpha, beta o gamma (o no finitos): null", () => {
   expect(rumboDelCelular({ alpha: null, beta: 90, gamma: 0 })).toBeNull();
   expect(rumboDelCelular({ alpha: NaN, beta: 90, gamma: 0 })).toBeNull();
   expect(rumboDelCelular({ alpha: 0, beta: 90 })).toBeNull();
-});
-
-test("lectura de brújula: iOS (webkitCompassHeading), absoluta (360 − alpha) o nada", () => {
-  expect(lecturaBrujula({ webkitCompassHeading: 45, alpha: 10 })).toBe(45);
-  expect(lecturaBrujula({ alpha: 90, absolute: true })).toBe(270);
-  expect(lecturaBrujula({ alpha: 90, absolute: false })).toBeNull();
-  expect(lecturaBrujula({ alpha: NaN, absolute: true })).toBeNull();
-  expect(lecturaBrujula({})).toBeNull();
 });
