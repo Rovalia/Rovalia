@@ -2,7 +2,7 @@
 import axe from "axe-core";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Escucha, ResultadoEscucha } from "../../src/guia/escucha";
-import { pantallaGuia, type DepsGuia } from "../../src/guia/guia";
+import { AVISO_SIN_GOLPES, pantallaGuia, type DepsGuia } from "../../src/guia/guia";
 import type { Lectura } from "../../src/guia/navegacion";
 import type { Cuadro, Deteccion } from "../../src/guia/tipos";
 
@@ -345,7 +345,7 @@ test("toque doble: un click sin pointerdown escucha; calla la voz, detiene el to
 
 test("dos golpecitos en la parte de atrás escuchan, y otros dos mientras escucha cancelan", async () => {
   let alDoble: (() => void) | null = null;
-  const golpes = { vigilar: vi.fn((f: () => void) => ((alDoble = f), () => {})), pedirPermiso: vi.fn(async () => {}) };
+  const golpes = { vigilar: vi.fn((f: () => void) => ((alDoble = f), () => {})), pedirPermiso: vi.fn(async () => true) };
   let terminar: (r: ResultadoEscucha) => void = () => {};
   const escucha: Escucha = { escuchar: vi.fn(() => new Promise<ResultadoEscucha>((ok) => (terminar = ok))), cancelar: vi.fn(() => terminar({ error: "cancelada" })) };
   const deps = depsFalsas({ escucha, golpes });
@@ -358,10 +358,23 @@ test("dos golpecitos en la parte de atrás escuchan, y otros dos mientras escuch
 });
 
 test("empezar pide, dentro del toque, el permiso del sensor de movimiento (iOS)", () => {
-  const golpes = { vigilar: vi.fn(() => () => {}), pedirPermiso: vi.fn(async () => {}) };
+  const golpes = { vigilar: vi.fn(() => () => {}), pedirPermiso: vi.fn(async () => true) };
   pantalla = pantallaGuia(raiz, depsFalsas({ golpes }));
   (raiz.querySelector(".principal") as HTMLButtonElement).click();
   expect(golpes.pedirPermiso).toHaveBeenCalledTimes(1);
+});
+
+test("sin permiso del sensor de movimiento, la guía lo dice (una vez)", async () => {
+  const golpes = { vigilar: vi.fn(() => () => {}), pedirPermiso: vi.fn(async () => false) };
+  const deps = depsFalsas({ golpes });
+  pantalla = pantallaGuia(raiz, deps);
+  const principal = raiz.querySelector(".principal") as HTMLButtonElement;
+  principal.click();
+  await vi.waitFor(() => expect(region().textContent).toBe(AVISO_SIN_GOLPES));
+  principal.click(); // pausa
+  principal.click(); // empieza otra vez
+  await new Promise((r) => setTimeout(r, 0));
+  expect(llamadasVoz(deps).filter(([f]) => f === AVISO_SIN_GOLPES)).toHaveLength(1);
 });
 
 test("un click con detail 0 escucha aunque llegue tras un pointerdown (VoiceOver); uno de dedo, no", async () => {

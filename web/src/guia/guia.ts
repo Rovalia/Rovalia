@@ -72,6 +72,8 @@ export const TEXTO_INICIO_TRAYECTO =
   "Con dos golpecitos en la parte de atrás del celular puedes pedirle algo a la guía.";
 export const AVISO_SIN_UBICACION = "Necesito tu ubicación para seguir el trayecto.";
 export const AVISO_SIN_TRAYECTO = "No encontré el trayecto. Prepáralo en Trayectos.";
+export const AVISO_SIN_GOLPES =
+  "Sin permiso para el sensor de movimiento, los golpecitos no funcionan. Se puede dar en los ajustes del navegador.";
 
 /** Tiempo mínimo entre el inicio de dos capturas (~4 imágenes por segundo). */
 const CADENCIA_MS = 250;
@@ -158,6 +160,8 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   // Pedidos hablados.
   let escuchando = false;
   let buscando = false;
+  /** "Sin permiso para el sensor de movimiento…" se dice una vez por página. */
+  let avisoSinGolpesDicho = false;
   /** Un aviso que llegó mientras escuchaba, sin reparto: se muestra en el estado al terminar de escuchar. */
   let avisoEnEspera: string | null = null;
 
@@ -405,7 +409,13 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     terminado = false;
     const miTurno = ++turno;
     tono.preparar(); // dentro del gesto del usuario
-    void deps.golpes?.pedirPermiso(); // iOS: el permiso del sensor de movimiento, también dentro del gesto
+    // iOS: el permiso del sensor de movimiento, también dentro del gesto. Sin él los golpecitos no hacen nada: se dice.
+    void deps.golpes?.pedirPermiso().then((hay) => {
+      if (!hay && !avisoSinGolpesDicho) {
+        avisoSinGolpesDicho = true;
+        avisar(AVISO_SIN_GOLPES);
+      }
+    });
     // Una sola frase: con la voz ocupada, una segunda frase no urgente se descartaría.
     const avisoVoz = voz.lang.toLowerCase().startsWith("es")
       ? ""

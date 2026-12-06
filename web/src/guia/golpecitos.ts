@@ -70,7 +70,13 @@ export function crearDetectorGolpes() {
 }
 
 type Oyente = (e: unknown) => void;
-type Movimiento = { acceleration?: Eje | null; accelerationIncludingGravity?: Eje | null };
+type Movimiento = {
+  acceleration?: Eje | null;
+  accelerationIncludingGravity?: Eje | null;
+  /** Entre lecturas: ms según el estándar; Safari lo da en segundos. */
+  interval?: number | null;
+  timeStamp?: number;
+};
 type Eje = { x: number | null; y: number | null; z: number | null };
 export type EntornoGolpes = {
   ventana: { addEventListener(tipo: "devicemotion", f: Oyente): void; removeEventListener(tipo: "devicemotion", f: Oyente): void };
@@ -81,9 +87,25 @@ export type EntornoGolpes = {
 export type SensorGolpes = {
   /** Avisa cada golpecito doble. Devuelve cómo dejar de escuchar. */
   vigilar(alDoble: () => void): () => void;
-  /** Llamar dentro de un toque (iOS). Si se concede, empieza a escuchar lo que se esté vigilando. */
-  pedirPermiso(): Promise<void>;
+  /** Llamar dentro de un toque (iOS). Si se concede, empieza a escuchar lo que se esté vigilando. Devuelve si hay permiso. */
+  pedirPermiso(): Promise<boolean>;
 };
+
+/** El intervalo entre lecturas en ms (Safari lo da en segundos); 60 por segundo si no viene. */
+export function intervaloMs(interval: number | null | undefined): number {
+  if (!interval || !Number.isFinite(interval) || interval <= 0) return 1000 / 60;
+  return interval < 1 ? interval * 1000 : interval;
+}
+
+/**
+ * La hora de cada lectura. Con la cámara encendida, el modelo ocupa el hilo principal y las lecturas se atienden en
+ * ráfagas, casi en el mismo instante: con la hora de atención, dos golpes a 250 ms parecerían simultáneos. Cada lectura
+ * va al menos un intervalo después de la anterior; tras una pausa real, la hora vuelve a ser la del evento.
+ */
+export function crearRelojLecturas() {
+  let ultima = -Infinity;
+  return (marcaMs: number, intervalo: number) => (ultima = Math.max(marcaMs, ultima + intervalo));
+}
 
 export function entornoNavegador(): EntornoGolpes {
   const DM = (globalThis as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
@@ -99,13 +121,15 @@ export function sensorGolpes(entorno: EntornoGolpes = entornoNavegador()): Senso
   let alDoble: (() => void) | null = null;
   let escuchando = false;
   const detector = crearDetectorGolpes();
+  const reloj = crearRelojLecturas();
 
   const oyente: Oyente = (e) => {
     const m = e as Movimiento;
     // Sin gravedad si el celular la da; si no, con gravedad (los saltos entre lecturas son los mismos).
     const a = m.acceleration?.x != null ? m.acceleration : m.accelerationIncludingGravity;
     if (!a || a.x == null || a.y == null || a.z == null) return;
-    if (detector.leer(entorno.ahora(), a.x, a.y, a.z)) alDoble?.();
+    const t = reloj(m.timeStamp ?? entorno.ahora(), intervaloMs(m.interval));
+    if (detector.leer(t, a.x, a.y, a.z)) alDoble?.();
   };
   const empezar = () => {
     if (escuchando || !permitido || !alDoble) return;
@@ -124,13 +148,14 @@ export function sensorGolpes(entorno: EntornoGolpes = entornoNavegador()): Senso
       };
     },
     async pedirPermiso() {
-      if (permitido || !entorno.permiso) return;
+      if (permitido || !entorno.permiso) return permitido;
       try {
         permitido = (await entorno.permiso()) === "granted";
       } catch {
         permitido = false;
       }
       empezar();
+      return permitido;
     },
   };
 }

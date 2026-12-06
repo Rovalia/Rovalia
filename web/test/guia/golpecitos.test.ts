@@ -71,14 +71,37 @@ test("sensorGolpes: escucha devicemotion y avisa el golpecito doble; detener lo 
   expect(oyentes.has("devicemotion")).toBe(false);
 });
 
-test("sensorGolpes: en iOS pide permiso, y sin permiso no escucha", async () => {
+test("sensorGolpes: en iOS pide permiso, y sin permiso no escucha (y lo dice)", async () => {
   const ventana = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
   const negado = sensorGolpes({ ventana, ahora: () => 0, permiso: async () => "denied" });
   negado.vigilar(() => {});
-  await negado.pedirPermiso();
+  expect(await negado.pedirPermiso()).toBe(false);
   expect(ventana.addEventListener).not.toHaveBeenCalled();
   const dado = sensorGolpes({ ventana, ahora: () => 0, permiso: async () => "granted" });
   dado.vigilar(() => {});
-  await dado.pedirPermiso();
+  expect(await dado.pedirPermiso()).toBe(true);
   expect(ventana.addEventListener).toHaveBeenCalledWith("devicemotion", expect.any(Function));
+  expect(await sensorGolpes({ ventana, ahora: () => 0, permiso: undefined }).pedirPermiso()).toBe(true);
+});
+
+/**
+ * Con la cámara encendida el modelo ocupa el hilo principal: las lecturas del sensor se atienden en ráfagas, casi
+ * todas en el mismo instante. El reloj del detector tiene que reconstruir su separación con `interval`.
+ */
+test.each([
+  ["en ms", 1000 / 60],
+  ["en segundos (Safari)", 1 / 60],
+])("sensorGolpes: lecturas atendidas en ráfagas, con interval %s, igual arman el doble", (_n, interval) => {
+  const oyentes = new Map<string, (e: unknown) => void>();
+  const ventana = { addEventListener: vi.fn((t: string, f: (e: unknown) => void) => oyentes.set(t, f)), removeEventListener: vi.fn() };
+  let reloj = 0;
+  const al = vi.fn();
+  sensorGolpes({ ventana, ahora: () => reloj, permiso: undefined }).vigilar(al);
+  const serie = serieCon([{ t: 500, fuerza: 8 }, { t: 750, fuerza: 8 }]);
+  serie.forEach(([t, , , z], i) => {
+    reloj = Math.floor(i / 30) * 500 + 500; // 30 lecturas (500 ms) atendidas juntas: los dos golpes en la misma ráfaga
+    oyentes.get("devicemotion")!({ acceleration: { x: 0, y: 0, z }, accelerationIncludingGravity: null, interval, timeStamp: reloj });
+    void t;
+  });
+  expect(al).toHaveBeenCalledTimes(1);
 });
