@@ -12,6 +12,20 @@ export default defineConfig({
   plugins: [sinConexion()],
   // `vite preview` detrás de un túnel de Cloudflare, para probar el build (y el modo offline) en el celular.
   preview: { allowedHosts: [".trycloudflare.com"] },
+  // Con VITE_VOZ_PROXY=si, /voz-dev pasa a la función `voz` de Supabase con Origin localhost (la función acepta localhost
+  // para desarrollo): la voz de ElevenLabs suena en el celular abierto por un túnel de Cloudflare. Solo en `vite dev`.
+  server: {
+    proxy: {
+      "/voz-dev": {
+        target: process.env.VITE_SUPABASE_URL ?? "https://kfysmokfvcqryupexher.supabase.co",
+        changeOrigin: true,
+        rewrite: () => "/functions/v1/voz",
+        configure: (proxy) => {
+          proxy.on("proxyReq", (pedido) => pedido.setHeader("origin", "http://localhost"));
+        },
+      },
+    },
+  },
   build: {
     rolldownOptions: {
       input: {
