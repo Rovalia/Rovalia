@@ -15,8 +15,10 @@ from dotenv import load_dotenv
 
 from .carga import cargar
 from .config import CACHE_DIR, COMUNAS, DATA_DIR
+from .curados import aplicar_curados, cargar_curados, resumen_curados
 from .fuentes import SinCache, dem, features_osm, red_osm
-from .lugares import TAGS_OSM, lugares_osm, marcar_banca_cerca, paradas_croma, unir_lugares
+from .lugares import TAGS_OSM, lugares_comercio, lugares_osm, marcar_banca_cerca, paradas_croma, unir_lugares
+from .metro import ascensores_metro
 from .red import agregar_pendiente, calcular_atributos, red_a_gdfs
 from .relaciones import cerca_de
 from .validar import componente_principal, recortar_a_bbox, recortar_lugares, validar
@@ -53,10 +55,14 @@ def construir(sin_red: bool):
     nodos, tramos = componente_principal(nodos, tramos)
     descartados = n_nodos - len(nodos)
 
-    lugares = unir_lugares(
-        recortar_lugares(lugares_osm(features_osm(COMUNAS, TAGS_OSM, "lugares", CACHE_DIR, sin_red=sin_red))),
-        recortar_lugares(paradas_croma(DATA_DIR / "paradas_red_movilidad.json")),
-    )
+    osm = recortar_lugares(lugares_osm(features_osm(COMUNAS, TAGS_OSM, "lugares", CACHE_DIR, sin_red=sin_red)))
+    comercios = recortar_lugares(lugares_comercio(pois))
+    # Un objeto OSM que ya es lugar (p. ej. un baño con shop=*) no se repite como comercio.
+    comercios = comercios[~comercios["clave"].isin(set(osm["clave"]))] if len(comercios) else comercios
+    paradas_metro = recortar_lugares(paradas_croma(DATA_DIR / "paradas_red_movilidad.json"))
+    ascensores = recortar_lugares(ascensores_metro(paradas_metro, CACHE_DIR, sin_red=sin_red))
+    lugares = unir_lugares(osm, comercios, paradas_metro, ascensores)
+    lugares = recortar_lugares(aplicar_curados(lugares, cargar_curados(DATA_DIR / "lugares_curados.json")))
     tramos = marcar_banca_cerca(tramos, lugares)
     relaciones = cerca_de(lugares, nodos)
     return nodos, tramos, lugares, relaciones, descartados
@@ -74,6 +80,8 @@ def cobertura(nodos, tramos, lugares, relaciones, descartados) -> str:
         f"paradas {len(paradas)} · accesibles {acc} ({100 * acc / max(len(paradas), 1):.1f} %)",
         f"pendiente_pct p95 {tramos['pendiente_pct'].quantile(0.95):.1f} · con dato {tramos['pendiente_pct'].notna().mean() * 100:.1f} %",
         f"nodos descartados (fuera del área o en islas): {descartados}",
+        "curados: {} (verificados {})".format(*resumen_curados(lugares)),
+        f"safepoints {int(lugares['es_safepoint'].sum())}",
     ]
     return "\n".join(lineas)
 

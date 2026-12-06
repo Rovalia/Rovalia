@@ -71,3 +71,13 @@ def test_recortar_lugares_fuera_del_area():
     caja = (BBOX_TEST[0], BBOX_TEST[1], -34.497, -69.997)
     r = recortar_lugares(l, caja, margen=0)
     assert list(r["tipo"]) == ["parque"]
+
+
+def test_validar_clave_duplicada(mini_red):
+    import geopandas as gpd
+    from shapely.geometry import Point
+    from conftest import a_lonlat
+    nodos, tramos = sanos(mini_red)
+    lugares = gpd.GeoDataFrame({"id": [1, 2], "clave": ["osm:node/1", "osm:node/1"]},
+                               geometry=[Point(a_lonlat(0, 0)), Point(a_lonlat(10, 0))], crs="EPSG:4326")
+    assert any("lugares.clave" in p for p in validar(nodos, tramos, lugares, REL_VACIAS, bbox=BBOX_TEST))

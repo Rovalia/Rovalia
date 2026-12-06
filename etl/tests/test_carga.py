@@ -46,7 +46,7 @@ def datos_chicos():
     lugares = gpd.GeoDataFrame({
         "id": [1, 2], "tipo": ["parque", "banca"], "nombre": ["Parque 'O'Higgins'", None],
         "es_safepoint": [True, False], "atributos": [{}, {"x": [1, 2]}], "fuente": ["osm", "osm"],
-        "google_place_id": [None, None],
+        "google_place_id": [None, None], "clave": ["osm:way/10", "osm:node/20"],
     }, geometry=[Point(a_lonlat(50, 50)), Point(a_lonlat(0, 50))], crs="EPSG:4326").rename_geometry("geom")
     lugares["geom_original"] = lugares.geometry
     relaciones = pd.DataFrame([
@@ -105,3 +105,9 @@ def test_lectores_no_se_bloquean_durante_la_recarga(conn_test, datos_chicos, mon
     finally:
         lector.close()
     assert vistos == [3]
+
+
+def test_carga_guarda_clave(conn_test, datos_chicos):
+    cargar(conn_test, *datos_chicos, esquema="rovalia_test")
+    claves = [r[0] for r in conn_test.execute("select clave from rovalia_test.lugares order by id")]
+    assert claves == ["osm:way/10", "osm:node/20"]

@@ -68,7 +68,7 @@ def grafo_dos_caminos(db, request):
     insertar_tramo(db, -101, -101, -102, A, B, 100, corto)
     insertar_tramo(db, -102, -101, -103, A, C, largo_m / 2, largo)
     insertar_tramo(db, -103, -103, -102, C, B, largo_m / 2, largo)
-    db.execute("insert into lugares(id,tipo,nombre,geom,es_safepoint,fuente) values (-101,'parque','Parque test',%s,true,'test')",
+    db.execute("insert into lugares(id,clave,tipo,nombre,geom,es_safepoint,fuente) values (-101,'test:-101','parque','Parque test',%s,true,'test')",
                (_pt((C[0] + 30 * M_LAT, C[1])),))
     db.execute("insert into relaciones(origen_id,destino_tipo,destino_id,tipo,atributos) values (-101,'nodo',-103,'cerca_de','{\"distancia_m\":30}')")
     return db

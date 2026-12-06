@@ -1,0 +1,95 @@
+[
+  {
+    "regla": "brand",
+    "brand": "Unimarc",
+    "protocolo": {"hora_silenciosa": {"dias": "todos los días", "desde": "15:00", "hasta": "16:00"}},
+    "fuente_url": "https://supermercadoaldia.cl/noticias/todos-los-locales-unimarc-ya-cuentan-con-la-hora-silenciosa",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "regla": "brand",
+    "brand": "Sodimac",
+    "protocolo": {"hora_silenciosa": {"dias": "miércoles", "desde": "13:00", "hasta": "14:00"}},
+    "fuente_url": "https://www.sodimac.cl/sodimac-cl/content/noticia-hora-silenciosa-2026",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "osm:way/207738085",
+    "nombre": "Mallplaza Los Dominicos",
+    "protocolo": {"hora_silenciosa": {"dias": "miércoles", "desde": "10:30", "hasta": "11:30"}},
+    "fuente_url": "https://www.mallplaza.com/cl/losdominicos/hora-silenciosa",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-pedro-de-valdivia-963",
+    "nombre": "Dependencias municipales de Providencia (Av. Pedro de Valdivia 963)",
+    "lat": -33.4324467,
+    "lon": -70.6103355,
+    "tipo": "municipal",
+    "accesibilidad": {"detalle": "Dependencias municipales por Av. Pedro de Valdivia 963."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-oficina-atencion-vecino",
+    "nombre": "Oficina de Atención al Vecino e Informaciones",
+    "lat": -33.4324467,
+    "lon": -70.6103355,
+    "tipo": "municipal",
+    "accesibilidad": {"detalle": "Oficina de Atención al Vecino e Informaciones, Pedro de Valdivia 963."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-marchant-pereira-887",
+    "nombre": "Centro de Atención Legal y Depto. de Organizaciones Comunitarias",
+    "lat": -33.4326636,
+    "lon": -70.6115747,
+    "tipo": "municipal",
+    "accesibilidad": {"rampa": true,
+                      "detalle": "Centro de Atención Legal y Depto. De Organizaciones Comunitarias, Marchant Pereira 887, acceso mediante rampa a 1° piso."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-casona-diversidad-inclusion",
+    "nombre": "Casona de la Diversidad e Inclusión",
+    "lat": -33.4344639,
+    "lon": -70.6198334,
+    "tipo": "municipal",
+    "accesibilidad": {"bano_accesible": true,
+                      "detalle": "Casona de la Diversidad e Inclusión, Miguel Claro 543 acceso a primera planta y salas multiuso, y cuenta con baño accesible universal."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-desarrollo-social",
+    "nombre": "Departamento de Desarrollo Social de Providencia",
+    "lat": -33.4319816,
+    "lon": -70.6106644,
+    "tipo": "municipal",
+    "accesibilidad": {"rampa": true,
+                      "detalle": "Departamento de Desarrollo Social, Eliodoro Yáñez 1947, acceso mediante rampa 1° piso."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  },
+  {
+    "clave": "curado:providencia-intermediacion-laboral",
+    "nombre": "Oficina de Intermediación Laboral de Providencia",
+    "lat": -33.4440939,
+    "lon": -70.6199943,
+    "tipo": "municipal",
+    "accesibilidad": {"detalle": "Oficina Intermediación Laboral, Infante 1411, acceso a 1er piso."},
+    "fuente_url": "https://www.providencia.cl/provi/site/artic/20190930/pags/20190930155353.html",
+    "estado": "fuente_publica",
+    "verificado_en": null
+  }
+]
