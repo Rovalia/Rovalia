@@ -164,6 +164,10 @@ En `guia.ts`, las dos fuentes comparten la voz:
    - Solo se descarta lo que ya no vale: un aviso cuyo giro ya está a 12 m o menos (o pasó), "te alejaste" si ya volvió a la ruta, "perdí la señal" si la señal ya volvió.
 3. **Una frase no urgente de la cámara**, como algo nuevo a la vista, se dice solo si no hay una frase de navegación esperando (`pendiente()`). Si no, se descarta, como hoy se descartan las no urgentes cuando la voz está ocupada.
 
+4. **Un aviso del sistema** que no responde a un gesto (el del detector, o la cámara que falla) espera a que la voz esté libre y a que la navegación no tenga nada: no corta un giro a media frase y no se pierde.
+   - Con la ruta, si la detección falla 3 veces seguidas, se apaga la cámara y se dice una vez "La cámara no está funcionando. Sigo con el GPS.".
+   - Sin ruta, sigue como hoy: "La guía no está funcionando…" corta lo que se esté diciendo.
+
 **El pitido de proximidad** no cambia: suena aparte y solo con la cámara encendida.
 
 **Pausar trayecto** detiene la ubicación, la cámara, la voz y el pitido, y libera el Wake Lock.
