@@ -13,6 +13,7 @@ import { crearDetectorPasos } from "./pasos";
 import { conA, crearRecorrido, paraVoz } from "./recorrido";
 import { normalizar, promedioCircular, rumboDelCelular } from "./rumbo";
 import { FRASES_ERROR, pedirRuta } from "./ruta";
+import { crearVoz, type OpcionesRuta } from "./voz";
 
 const parametros = new URLSearchParams(location.search);
 const PERFIL = parametros.get("perfil") ?? "normal";
@@ -25,11 +26,16 @@ const VENTANA_RUMBO_MS = 500;
 const CADENCIA_MS = 250;
 /** Tras estos cuadros fallidos seguidos, la cámara se apaga. */
 const FALLOS_PARA_APAGAR = 5;
+/** Si iOS no avisa el fin de la bienvenida, la referencia del rumbo se toma a los tantos ms de empezarla. */
+const RESPALDO_REFERENCIA_MS = 8000;
+/** Mantener apretado el botón esto vuelve a tomar la referencia del rumbo. */
+const PULSACION_LARGA_MS = 800;
 
 const NO_CONOZCO =
   "No conozco ese lugar del salón. Puedes pedir la zona silenciosa, la peluquería, el escenario o un puesto, como el A 47.";
 const SIN_SENSOR = "Sin permiso para el sensor de movimiento no puedo contar tus pasos ni oír los golpecitos.";
 const CAMARA_NO_FUNCIONA = "La cámara no está funcionando; sigo con los pasos.";
+const LISTA_REFERENCIA = "Listo: ahora miras hacia el fondo del salón.";
 const bienvenida = () =>
   `${DESDE === "R1" ? "Estás junto al escenario" : `Estás en ${paraVoz(DESDE)}`}, mirando hacia el fondo del salón. ` +
   "Con dos golpecitos en la parte de atrás del celular, dime adónde quieres ir.";
@@ -39,25 +45,36 @@ const frase = document.querySelector<HTMLElement>("#frase")!;
 const estado = document.querySelector<HTMLElement>("#estado")!;
 const video = document.querySelector<HTMLVideoElement>("#video")!;
 
-// Voz: las frases se encolan (en la demo cada una importa); `cortar` vacía la cola primero.
+// Voz: las frases de la ruta se encolan (en la demo cada una importa) y, si un aviso urgente de la cámara las corta,
+// se repiten después del aviso. `cortar` (ruta nueva, bienvenida) deja obsoletas las anteriores.
 let voz: SpeechSynthesisVoice | null = null;
 const elegir = () => (voz = elegirVoz(speechSynthesis.getVoices()));
 elegir();
 speechSynthesis.addEventListener("voiceschanged", elegir);
-function decir(texto: string, cortar = false) {
-  frase.textContent = texto;
-  if (cortar) speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(texto);
-  if (voz) u.voice = voz;
-  u.lang = voz?.lang ?? "es-CL";
-  u.rate = 1.05;
-  speechSynthesis.speak(u);
-}
+const hablante = crearVoz(
+  speechSynthesis,
+  (texto, avisos) => {
+    const u = new SpeechSynthesisUtterance(texto);
+    if (voz) u.voice = voz;
+    u.lang = voz?.lang ?? "es-CL";
+    u.rate = 1.05;
+    u.onstart = () => avisos.empezar();
+    u.onend = () => avisos.terminar();
+    u.onerror = () => avisos.fallar();
+    return u;
+  },
+  (texto) => (frase.textContent = texto),
+);
+/** Una frase de la ruta (o un aviso de la app): se encola y no se pierde si la cámara la corta. */
+const decir = (texto: string, opciones?: OpcionesRuta) => hablante.ruta(texto, opciones);
+/** Un aviso urgente de la cámara: corta y después vuelven las frases de la ruta pendientes. */
+const decirUrgente = (texto: string) => hablante.urgente(texto);
 
 // Pitido de proximidad de la cámara y tono corto de "te escucho".
 const tono = crearTono();
 
-// Rumbo: hacia dónde apunta la cámara (alpha, beta, gamma), no la brújula. 0 = hacia el fondo (la lectura al empezar).
+// Rumbo: hacia dónde apunta la cámara (alpha, beta, gamma), no la brújula. 0 = hacia el fondo: la referencia se toma
+// al terminar la bienvenida (no mientras el presentador responde los permisos de iOS), o con una pulsación larga.
 const lecturas: { t: number; g: number }[] = [];
 let referencia: number | null = null;
 function alOrientar(e: DeviceOrientationEvent) {
@@ -65,10 +82,16 @@ function alOrientar(e: DeviceOrientationEvent) {
   if (g === null) return;
   const t = performance.now();
   lecturas.push({ t, g });
-  if (empezado && referencia === null) referencia = g; // las lecturas llegaron tarde: la primera sirve de referencia
   while (t - lecturas[0].t > VENTANA_RUMBO_MS) lecturas.shift();
 }
 const rumboCelular = () => promedioCircular(lecturas.map((l) => l.g));
+/** "Mirando al fondo" = el promedio de las lecturas del último medio segundo (o de las últimas, si se atrasan). */
+function tomarReferencia() {
+  const ahora = performance.now();
+  const recientes = lecturas.filter((l) => ahora - l.t <= VENTANA_RUMBO_MS).map((l) => l.g);
+  referencia = promedioCircular(recientes) ?? rumboCelular() ?? referencia;
+  mostrarEstado();
+}
 function rumboActual(): number | null {
   if (!CON_BRUJULA || referencia === null) return null;
   const b = rumboCelular();
@@ -173,7 +196,7 @@ async function ciclo(detectorCamara: DetectorLocal) {
       if (!camaraActiva) break;
       const m = guia.decidir(dets, performance.now());
       tono.actualizar(escuchando ? null : m.tono); // el pitido se pausa mientras escucha
-      if (m.frase && m.urgente && !escuchando) decir(m.frase, true);
+      if (m.frase && m.urgente && !escuchando) decirUrgente(m.frase);
       fallosSeguidos = 0;
     } catch {
       // Un cuadro que falla no detiene nada; sin detección no se sabe qué hay en el camino, así que no pita.
@@ -198,7 +221,7 @@ async function hablar() {
   if (escuchando) return escucha.cancelar();
   escuchando = true;
   pedidoActual += 1;
-  speechSynthesis.cancel();
+  hablante.callar();
   tono.actualizar(null);
   tono.avisoEscucha();
   frase.textContent = "Te escucho…";
@@ -215,6 +238,7 @@ async function hablar() {
 async function pedir(textos: string[], pedido: number) {
   const destino = textos.map(destinoDe).find((d): d is Destino => d !== null);
   if (!destino) return decir(NO_CONOZCO);
+  if (recorrido === null && referencia === null) tomarReferencia(); // la bienvenida no alcanzó a dejar referencia
   try {
     const origen = recorrido?.codigoActual() ?? DESDE;
     decir(`Buscando el camino ${conA(destino.nombre)}…`);
@@ -223,7 +247,7 @@ async function pedir(textos: string[], pedido: number) {
     if ("error" in r) return decir(FRASES_ERROR[r.error]);
     recorrido = crearRecorrido({ ruta: r.ruta, origen, destino: destino.codigo, nombre: destino.nombre, largoPaso: LARGO_PASO });
     avanzados = desviados = 0;
-    decir(recorrido.inicio(rumboActual()), true);
+    decir(recorrido.inicio(rumboActual()), { cortar: true });
     mostrarEstado();
   } catch {
     decir(FRASES_ERROR.otro);
@@ -256,15 +280,49 @@ function empezar() {
       addEventListener("deviceorientation", alOrientar);
     }
     boton.textContent = "Hablar";
-    decir(conMovimiento ? bienvenida() : SIN_SENSOR, true);
-    // "Mirando al fondo" = el rumbo del celular cuando ya llegaron lecturas.
-    setTimeout(() => {
-      referencia = rumboCelular() ?? referencia;
-      mostrarEstado();
-    }, 700);
+    // "Mirando al fondo" = el rumbo al terminar la bienvenida (el presentador ya soltó los permisos y se acomodó).
+    // Si iOS no avisa el fin, a los 8 s de empezarla. Una sola vez: lo primero que llegue.
+    let tomada = false;
+    const referenciaDeBienvenida = () => {
+      if (tomada) return;
+      tomada = true;
+      tomarReferencia();
+    };
+    decir(conMovimiento ? bienvenida() : SIN_SENSOR, { cortar: true, alTerminar: referenciaDeBienvenida });
+    setTimeout(referenciaDeBienvenida, RESPALDO_REFERENCIA_MS);
   });
 }
 
-boton.addEventListener("click", () => (empezado ? void hablar() : empezar()));
+// El botón: un toque empieza o abre la escucha; una pulsación larga vuelve a tomar "mirando al fondo".
+let temporizadorLargo: ReturnType<typeof setTimeout> | null = null;
+/** La pulsación en curso fue larga: el click que iOS manda al soltar no abre la escucha. */
+let fueLarga = false;
+const soltar = () => {
+  if (temporizadorLargo !== null) clearTimeout(temporizadorLargo);
+  temporizadorLargo = null;
+};
+boton.style.setProperty("-webkit-touch-callout", "none"); // sin el menú de iOS al mantener apretado
+boton.style.userSelect = "none";
+boton.addEventListener("contextmenu", (e) => e.preventDefault());
+boton.addEventListener("pointerdown", () => {
+  fueLarga = false;
+  soltar();
+  if (!empezado) return;
+  temporizadorLargo = setTimeout(() => {
+    temporizadorLargo = null;
+    fueLarga = true;
+    tomarReferencia();
+    decirUrgente(LISTA_REFERENCIA);
+  }, PULSACION_LARGA_MS);
+});
+for (const tipo of ["pointerup", "pointercancel", "pointerleave"] as const) boton.addEventListener(tipo, soltar);
+boton.addEventListener("click", () => {
+  if (fueLarga) {
+    fueLarga = false;
+    return;
+  }
+  if (empezado) void hablar();
+  else empezar();
+});
 setInterval(mostrarEstado, 500);
 mostrarEstado();
