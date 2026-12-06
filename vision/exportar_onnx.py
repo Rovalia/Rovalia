@@ -1,4 +1,4 @@
-"""Exporta el detector de respaldo del celular a ONNX.
+"""Exporta el detector del celular a ONNX.
 
 Genera `web/public/modelos/guia.onnx` y `web/public/modelos/clases.json`.
 

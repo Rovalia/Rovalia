@@ -83,7 +83,7 @@ test("avisoDeRespaldo: solo si el modelo local no tiene todos los objetivos", ()
     avisoDeRespaldo({ modelo: "yoloe-26n", clases: [], objetivos_disponibles: ["puerta", "escalera", "ascensor", "banca", "salida"] }),
   ).toBeUndefined();
   expect(avisoDeRespaldo({ modelo: "yolo26n-coco", clases: {}, objetivos_disponibles: ["banca"] })).toBe(
-    "En modo sin conexión solo reconozco bancas y obstáculos.",
+    "Con este modelo solo reconozco bancas y obstáculos.",
   );
 });
 

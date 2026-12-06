@@ -208,21 +208,21 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
   return { anunciar, pausar, empezar };
 }
 
-/** Arranque de la página real: detector híbrido (notebook + celular), voz, tono y cámara. */
+/** Arranque de la página real: el modelo del celular es el detector (el servidor del notebook solo con ?servidor=, para desarrollo), voz, tono y cámara. */
 export function iniciar(raiz: HTMLElement): void {
   const url = urlServidor(location, localStorage);
   const remoto = url ? new DetectorRemoto(url) : null;
   let pantalla: ReturnType<typeof pantallaGuia> | null = null;
   const avisar = (frase: string) => pantalla?.anunciar(frase);
 
-  // El aviso del respaldo limitado (DetectorLocal.aviso) lo dice el híbrido al pasar a local.
+  // El aviso del modelo limitado (DetectorLocal.aviso) lo dice el detector al usar el modelo del celular.
   const local = async () => {
     const base = import.meta.env.BASE_URL;
     return DetectorLocal.crear(`${base}modelos/guia.onnx`, `${base}modelos/clases.json`);
   };
 
   const detector = new DetectorHibrido(remoto, local, avisar);
-  // El modelo del celular se descarga ya, mientras hay red: el respaldo debe servir aunque se corte el wifi.
+  // El modelo del celular se descarga ya, mientras hay red: debe servir aunque se corte el wifi.
   void detector.precargar();
 
   pantalla = pantallaGuia(raiz, {

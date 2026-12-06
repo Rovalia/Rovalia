@@ -1,4 +1,4 @@
-// Detector de respaldo en el celular: el mismo vocabulario exportado a ONNX (onnxruntime-web).
+// Detector del celular: el mismo vocabulario exportado a ONNX (onnxruntime-web).
 import { OBJETIVOS, confMinima, type Cuadro, type Deteccion, type Detector } from "./tipos";
 
 export const LADO = 320;
@@ -75,7 +75,7 @@ export type InfoModelo = {
 /** Si el modelo local no reconoce todos los objetivos (respaldo COCO), lo que hay que avisar. */
 export function avisoDeRespaldo(info: InfoModelo): string | undefined {
   if (info.objetivos_disponibles.length >= OBJETIVOS.length) return undefined;
-  return "En modo sin conexión solo reconozco bancas y obstáculos.";
+  return "Con este modelo solo reconozco bancas y obstáculos.";
 }
 
 export function clasesComoLista(info: InfoModelo): (string | null)[] {
