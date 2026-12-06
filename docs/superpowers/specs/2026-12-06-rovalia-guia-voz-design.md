@@ -40,6 +40,21 @@ Decisiones del equipo (2026-12-06):
   - **Riesgo a probar en el celular:** no está garantizado que TalkBack entregue su toque doble como un click sin dedo. Si no es así, se ajusta tras la prueba.
 - **Dónde funciona:** en cualquier estado de la guía (sin trayecto, con trayecto, en pausa).
 
+### 2.2 bis Dos golpecitos en la parte de atrás (`web/src/guia/golpecitos.ts`)
+
+Agregado el 2026-12-06 tras la prueba en el celular: la persona lleva el celular pegado al pecho con la cámara hacia adelante y no mira ni toca la pantalla. **La forma principal de pedir es dar dos golpecitos en la parte de atrás del celular.** El botón grande queda para el lector de pantalla y el teclado.
+
+- Una página web no recibe el "Tocar atrás" de iOS ni el "Toque rápido" de Android: los golpecitos se detectan con el acelerómetro (`devicemotion`, la aceleración sin gravedad si existe).
+- **Medido** con `captura-golpes.html` (iPhone, Safari iOS 18.7, 59 lecturas por segundo, celular al pecho; la grabación está en `web/test/guia/datos/golpes-iphone-20261206.json`):
+  - caminando, el salto mayor entre dos lecturas seguidas fue 3,3 m/s²; quieto, 0,6;
+  - cada golpecito dio un salto de 4,5 a 12,5 m/s², de menos de ~100 ms;
+  - los dos golpes de un doble empiezan a 200–300 ms uno del otro.
+- **Regla:** un golpe es un grupo de saltos ≥ 3 m/s² que dura ≤ 150 ms. El primero tiene que llegar a 4,5 m/s²; el segundo, a 3,5 m/s², y empezar entre 120 y 500 ms después del primero. Tras un doble, 800 ms sin armar otro.
+- **Resultado con la grabación:** 11 de 12 dobles quieto y 11 de 11 caminando; ninguna falsa alarma quieto, caminando, con golpecitos simples ni con "otra cosa".
+- **Permiso en iOS:** `DeviceMotionEvent.requestPermission()` se pide dentro del toque de "Empezar" (o del botón grande). Sin permiso, los golpecitos no hacen nada.
+- **Límites:** una sola persona y un solo celular grabados; otros celulares o fundas gruesas pueden dar golpes más suaves. La pantalla debe estar encendida (el Wake Lock de la guía activa la mantiene).
+- El texto de inicio de la guía lo cuenta: "Con dos golpecitos en la parte de atrás del celular puedes pedirle algo a la guía.".
+
 ### 2.3 Mientras escucha
 
 1. La guía calla (`voz.callar()`). El pitido se pausa y vuelve al terminar. Las frases de la cámara y de la navegación esperan, como si la voz estuviera ocupada.

@@ -343,6 +343,27 @@ test("toque doble: un click sin pointerdown escucha; calla la voz, detiene el to
   expect(deps.vibrar).toHaveBeenCalledWith(60);
 });
 
+test("dos golpecitos en la parte de atrás escuchan, y otros dos mientras escucha cancelan", async () => {
+  let alDoble: (() => void) | null = null;
+  const golpes = { vigilar: vi.fn((f: () => void) => ((alDoble = f), () => {})), pedirPermiso: vi.fn(async () => {}) };
+  let terminar: (r: ResultadoEscucha) => void = () => {};
+  const escucha: Escucha = { escuchar: vi.fn(() => new Promise<ResultadoEscucha>((ok) => (terminar = ok))), cancelar: vi.fn(() => terminar({ error: "cancelada" })) };
+  const deps = depsFalsas({ escucha, golpes });
+  pantalla = pantallaGuia(raiz, deps);
+  expect(golpes.vigilar).toHaveBeenCalledTimes(1);
+  alDoble!();
+  await vi.waitFor(() => expect(escucha.escuchar).toHaveBeenCalledTimes(1));
+  alDoble!();
+  expect(escucha.cancelar).toHaveBeenCalledTimes(1);
+});
+
+test("empezar pide, dentro del toque, el permiso del sensor de movimiento (iOS)", () => {
+  const golpes = { vigilar: vi.fn(() => () => {}), pedirPermiso: vi.fn(async () => {}) };
+  pantalla = pantallaGuia(raiz, depsFalsas({ golpes }));
+  (raiz.querySelector(".principal") as HTMLButtonElement).click();
+  expect(golpes.pedirPermiso).toHaveBeenCalledTimes(1);
+});
+
 test("un click con detail 0 escucha aunque llegue tras un pointerdown (VoiceOver); uno de dedo, no", async () => {
   const escucha = escuchaFalsa({ textos: ["repite"] });
   pantalla = pantallaGuia(raiz, depsFalsas({ escucha }));

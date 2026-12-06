@@ -16,6 +16,7 @@ import {
 import { DetectorLocal } from "./detectorLocal";
 import { DetectorRemoto, urlServidor } from "./detectorRemoto";
 import { crearDobleToque } from "./dobleToque";
+import { sensorGolpes, type SensorGolpes } from "./golpecitos";
 import { crearEscucha, fraseDeErrorEscucha, type Escucha, type ResultadoEscucha } from "./escucha";
 import { AVISO_CAMARA_SIN_FUNCIONAR, AVISO_FALLA, queHacerAnteFalla } from "./fallaCamara";
 import { DetectorHibrido } from "./hibrido";
@@ -57,14 +58,18 @@ export type DepsGuia = {
   /** El último perfil usado en Cerca (por defecto, el de localStorage). */
   ultimoPerfil?: () => Perfil;
   vibrar?: (ms: number) => void;
+  /** Dos golpecitos en la parte de atrás del celular (acelerómetro) piden escuchar, sin mirar la pantalla. */
+  golpes?: SensorGolpes;
 };
 
 export const TEXTO_INICIO =
   "Rovalia describe lo que ve la cámara. No reemplaza tu bastón ni tu perro guía. " +
-  "Lleva el celular al pecho con la cámara hacia adelante.";
+  "Lleva el celular al pecho con la cámara hacia adelante. " +
+  "Con dos golpecitos en la parte de atrás del celular puedes pedirle algo a la guía.";
 export const TEXTO_INICIO_TRAYECTO =
   "Rovalia te acompaña por la ruta con el GPS. No reemplaza tu bastón ni tu perro guía. " +
-  "Puedes llevar el celular guardado. Enciende la cámara para que te avise de los obstáculos.";
+  "Puedes llevar el celular guardado. Enciende la cámara para que te avise de los obstáculos. " +
+  "Con dos golpecitos en la parte de atrás del celular puedes pedirle algo a la guía.";
 export const AVISO_SIN_UBICACION = "Necesito tu ubicación para seguir el trayecto.";
 export const AVISO_SIN_TRAYECTO = "No encontré el trayecto. Prepáralo en Trayectos.";
 
@@ -400,6 +405,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     terminado = false;
     const miTurno = ++turno;
     tono.preparar(); // dentro del gesto del usuario
+    void deps.golpes?.pedirPermiso(); // iOS: el permiso del sensor de movimiento, también dentro del gesto
     // Una sola frase: con la voz ocupada, una segunda frase no urgente se descartaría.
     const avisoVoz = voz.lang.toLowerCase().startsWith("es")
       ? ""
@@ -539,6 +545,7 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
     voz.callar();
     tono.detener();
     tono.preparar(); // dentro del gesto
+    void deps.golpes?.pedirPermiso(); // si vino de un toque en pantalla (iOS); ya concedido, no hace nada
     (deps.vibrar ?? ((ms: number) => navigator.vibrate?.(ms)))(60);
     tono.avisoEscucha();
     let r: ResultadoEscucha;
@@ -591,6 +598,9 @@ export function pantallaGuia(raiz: HTMLElement, deps: DepsGuia) {
       void encenderCamara(turno);
     }
   });
+
+  // Dos golpecitos en la parte de atrás: lo mismo que el toque doble, con el celular pegado al pecho.
+  deps.golpes?.vigilar(() => void escuchar());
 
   ponerModo();
   ponerBotones();
@@ -658,6 +668,7 @@ async function iniciarConTrayecto(raiz: HTMLElement) {
     recalcular: recalcularRuta,
     trayectoNoEncontrado: Boolean(id) && !trayecto,
     escucha: crearEscucha(),
+    golpes: sensorGolpes(),
     buscarDestino: (lugar, { reciente, perfil }) =>
       buscarDestino(lugar, perfil, {
         posicion: () => (reciente ? Promise.resolve(reciente) : posicionDelNavegador()),
