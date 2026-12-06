@@ -1,0 +1,51 @@
+import numpy as np
+import pandas as pd
+
+from rovalia_etl.red import calcular_atributos
+from rovalia_etl.validar import componente_principal, validar
+from test_red import VACIO
+
+BBOX_TEST = (-34.6, -70.1, -34.4, -69.9)
+REL_VACIAS = pd.DataFrame(columns=["origen_id", "destino_tipo", "destino_id", "tipo", "atributos"])
+
+
+def sanos(mini_red):
+    nodos, tramos = mini_red
+    tramos = calcular_atributos(nodos, tramos, VACIO, VACIO)
+    tramos["banca_cerca"] = False
+    return componente_principal(nodos, tramos)
+
+
+def test_componente_principal_quita_la_isla(mini_red):
+    nodos, tramos = sanos(mini_red)
+    assert sorted(tramos["id"]) == [1, 2, 3, 4, 5, 6]
+    assert sorted(nodos["id"]) == [1, 2, 3, 4, 5, 6]
+
+
+def test_datos_sanos_sin_problemas(mini_red):
+    nodos, tramos = sanos(mini_red)
+    assert validar(nodos, tramos, VACIO.assign(id=[]), REL_VACIAS, bbox=BBOX_TEST) == []
+
+
+def test_ruido_nulo(mini_red):
+    nodos, tramos = sanos(mini_red)
+    tramos.loc[tramos.index[0], "ruido"] = np.nan
+    assert any("ruido" in p for p in validar(nodos, tramos, VACIO.assign(id=[]), REL_VACIAS, bbox=BBOX_TEST))
+
+
+def test_target_inexistente(mini_red):
+    nodos, tramos = sanos(mini_red)
+    tramos.loc[tramos.index[0], "target"] = 999
+    assert any("target" in p for p in validar(nodos, tramos, VACIO.assign(id=[]), REL_VACIAS, bbox=BBOX_TEST))
+
+
+def test_fuera_del_area(mini_red):
+    # mini_red está en ZONA_TEST, fuera de Providencia/Las Condes: validar con el BBOX real lo marca
+    nodos, tramos = sanos(mini_red)
+    assert any("BBOX" in p for p in validar(nodos, tramos, VACIO.assign(id=[]), REL_VACIAS, bbox=(-33.48, -70.64, -33.35, -70.47)))
+
+
+def test_relacion_a_nodo_inexistente(mini_red):
+    nodos, tramos = sanos(mini_red)
+    rel = pd.DataFrame([{"origen_id": 1, "destino_tipo": "nodo", "destino_id": 999, "tipo": "cerca_de", "atributos": {}}])
+    assert any("relaciones" in p for p in validar(nodos, tramos, VACIO.assign(id=[]), rel, bbox=BBOX_TEST))
