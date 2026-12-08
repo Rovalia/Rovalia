@@ -39,6 +39,8 @@ export default defineConfig({
         salon: resolve(import.meta.dirname, "salon.html"),
         // Demo exterior en el campus UDD: el visor del salón con GPS.
         campus: resolve(import.meta.dirname, "campus.html"),
+        // Solo el video, el modelo y sus avisos: sin trayecto ni ruta de A a B.
+        visor: resolve(import.meta.dirname, "visor.html"),
       },
       output: {
         // Las librerías grandes van en archivos aparte: cambian poco, así el navegador (y el

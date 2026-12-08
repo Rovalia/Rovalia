@@ -50,6 +50,7 @@ Páginas de `web/`:
 | `relevar.html` | Herramienta del equipo para etiquetar el grafo en terreno |
 | `salon.html` | Demo en el salón de la hackathon (pasos y brújula, sin GPS) |
 | `campus.html` | Demo exterior en el campus UDD (el visor del salón con GPS) |
+| `visor.html` | Solo el visor de video: la cámara, las cajas del modelo y sus avisos, sin ruta de A a B |
 | `captura-golpes.html` | Captura del acelerómetro para diseñar la detección de golpecitos |
 
 > Aúna antes se llamaba «Cerca»: el código sigue en `web/src/cerca/` y `cerca-android/`.
@@ -170,6 +171,7 @@ Páginas aparte que **no tocan la app**: solo importan módulos de la guía (gol
 
 - **`salon.html`**: en el salón de la hackathon, de un punto fijo a varios destinos, con la posición estimada por pasos y brújula sobre la ruta de `ruta_recinto`. Parámetros: `?desde=R1`, `?perfil=normal|neuro|silla|mayor|ciego`, `?paso=0.65`, `?brujula=no`, `?voz=navegador`, `?pitido=no`, `?camara=no`, `?audio=parlante`. [Spec](docs/superpowers/specs/2026-12-06-rovalia-demo-salon-design.md).
 - **`campus.html`**: el mismo visor en el campus UDD, con la ruta de `ruta` desde la posición del GPS y el GPS corrigiendo el avance. La landing lo abre con el destino.
+- **`visor.html`**: solo el visor de video, sin destino, ruta, GPS ni micrófono. Un botón «Empezar»: abre la cámara, corre el modelo del celular (~4 cuadros por segundo) y dibuja cada detección sobre el video (rojo: obstáculo en el camino, que hace pitar; verde: puerta, escalera, ascensor, banca o salida; amarillo: el resto). Dice lo que la guía diría: lo urgente corta, y lo demás se dice solo si la voz está libre. Parámetros: `?voz=navegador`, `?pitido=no`, `?cajas=no`, `?debug=si`. En el celular: `https://<túnel>/visor.html`.
 
 ## Relevamiento del campus
 
