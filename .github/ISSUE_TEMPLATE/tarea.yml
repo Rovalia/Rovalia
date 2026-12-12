@@ -1,0 +1,35 @@
+name: Tarea
+description: Trabajo concreto que alguien del equipo va a hacer
+title: "[Tarea] "
+labels: ["tipo: tarea"]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué hay que hacer
+      description: Una o dos frases que expliquen la tarea.
+    validations:
+      required: true
+  - type: textarea
+    id: listo
+    attributes:
+      label: Cuándo está lista
+      description: Cómo sabremos que la tarea está terminada.
+      placeholder: "- [ ] ..."
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - app
+        - infra
+        - visión
+        - voz
+        - landing
+        - fondos
+        - alianzas
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Contexto o enlaces
+      description: Notas de reunión, documentos del Drive, issues relacionados.

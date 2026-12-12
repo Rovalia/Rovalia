@@ -1,0 +1,21 @@
+name: Idea
+description: Una propuesta para discutir antes de decidir
+title: "[Idea] "
+labels: ["tipo: idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: La idea
+      description: Qué propones.
+    validations:
+      required: true
+  - type: textarea
+    id: por-que
+    attributes:
+      label: Por qué
+      description: Qué problema resuelve o a quién ayuda.
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas o dudas
