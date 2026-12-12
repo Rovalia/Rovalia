@@ -1,0 +1,30 @@
+name: Bug
+description: Algo de la app no funciona como debería
+title: "[Bug] "
+labels: ["tipo: bug"]
+body:
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: Qué pasa
+      description: Qué viste y qué esperabas ver.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Cómo reproducirlo
+      placeholder: |
+        1. Abrir ...
+        2. Tocar ...
+        3. Ver el error
+  - type: input
+    id: dispositivo
+    attributes:
+      label: Dispositivo y versión
+      placeholder: "Ej.: Android 14, Chrome, rama main"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Capturas o registros
+      description: No pegues datos personales de usuarios.
